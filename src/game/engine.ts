@@ -13,6 +13,7 @@ import {
   WING_PART_LIST,
 } from '../data/characters';
 import { DIMENSIONS, LITE_PLAYABLE_DIMENSIONS } from '../data/dimensions';
+import { getCharacterName, t } from '../data/i18n';
 import { TRACKS } from '../data/tracks';
 import { computeVehicleStats, DEFAULT_VEHICLE_ID, VEHICLE_LIST, VEHICLES } from '../data/vehicles';
 import { AI_DIFFICULTY_PROFILES, computeAiInput, pickAiVote } from './ai';
@@ -113,6 +114,7 @@ export interface ShowcaseOptions {
   trackId: TrackId;
   action: ShowroomAction;
   rig?: VehicleRig;
+  garageFramed?: boolean;
 }
 
 export class GameEngine {
@@ -137,6 +139,7 @@ export class GameEngine {
   private previewView: 'kart' | 'track' = 'kart';
   private previewAction: ShowroomAction = 'idle';
   private previewRig: VehicleRig = { ...DEFAULT_VEHICLE_RIG };
+  private previewGarageFramed = false;
   private previewTrackModel: TrackGeometryModel | null = null;
   private previewGroup = new THREE.Group();
   private vfxTick = 0;
@@ -245,9 +248,9 @@ export class GameEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.world = new RaceWorld3D();
@@ -265,7 +268,7 @@ export class GameEngine {
     this.composer.setSize(w, h);
 
     this.renderPass = new RenderPass(this.world.scene, this.previewCam);
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.38, 0.35, 0.90);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.36, 0.86);
     this.speedLinesPass = new ShaderPass(createSpeedLinesVignetteShader());
 
     this.composer.addPass(this.renderPass);
@@ -412,6 +415,7 @@ export class GameEngine {
     this.previewTrackId = opts.trackId;
     this.previewAction = opts.action;
     this.previewRig = { ...nextRig };
+    this.previewGarageFramed = Boolean(opts.garageFramed);
     this.modeState = 'menu';
     this.audio.setEngineState(false, 0, false);
     this.audio.setDriftState(false, 0);
@@ -519,6 +523,7 @@ export class GameEngine {
       trackId: this.previewTrackId,
       action: this.previewAction,
       rig: this.progress.rig,
+      garageFramed: true,
     });
   }
 
@@ -616,13 +621,17 @@ export class GameEngine {
     const isSplit = config.mode === 'split_screen';
     const roster: { charId: CharacterId; vehicleId: VehicleId; isHuman: boolean; humanIdx: number; name: string }[] = [];
 
+    const lang = this.progress.settings.language;
+    const tr = t(lang);
     const p1Veh = config.p1Vehicle ?? this.progress.vehicleId ?? CHARACTERS[config.p1Character].defaultVehicle;
     roster.push({
       charId: config.p1Character,
       vehicleId: p1Veh,
       isHuman: true,
       humanIdx: 0,
-      name: isSplit ? 'P1 · ' + config.p1Character.toUpperCase() : config.p1Character.toUpperCase() + ' (KAMU)',
+      name: isSplit
+        ? `P1 · ${getCharacterName(lang, config.p1Character)}`
+        : `${getCharacterName(lang, config.p1Character)} ${tr.youTag}`,
     });
 
     if (isSplit) {
@@ -632,7 +641,7 @@ export class GameEngine {
         vehicleId: p2Veh,
         isHuman: true,
         humanIdx: 1,
-        name: 'P2 · ' + config.p2Character.toUpperCase(),
+        name: `P2 · ${getCharacterName(lang, config.p2Character)}`,
       });
     }
 
@@ -652,7 +661,7 @@ export class GameEngine {
           vehicleId: vChoice,
           isHuman: false,
           humanIdx: -1,
-          name: c.id.toUpperCase(),
+          name: getCharacterName(lang, c.id),
         });
       }
     }
@@ -1652,21 +1661,33 @@ export class GameEngine {
           this.totalTimeSec,
           this.progress.settings.colorblindMode,
         );
-        if (
-          !this.progress.settings.reducedMotion &&
-          this.progress.settings.qualityPreset !== 'low' &&
-          (this.previewAction === 'ability' || this.previewAction === 'boost') &&
-          Math.random() < 0.22
-        ) {
+        if (!this.progress.settings.reducedMotion && this.progress.settings.qualityPreset !== 'low') {
           const vCol = VEHICLES[this.previewVehicleId]?.accentColor ?? dimDef.palette.light;
-          this.world.vfx.emitCharacterAura(0, 0.4, 0, vCol, 1.3);
+          if (this.previewAction === 'ability' || this.previewAction === 'boost') {
+            if (Math.random() < 0.28) {
+              this.world.vfx.emitCharacterAura(0, 0.4, 0, vCol, 1.35);
+            }
+          } else if (this.previewAction === 'drift') {
+            if (Math.random() < 0.35) {
+              this.world.vfx.emitDriftSparks(0, 0.25, 0, 1, 0, 0, -1, '#F0E442', 2);
+            }
+          } else if (Math.random() < 0.06) {
+            this.world.vfx.emitCharacterAura(0, 0.4, 0, vCol, 1.4);
+          }
         }
       }
       const r = this.orbitDist;
-      const cy = Math.sin(this.orbitPitch) * r + 1.0;
+      const cy = Math.sin(this.orbitPitch) * r + 1.05;
       const flatR = Math.cos(this.orbitPitch) * r;
-      this.previewCam.position.set(Math.sin(this.orbitYaw) * flatR, cy, Math.cos(this.orbitYaw) * flatR);
-      this.previewCam.lookAt(0, 0.85, 0);
+      const shift = this.previewGarageFramed && window.innerWidth > 900 ? 0.48 : 0;
+      const targetX = -Math.cos(this.orbitYaw) * shift;
+      const targetZ = Math.sin(this.orbitYaw) * shift;
+      this.previewCam.position.set(
+        targetX + Math.sin(this.orbitYaw) * flatR,
+        cy,
+        targetZ + Math.cos(this.orbitYaw) * flatR,
+      );
+      this.previewCam.lookAt(targetX, 0.85, targetZ);
       this.world.updateSunShadowFocus(this._sunFocus.set(0, 0, 0));
     } else if (this.previewTrackModel) {
       const activeFork: ForkId = this.previewDimId === 'base' ? 'main' : 'forkA';
