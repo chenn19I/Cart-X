@@ -13,10 +13,11 @@ import {
   WHEEL_PART_LIST,
   WING_PART_LIST,
 } from '../data/characters';
-import { DIMENSIONS } from '../data/dimensions';
+import { DIMENSIONS, LITE_PLAYABLE_DIMENSIONS } from '../data/dimensions';
 import { TRACKS } from '../data/tracks';
 import { AI_DIFFICULTY_PROFILES, computeAiInput, pickAiVote } from './ai';
 import { ProceduralAudio } from './audio';
+import { readGamepadInput } from './gamepad';
 import {
   applyGateFilter,
   grantItemToRacer,
@@ -43,6 +44,7 @@ import { createSpeedLinesVignetteShader } from './shaders';
 import { TrackGeometryModel, wrapDistanceDiff } from './spline';
 import { recordLapAndGhost, saveProgress } from './storage';
 import type {
+  AccessibilitySettings,
   ActiveProjectile,
   CharacterId,
   DimensionId,
@@ -74,6 +76,9 @@ export interface EngineHudSnapshot {
   isSplitScreen: boolean;
   isFragmenRush: boolean;
   fragmenRushRemaining: number;
+  isGateDash: boolean;
+  gateDashRemaining: number;
+  gateDashTargetS: number | null;
   p1: RacerState;
   p2: RacerState | null;
   allRacers: RacerState[];
@@ -179,6 +184,10 @@ export class GameEngine {
   private countdownTimer = 0;
   private lastCountdownInt = 4;
   private fragmenRushDuration = 75;
+  private gateDashDuration = 60;
+  private gateDashTargetS: number | null = null;
+  private gateDashDimIdx = 0;
+  private camShake = 0;
   private accumDt = 0;
   private lastRafMs = 0;
   private rafId = 0;
@@ -266,6 +275,7 @@ export class GameEngine {
       action: 'idle',
     });
 
+    this.applySettings(this.progress.settings);
     window.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -276,6 +286,25 @@ export class GameEngine {
 
     this.lastRafMs = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  applySettings(settings: AccessibilitySettings): void {
+    this.progress.settings = { ...settings };
+    this.audio.setVolumes(settings.musicVolume, settings.sfxVolume);
+    this.world.applyQualityPreset(settings.qualityPreset);
+    this.applyQualityRuntime();
+  }
+
+  private applyQualityRuntime(): void {
+    const preset = this.progress.settings.qualityPreset ?? 'medium';
+    const isSplit = this.modeState !== 'menu' && this.config?.mode === 'split_screen';
+    const maxDpr = preset === 'low' ? 0.85 : preset === 'medium' ? 1.25 : 1.75;
+    const dpr = isSplit ? Math.min(preset === 'high' ? 1.25 : 1.0, maxDpr) : Math.min(window.devicePixelRatio || 1, maxDpr);
+    this.renderer.setPixelRatio(dpr);
+    this.composer.setPixelRatio(dpr);
+    this.renderer.shadowMap.enabled = !isSplit && preset !== 'low';
+    this.bloomPass.enabled = !this.progress.settings.reducedMotion && preset !== 'low';
+    this.onResize();
   }
 
   dispose(): void {
@@ -622,6 +651,7 @@ export class GameEngine {
               };
       const effectiveStats = computeEffectiveStats(charDef.archetype, rig);
 
+      const startS = Math.max(4, 28 - idx * 4.2);
       const startD = (idx % 2 === 0 ? -1 : 1) * 3.2;
       const startFragmen = entry.isHuman && loadout.laju === 'start_fragmen' ? 10 : 0;
       const startShield = entry.isHuman && !isTimeAttack && loadout.tempur === 'pelindung_awal' ? 6.0 : 0;
@@ -637,7 +667,7 @@ export class GameEngine {
         lensTiers: { ...tiers },
         rig,
         stats: effectiveStats,
-        s: 6 + idx * 4.5,
+        s: startS,
         d: startD,
         height: 0,
         vy: 0,
@@ -650,7 +680,7 @@ export class GameEngine {
         lap: 1,
         activeDimension: startDim,
         activeFork: 'main',
-        totalProgress: trackLen + 6 + idx * 4.5,
+        totalProgress: trackLen + startS,
         rank: idx + 1,
         finished: false,
         finishTimeSec: 0,
@@ -685,6 +715,16 @@ export class GameEngine {
         calloutTimer: 0,
         wheelSpin: 0,
         steerVisual: 0,
+        mirrorTimer: 0,
+        magnetTimer: 0,
+        mistTimer: 0,
+        launchChargeSec: 0,
+        gateDashScore: 0,
+        gateDashCombo: 0,
+        lastLapDeltaSec: null,
+        lapDeltaTimer: 0,
+        suspensionDip: 0,
+        isBraking: false,
         aiLineOffset: startD,
         aiLineTimer: 1.5,
         aiSkill: diffProfile.skill + (Math.random() - 0.5) * 0.04,
@@ -732,10 +772,20 @@ export class GameEngine {
     this.world.setShortcutOpen(false);
 
     this.raceTimeSec = 0;
+    this.camShake = 0;
     this.countdownTimer = 2.8;
     this.lastCountdownInt = 4;
     this.modeState = 'countdown';
     this.world.setCountdownLights('countdown', 3, 0);
+
+    if (config.mode === 'gate_dash') {
+      this.gateDashDimIdx = 0;
+      this.gateDashTargetS = trackLen * 0.22;
+      this.world.setGateDashTarget(trackModel, this.gateDashTargetS, 'main');
+    } else {
+      this.gateDashTargetS = null;
+      this.world.setGateDashTarget(null, null);
+    }
 
     this.telemetry = {
       fps: 60,
@@ -752,11 +802,8 @@ export class GameEngine {
       gateConversions: 0,
     };
 
-    this.renderer.shadowMap.enabled = !isSplit;
-    this.renderer.setPixelRatio(isSplit ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5));
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.renderPass.camera = this.cam1;
-    this.onResize();
+    this.applyQualityRuntime();
 
     this.updateCamera(this.cam1, this.cam1Pos, this.racers[0], 1.0);
     if (isSplit && this.racers[1]) {
@@ -818,6 +865,10 @@ export class GameEngine {
   private readHumanInput(humanIdx: number, isSplit: boolean): RacerInput {
     const down = this.keysDown;
     const just = this.keysJustPressed;
+    const gp = readGamepadInput(humanIdx, this.voting?.candidates ?? []);
+    if (gp.pauseJustPressed && this.modeState === 'racing') {
+      this.togglePause();
+    }
 
     if (humanIdx === 0) {
       const accel = isSplit ? down.has('KeyW') : down.has('KeyW') || down.has('ArrowUp');
@@ -839,15 +890,16 @@ export class GameEngine {
         else if (just.has('Digit3')) voteChoice = this.voting.candidates[2] ?? null;
       }
 
+      const keySteer = (right ? 1 : 0) - (left ? 1 : 0);
       return {
-        throttle: accel ? 1 : 0,
-        brake: brake ? 1 : 0,
-        steer: (right ? 1 : 0) - (left ? 1 : 0),
-        driftHeld,
-        driftJustPressed,
-        useItemJustPressed,
+        throttle: Math.min(1, Math.max(accel ? 1 : 0, gp.throttle)),
+        brake: Math.min(1, Math.max(brake ? 1 : 0, gp.brake)),
+        steer: Math.abs(gp.steer) > 0.08 ? gp.steer : keySteer,
+        driftHeld: driftHeld || gp.driftHeld,
+        driftJustPressed: driftJustPressed || gp.driftJustPressed,
+        useItemJustPressed: useItemJustPressed || gp.useItemJustPressed,
         voteChoice,
-        voteCycleJustPressed: just.has('KeyV'),
+        voteCycleJustPressed: just.has('KeyV') || gp.voteCycleJustPressed,
       };
     }
 
@@ -865,15 +917,16 @@ export class GameEngine {
       else if (just.has('Digit0')) voteChoice = this.voting.candidates[1] ?? null;
     }
 
+    const keySteer = (right ? 1 : 0) - (left ? 1 : 0);
     return {
-      throttle: accel ? 1 : 0,
-      brake: brake ? 1 : 0,
-      steer: (right ? 1 : 0) - (left ? 1 : 0),
-      driftHeld,
-      driftJustPressed,
-      useItemJustPressed,
+      throttle: Math.min(1, Math.max(accel ? 1 : 0, gp.throttle)),
+      brake: Math.min(1, Math.max(brake ? 1 : 0, gp.brake)),
+      steer: Math.abs(gp.steer) > 0.08 ? gp.steer : keySteer,
+      driftHeld: driftHeld || gp.driftHeld,
+      driftJustPressed: driftJustPressed || gp.driftJustPressed,
+      useItemJustPressed: useItemJustPressed || gp.useItemJustPressed,
       voteChoice,
-      voteCycleJustPressed: just.has('KeyO'),
+      voteCycleJustPressed: just.has('KeyO') || gp.voteCycleJustPressed,
     };
   }
 
@@ -897,6 +950,26 @@ export class GameEngine {
     const { beatPhase } = this.audio.update(rawDt, this.modeState === 'racing');
 
     if (this.modeState === 'countdown') {
+      const isSplit = this.config?.mode === 'split_screen';
+      for (const r of this.racers) {
+        if (!r.isHuman) continue;
+        const inp = this.readHumanInput(r.humanIndex, isSplit);
+        if (inp.throttle > 0.25) {
+          r.launchChargeSec = (r.launchChargeSec ?? 0) + rawDt;
+          r.wheelSpin += rawDt * 18;
+        } else {
+          r.launchChargeSec = Math.max(0, (r.launchChargeSec ?? 0) - rawDt * 1.8);
+        }
+        const vis = this.racerVisuals.get(r.id);
+        if (vis && this.trackModel) {
+          const f = this.trackModel.sampleFrame(r.s, r.activeFork);
+          this._vRight.set(f.right.x, f.right.y, f.right.z);
+          this._vUp.set(f.up.x, f.up.y, f.up.z);
+          this._vTan.set(f.tangent.x, f.tangent.y, f.tangent.z);
+          syncKartVisual(vis, r, this._vRight, this._vUp, this._vTan, this.totalTimeSec, this.progress.settings.colorblindMode);
+        }
+      }
+
       this.countdownTimer -= rawDt;
       const ceilVal = Math.ceil(this.countdownTimer);
       if (ceilVal < this.lastCountdownInt && ceilVal >= 1) {
@@ -906,6 +979,28 @@ export class GameEngine {
       if (this.countdownTimer <= 0) {
         this.modeState = 'racing';
         this.audio.playCountdown(true);
+        for (const r of this.racers) {
+          if (r.isHuman) {
+            const charge = r.launchChargeSec ?? 0;
+            if (charge >= 0.25 && charge <= 1.35) {
+              r.boostTimer = 1.25;
+              r.boostStrength = 0.34;
+              r.calloutKey = 'prism_launch';
+              r.calloutTimer = 2.0;
+              this.world.spawnPrismBurstVfx(r.worldX, r.worldY, r.worldZ, '#4CD964');
+              this.audio.playBoostPad();
+            } else if (charge > 1.9) {
+              r.spinOutTimer = 0.45;
+              r.calloutKey = 'launch_stall';
+              r.calloutTimer = 2.0;
+              this.audio.playHit();
+            }
+          } else if (Math.random() < 0.45) {
+            r.boostTimer = 0.75;
+            r.boostStrength = 0.18;
+          }
+          r.launchChargeSec = 0;
+        }
       }
       this.world.setCountdownLights(this.modeState, Math.max(0, ceilVal), this.raceTimeSec);
       this.world.updateVisuals({
@@ -982,6 +1077,9 @@ export class GameEngine {
 
       this.emitHud();
     } else {
+      if (this.modeState === 'paused' && readGamepadInput(0, []).pauseJustPressed) {
+        this.togglePause();
+      }
       this.renderRace();
     }
 
@@ -991,10 +1089,12 @@ export class GameEngine {
   private fixedStep(dt: number, beatPhase: number): void {
     if (!this.trackModel || !this.config) return;
     this.raceTimeSec += dt;
+    this.camShake = Math.max(0, this.camShake - dt * 2.8);
     const trackLen = this.trackModel.mainSpline.totalLength;
     const isTimeAttack = this.config.mode === 'time_attack';
     const isSplit = this.config.mode === 'split_screen';
     const isRush = this.config.mode === 'fragmen_rush';
+    const isGateDash = this.config.mode === 'gate_dash';
 
     for (const box of this.itemBoxes) {
       if (!box.active) {
@@ -1030,6 +1130,7 @@ export class GameEngine {
 
     const sorted = [...this.racers].sort((a, b) => {
       if (isRush) return b.scoreFragmen - a.scoreFragmen || b.totalProgress - a.totalProgress;
+      if (isGateDash) return (b.gateDashScore ?? 0) - (a.gateDashScore ?? 0) || b.totalProgress - a.totalProgress;
       if (a.finished && b.finished) return a.finishTimeSec - b.finishTimeSec;
       if (a.finished) return -1;
       if (b.finished) return 1;
@@ -1040,7 +1141,7 @@ export class GameEngine {
     });
     const leader = sorted[0];
 
-    if (!isTimeAttack && !isRush && !this.voteTriggered && leader.lap === 1 && leader.s >= trackLen * 0.68) {
+    if (!isTimeAttack && !isRush && !isGateDash && !this.voteTriggered && leader.lap === 1 && leader.s >= trackLen * 0.68) {
       this.voteTriggered = true;
       const seed = Math.floor(performance.now()) ^ (this.config.trackId.length * 7919);
       const candidates = pickVotingCandidates(seed, true);
@@ -1085,6 +1186,7 @@ export class GameEngine {
           if (r.isHuman) this.audio.playItemUse();
           if (used.type === 'shockwave') {
             this.world.spawnShockwaveVfx(preX, preY, preZ, '#CC79A7');
+            this.camShake = Math.max(this.camShake, 0.45);
           } else if (used.type === 'grapple' && used.targetId) {
             const target = this.racers.find((o) => o.id === used.targetId);
             if (target) {
@@ -1098,6 +1200,22 @@ export class GameEngine {
                 '#009E73',
               );
             }
+          } else if (used.type === 'lightning') {
+            let hitHuman = false;
+            for (const tid of used.affectedIds ?? []) {
+              const target = this.racers.find((o) => o.id === tid);
+              if (target) {
+                this.world.spawnLightningVfx(target.worldX, target.worldY, target.worldZ, '#F0E442');
+                if (target.isHuman) hitHuman = true;
+              }
+            }
+            if (hitHuman) {
+              this.audio.playHit();
+              this.camShake = Math.max(this.camShake, 0.55);
+            }
+          } else if (used.type === 'mirror' || used.type === 'magnet' || used.type === 'mist') {
+            const burstColor = used.type === 'mirror' ? '#F0E442' : used.type === 'magnet' ? '#3DD6F5' : '#CC79A7';
+            this.world.spawnPrismBurstVfx(preX, preY, preZ, burstColor);
           }
         }
       }
@@ -1127,7 +1245,7 @@ export class GameEngine {
         hazards: this.hazards,
         fragmenPickups: this.fragmenPickups,
         itemBoxes: this.itemBoxes,
-        totalLaps: isRush ? 99 : this.config.laps,
+        totalLaps: isRush || isGateDash ? 99 : this.config.laps,
         dt,
         onPickupItemBox: (picker) => {
           const gapSec = Math.max(0, (leader.totalProgress - picker.totalProgress) / 52);
@@ -1158,11 +1276,14 @@ export class GameEngine {
           this.telemetry.airTrickCount++;
         }
         if (events.boostPadHit) this.audio.playBoostPad();
-        if (events.hazardHit) this.audio.playHit();
+        if (events.hazardHit) {
+          this.audio.playHit();
+          this.camShake = Math.max(this.camShake, 0.35);
+        }
         if (events.fragmenCollected > 0) this.audio.playFragmen(r.fragmen);
       }
 
-      if (events.lapCompleted !== null && !isTimeAttack && !isRush) {
+      if (events.lapCompleted !== null && !isTimeAttack && !isRush && !isGateDash) {
         if (events.lapCompleted === 1) {
           if (this.voting && !this.voting.locked) {
             this.lockedDimension = resolveVote(this.voting, this.racers);
@@ -1215,6 +1336,36 @@ export class GameEngine {
           this.progress.settings.colorblindMode,
         );
       }
+      if (isGateDash && this.gateDashTargetS !== null && r.isHuman) {
+        const fwd = wrapDistanceDiff(r.s, this.gateDashTargetS, trackLen);
+        const ds = Math.min(fwd, trackLen - fwd);
+        if (ds < 9.5) {
+          r.gateDashCombo = (r.gateDashCombo ?? 0) + 1;
+          r.gateDashScore = (r.gateDashScore ?? 0) + 100 * r.gateDashCombo;
+          r.boostTimer = Math.max(r.boostTimer, 1.0);
+          r.boostStrength = Math.max(r.boostStrength, 0.25);
+          r.calloutKey = 'gate_dash_hit';
+          r.calloutTimer = 1.6;
+          this.world.spawnPrismBurstVfx(r.worldX, r.worldY, r.worldZ, '#F0E442');
+          this.audio.playBoostPad();
+
+          this.gateDashTargetS =
+            (this.gateDashTargetS + trackLen * (0.21 + (r.gateDashCombo % 3) * 0.04)) % trackLen;
+          if (r.gateDashCombo % 3 === 0) {
+            const nextDim = LITE_PLAYABLE_DIMENSIONS[this.gateDashDimIdx % LITE_PLAYABLE_DIMENSIONS.length];
+            this.gateDashDimIdx++;
+            for (const other of this.racers) {
+              other.activeDimension = nextDim;
+              if (other.isHuman) {
+                other.warpTunnelTimer = 0.85;
+                other.warpTunnelTargetDim = nextDim;
+              }
+            }
+            this.audio.playWarpTunnel();
+          }
+          this.world.setGateDashTarget(this.trackModel, this.gateDashTargetS, this.racers[0].activeFork);
+        }
+      }
     }
 
     updateSlipstream(this.racers, this.trackModel, dt);
@@ -1255,7 +1406,8 @@ export class GameEngine {
 
     const humansFinished = this.racers.filter((r) => r.isHuman).every((r) => r.finished);
     const rushOver = isRush && this.raceTimeSec >= this.fragmenRushDuration;
-    if (humansFinished || rushOver) {
+    const gateDashOver = isGateDash && this.raceTimeSec >= this.gateDashDuration;
+    if (humansFinished || rushOver || gateDashOver) {
       this.finishRace();
     }
   }
@@ -1298,8 +1450,10 @@ export class GameEngine {
       }
     }
 
+    const isGateDash = this.config.mode === 'gate_dash';
     const standings = [...this.racers].sort((a, b) => {
       if (isRush) return b.scoreFragmen - a.scoreFragmen;
+      if (isGateDash) return (b.gateDashScore ?? 0) - (a.gateDashScore ?? 0) || b.totalProgress - a.totalProgress;
       return a.finishTimeSec - b.finishTimeSec;
     });
     standings.forEach((r, idx) => (r.rank = idx + 1));
@@ -1313,7 +1467,10 @@ export class GameEngine {
     }
 
     const rankRewards = [85, 65, 50, 40, 30, 25];
-    const earnedLumen = (rankRewards[p1.rank - 1] ?? 25) + Math.floor(p1.scoreFragmen * 0.6);
+    const earnedLumen =
+      (rankRewards[p1.rank - 1] ?? 25) +
+      Math.floor(p1.scoreFragmen * 0.6) +
+      Math.floor((p1.gateDashScore ?? 0) * 0.04);
     this.progress.lumen += earnedLumen;
     saveProgress(this.progress);
 
@@ -1395,7 +1552,8 @@ export class GameEngine {
       cameraPos: this.previewCam.position,
     });
 
-    this.bloomPass.enabled = !this.progress.settings.reducedMotion;
+    this.bloomPass.enabled =
+      !this.progress.settings.reducedMotion && this.progress.settings.qualityPreset !== 'low';
     const spU = this.speedLinesPass.uniforms;
     spU.uTime.value = this.totalTimeSec;
     spU.uBoostIntensity.value = this.previewView === 'kart' && this.previewAction === 'boost' ? 0.65 : 0;
@@ -1420,14 +1578,30 @@ export class GameEngine {
       )
       .normalize();
 
+    const speedPull = Math.min(2.2, Math.max(0, racer.speed - 35) * 0.045);
+    const camDist = 9.5 + speedPull;
+    const lookSide = racer.steerVisual * 2.4 + (racer.isDrifting ? racer.driftDir * 1.4 : 0);
+
     this._camTarget.set(
-      racer.worldX - this._camDir.x * 9.5 + f.up.x * 4.1,
-      racer.worldY - this._camDir.y * 9.5 + f.up.y * 4.1,
-      racer.worldZ - this._camDir.z * 9.5 + f.up.z * 4.1,
+      racer.worldX - this._camDir.x * camDist + f.up.x * 4.1,
+      racer.worldY - this._camDir.y * camDist + f.up.y * 4.1,
+      racer.worldZ - this._camDir.z * camDist + f.up.z * 4.1,
     );
     camPos.lerp(this._camTarget, blend);
-    cam.position.copy(camPos);
-    cam.lookAt(racer.worldX + this._camDir.x * 12, racer.worldY + 1.4, racer.worldZ + this._camDir.z * 12);
+    if (!this.progress.settings.reducedMotion && this.camShake > 0.01) {
+      cam.position.set(
+        camPos.x + (Math.random() - 0.5) * this.camShake * 0.9,
+        camPos.y + (Math.random() - 0.5) * this.camShake * 0.6,
+        camPos.z + (Math.random() - 0.5) * this.camShake * 0.9,
+      );
+    } else {
+      cam.position.copy(camPos);
+    }
+    cam.lookAt(
+      racer.worldX + this._camDir.x * 12 + f.right.x * lookSide,
+      racer.worldY + 1.4,
+      racer.worldZ + this._camDir.z * 12 + f.right.z * lookSide,
+    );
 
     const baseFov = this.config?.mode === 'split_screen' ? 56 : 64;
     const kick = this.progress.settings.reducedMotion
@@ -1498,7 +1672,8 @@ export class GameEngine {
       this.world.updateSunShadowFocus(this._sunFocus.set(p1.worldX, p1.worldY, p1.worldZ));
       positionTunnelForCam(this.cam1, p1);
 
-      this.bloomPass.enabled = !this.progress.settings.reducedMotion;
+      this.bloomPass.enabled =
+        !this.progress.settings.reducedMotion && this.progress.settings.qualityPreset !== 'low';
       const boostInt = p1.boostTimer > 0 ? 0.85 : p1.isSeamGrazing ? 0.45 : Math.max(0, ((p1.speed - 44) / 30) * 0.25);
       const spU = this.speedLinesPass.uniforms;
       spU.uTime.value = this.totalTimeSec;
@@ -1523,6 +1698,9 @@ export class GameEngine {
       isSplitScreen: this.config.mode === 'split_screen',
       isFragmenRush: this.config.mode === 'fragmen_rush',
       fragmenRushRemaining: Math.max(0, this.fragmenRushDuration - this.raceTimeSec),
+      isGateDash: this.config.mode === 'gate_dash',
+      gateDashRemaining: Math.max(0, this.gateDashDuration - this.raceTimeSec),
+      gateDashTargetS: this.gateDashTargetS,
       p1: this.racers[0],
       p2: this.config.mode === 'split_screen' ? this.racers[1] ?? null : null,
       allRacers: this.racers,
