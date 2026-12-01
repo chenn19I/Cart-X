@@ -7,7 +7,6 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import {
   CHARACTER_LIST,
   CHARACTERS,
-  computeEffectiveStats,
   DEFAULT_VEHICLE_RIG,
   TRIM_PALETTE_LIST,
   WHEEL_PART_LIST,
@@ -15,6 +14,7 @@ import {
 } from '../data/characters';
 import { DIMENSIONS, LITE_PLAYABLE_DIMENSIONS } from '../data/dimensions';
 import { TRACKS } from '../data/tracks';
+import { computeVehicleStats, DEFAULT_VEHICLE_ID, VEHICLE_LIST, VEHICLES } from '../data/vehicles';
 import { AI_DIFFICULTY_PROFILES, computeAiInput, pickAiVote } from './ai';
 import { ProceduralAudio } from './audio';
 import { readGamepadInput } from './gamepad';
@@ -49,6 +49,7 @@ import type {
   CharacterId,
   DimensionId,
   ForkId,
+  GameMode,
   GhostSample,
   HazardInstance,
   PlayableDimensionId,
@@ -58,6 +59,7 @@ import type {
   RacerState,
   TelemetrySnapshot,
   TrackId,
+  VehicleId,
   VehicleRig,
   VotingState,
 } from './types';
@@ -73,6 +75,8 @@ export interface EngineHudSnapshot {
   phase: 'countdown' | 'racing' | 'paused';
   countdownValue: number;
   raceTimeSec: number;
+  trackId: TrackId;
+  raceMode: GameMode;
   isSplitScreen: boolean;
   isFragmenRush: boolean;
   fragmenRushRemaining: number;
@@ -104,6 +108,7 @@ export interface RaceFinishSummary {
 export interface ShowcaseOptions {
   view: 'kart' | 'track';
   charId: CharacterId;
+  vehicleId?: VehicleId;
   dimId: DimensionId;
   trackId: TrackId;
   action: ShowroomAction;
@@ -126,6 +131,7 @@ export class GameEngine {
   private previewCam: THREE.PerspectiveCamera;
   private previewVisual: KartVisual | null = null;
   private previewCharId: CharacterId = 'ratri';
+  private previewVehicleId: VehicleId = DEFAULT_VEHICLE_ID;
   private previewDimId: DimensionId = 'base';
   private previewTrackId: TrackId = 'lembah_prisma';
   private previewView: 'kart' | 'track' = 'kart';
@@ -133,6 +139,7 @@ export class GameEngine {
   private previewRig: VehicleRig = { ...DEFAULT_VEHICLE_RIG };
   private previewTrackModel: TrackGeometryModel | null = null;
   private previewGroup = new THREE.Group();
+  private vfxTick = 0;
 
   // Interactive 360 orbit camera state for Showroom & Flyover
   private orbitYaw = 0.68;
@@ -390,6 +397,8 @@ export class GameEngine {
     const prevView = this.previewView;
     const prevTrack = this.previewTrackId;
     const prevChar = this.previewCharId;
+    const prevVehicle = this.previewVehicleId;
+    const nextVehicle = opts.vehicleId ?? this.progress.vehicleId ?? CHARACTERS[opts.charId].defaultVehicle;
     const nextRig = opts.rig ?? this.progress.rig;
     const rigChanged =
       nextRig.wheels !== this.previewRig.wheels ||
@@ -398,12 +407,15 @@ export class GameEngine {
 
     this.previewView = opts.view;
     this.previewCharId = opts.charId;
+    this.previewVehicleId = nextVehicle;
     this.previewDimId = opts.dimId;
     this.previewTrackId = opts.trackId;
     this.previewAction = opts.action;
     this.previewRig = { ...nextRig };
     this.modeState = 'menu';
     this.audio.setEngineState(false, 0, false);
+    this.audio.setDriftState(false, 0);
+    this.audio.setMusicState('menu');
     this.clearRaceVisuals();
     this.world.warpTunnelMesh.visible = false;
     this.renderer.shadowMap.enabled = true;
@@ -413,10 +425,10 @@ export class GameEngine {
       if (prevView !== 'kart' || !this.previewVisual) {
         this.world.buildShowroomStage();
       }
-      if (prevChar !== opts.charId || rigChanged || !this.previewVisual) {
+      if (prevChar !== opts.charId || prevVehicle !== nextVehicle || rigChanged || !this.previewVisual) {
         this.previewGroup.clear();
         this.previewVisual?.dispose();
-        this.previewVisual = createKartVisual(opts.charId, this.world.mats, false, this.previewRig);
+        this.previewVisual = createKartVisual(opts.charId, this.world.mats, false, this.previewRig, nextVehicle);
         this.previewGroup.add(this.previewVisual.root);
       }
       this.previewGroup.visible = true;
@@ -498,10 +510,11 @@ export class GameEngine {
     });
   }
 
-  setupMenuPreview(charId: CharacterId, dimId: DimensionId): void {
+  setupMenuPreview(charId: CharacterId, dimId: DimensionId, vehicleId?: VehicleId): void {
     this.setShowcaseMode({
       view: 'kart',
       charId,
+      vehicleId: vehicleId ?? this.progress.vehicleId ?? CHARACTERS[charId].defaultVehicle,
       dimId,
       trackId: this.previewTrackId,
       action: this.previewAction,
@@ -517,6 +530,7 @@ export class GameEngine {
     if (this.modeState === 'racing') {
       this.modeState = 'paused';
       this.audio.setEngineState(false, 0, false);
+      this.audio.setDriftState(false, 0);
       this.emitHud();
     } else if (this.modeState === 'paused') {
       this.modeState = 'racing';
@@ -600,18 +614,22 @@ export class GameEngine {
     this.racers = [];
     const isTimeAttack = config.mode === 'time_attack';
     const isSplit = config.mode === 'split_screen';
-    const roster: { charId: CharacterId; isHuman: boolean; humanIdx: number; name: string }[] = [];
+    const roster: { charId: CharacterId; vehicleId: VehicleId; isHuman: boolean; humanIdx: number; name: string }[] = [];
 
+    const p1Veh = config.p1Vehicle ?? this.progress.vehicleId ?? CHARACTERS[config.p1Character].defaultVehicle;
     roster.push({
       charId: config.p1Character,
+      vehicleId: p1Veh,
       isHuman: true,
       humanIdx: 0,
       name: isSplit ? 'P1 · ' + config.p1Character.toUpperCase() : config.p1Character.toUpperCase() + ' (KAMU)',
     });
 
     if (isSplit) {
+      const p2Veh = config.p2Vehicle ?? CHARACTERS[config.p2Character].defaultVehicle;
       roster.push({
         charId: config.p2Character,
+        vehicleId: p2Veh,
         isHuman: true,
         humanIdx: 1,
         name: 'P2 · ' + config.p2Character.toUpperCase(),
@@ -620,10 +638,18 @@ export class GameEngine {
 
     if (!isTimeAttack) {
       const used = new Set(roster.map((r) => r.charId));
-      const remaining = CHARACTER_LIST.filter((c) => !used.has(c.id));
-      for (const c of remaining) {
+      const pool = CHARACTER_LIST.filter((c) => !used.has(c.id));
+      // Keep GP opponents consistent per cup, rotate by track otherwise across all 10 chars & 15 vehicles
+      const seedStr = config.mode === 'grand_prix' ? (config.cupId ?? 'prism_cup') : config.trackId;
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) hash = (hash * 31 + seedStr.charCodeAt(i)) >>> 0;
+      const aiNeeded = Math.max(0, 6 - roster.length);
+      for (let i = 0; i < Math.min(aiNeeded, pool.length); i++) {
+        const c = pool[(i + hash) % pool.length];
+        const vChoice = i % 2 === 0 ? c.defaultVehicle : VEHICLE_LIST[(i * 3 + hash) % VEHICLE_LIST.length].id;
         roster.push({
           charId: c.id,
+          vehicleId: vChoice,
           isHuman: false,
           humanIdx: -1,
           name: c.id.toUpperCase(),
@@ -637,6 +663,7 @@ export class GameEngine {
 
     roster.forEach((entry, idx) => {
       const charDef = CHARACTERS[entry.charId];
+      const vehDef = VEHICLES[entry.vehicleId] ?? VEHICLES[DEFAULT_VEHICLE_ID];
       const loadout = this.progress.loadouts[this.progress.activeLoadoutIndex];
       const tiers = this.progress.lensTiers;
       const rig: VehicleRig =
@@ -649,7 +676,7 @@ export class GameEngine {
                 wing: WING_PART_LIST[idx % WING_PART_LIST.length],
                 trim: TRIM_PALETTE_LIST[idx % TRIM_PALETTE_LIST.length],
               };
-      const effectiveStats = computeEffectiveStats(charDef.archetype, rig);
+      const effectiveStats = computeVehicleStats(entry.vehicleId, rig);
 
       const startS = Math.max(4, 28 - idx * 4.2);
       const startD = (idx % 2 === 0 ? -1 : 1) * 3.2;
@@ -660,7 +687,9 @@ export class GameEngine {
         id: entry.isHuman ? `human_${entry.humanIdx}` : `ai_${idx}`,
         name: entry.name,
         characterId: entry.charId,
-        archetype: charDef.archetype,
+        vehicleId: entry.vehicleId,
+        abilityId: vehDef.abilityId,
+        archetype: vehDef.archetype,
         isHuman: entry.isHuman,
         humanIndex: entry.humanIdx,
         loadout: entry.isHuman ? { ...loadout } : { ...this.progress.loadouts[idx % 5] },
@@ -737,7 +766,7 @@ export class GameEngine {
       state.worldZ = frame.pos.z + frame.right.z * state.d;
 
       this.racers.push(state);
-      const vis = createKartVisual(entry.charId, this.world.mats, false, rig);
+      const vis = createKartVisual(entry.charId, this.world.mats, false, rig, entry.vehicleId);
       this.racerVisuals.set(state.id, vis);
       this.world.scene.add(vis.root);
       this.world.scene.add(vis.trailGroup);
@@ -760,7 +789,7 @@ export class GameEngine {
     const ghostKey = `${config.trackId}_${startDim}`;
     this.ghostPlayback = isTimeAttack ? [...(this.progress.ghosts[ghostKey] ?? [])] : [];
     if (isTimeAttack && this.ghostPlayback.length > 0) {
-      this.ghostVisual = createKartVisual(config.p1Character, this.world.mats, true, p1Rig);
+      this.ghostVisual = createKartVisual(config.p1Character, this.world.mats, true, p1Rig, p1Veh);
       this.world.scene.add(this.ghostVisual.root);
     }
 
@@ -773,10 +802,13 @@ export class GameEngine {
 
     this.raceTimeSec = 0;
     this.camShake = 0;
-    this.countdownTimer = 2.8;
+    this.vfxTick = 0;
+    this.countdownTimer = 3.1;
     this.lastCountdownInt = 4;
     this.modeState = 'countdown';
     this.world.setCountdownLights('countdown', 3, 0);
+    this.audio.setMusicState('pre_race');
+    this.audio.playArenaIntro();
 
     if (config.mode === 'gate_dash') {
       this.gateDashDimIdx = 0;
@@ -947,7 +979,10 @@ export class GameEngine {
     const isPeakBias = (this.racers[0]?.lap ?? 1) >= 3 && this.lockedDimension !== null;
     const isBoostMusic = (this.racers[0]?.boostTimer ?? 0) > 0 || (this.racers[0]?.lap ?? 1) >= 2;
     this.audio.setMusicMood(activeDim, isBoostMusic ? 0.85 : 0.2, isPeakBias ? 1.1 : 1.0);
-    const { beatPhase } = this.audio.update(rawDt, this.modeState === 'racing');
+    const { beatPhase } = this.audio.update(
+      rawDt,
+      this.modeState === 'racing' || this.modeState === 'countdown',
+    );
 
     if (this.modeState === 'countdown') {
       const isSplit = this.config?.mode === 'split_screen';
@@ -957,8 +992,15 @@ export class GameEngine {
         if (inp.throttle > 0.25) {
           r.launchChargeSec = (r.launchChargeSec ?? 0) + rawDt;
           r.wheelSpin += rawDt * 18;
+          if (!this.progress.settings.reducedMotion && Math.random() < 0.35) {
+            this.world.vfx.emitBurst(r.worldX, r.worldY + 0.35, r.worldZ, '#FF9F43', 2, 4, 2, 0.55, 0.28, 8);
+          }
         } else {
           r.launchChargeSec = Math.max(0, (r.launchChargeSec ?? 0) - rawDt * 1.8);
+        }
+        if (r.humanIndex === 0) {
+          const ch = r.launchChargeSec ?? 0;
+          this.audio.setLaunchChargeAudio(ch, ch > 1.9);
         }
         const vis = this.racerVisuals.get(r.id);
         if (vis && this.trackModel) {
@@ -972,28 +1014,45 @@ export class GameEngine {
 
       this.countdownTimer -= rawDt;
       const ceilVal = Math.ceil(this.countdownTimer);
-      if (ceilVal < this.lastCountdownInt && ceilVal >= 1) {
+      if (ceilVal < this.lastCountdownInt && ceilVal >= 1 && ceilVal <= 3) {
         this.lastCountdownInt = ceilVal;
-        this.audio.playCountdown(false);
+        this.audio.playCountdownStep(ceilVal as 1 | 2 | 3);
       }
       if (this.countdownTimer <= 0) {
         this.modeState = 'racing';
-        this.audio.playCountdown(true);
+        this.audio.setMusicState('race');
+        this.audio.playCountdownStep('go');
         for (const r of this.racers) {
           if (r.isHuman) {
             const charge = r.launchChargeSec ?? 0;
-            if (charge >= 0.25 && charge <= 1.35) {
-              r.boostTimer = 1.25;
+            const hasApex = r.abilityId === 'apex_launch';
+            const minWin = hasApex ? 0.15 : 0.25;
+            const maxWin = hasApex ? 1.65 : 1.35;
+            if (charge >= minWin && charge <= maxWin) {
+              r.boostTimer = hasApex ? 1.75 : 1.25;
               r.boostStrength = 0.34;
-              r.calloutKey = 'prism_launch';
+              r.calloutKey = hasApex ? 'ability_apex_launch' : 'prism_launch';
               r.calloutTimer = 2.0;
+              if (hasApex) r.abilityGlowTimer = 2.0;
               this.world.spawnPrismBurstVfx(r.worldX, r.worldY, r.worldZ, '#4CD964');
-              this.audio.playBoostPad();
+              if (this.trackModel) {
+                const f = this.trackModel.sampleFrame(r.s, r.activeFork);
+                this.world.spawnSonicRingVfx(
+                  r.worldX,
+                  r.worldY,
+                  r.worldZ,
+                  f.tangent.x,
+                  f.tangent.y,
+                  f.tangent.z,
+                  '#4CD964',
+                );
+              }
+              this.audio.playPrismLaunch(true);
             } else if (charge > 1.9) {
               r.spinOutTimer = 0.45;
               r.calloutKey = 'launch_stall';
               r.calloutTimer = 2.0;
-              this.audio.playHit();
+              this.audio.playPrismLaunch(false);
             }
           } else if (Math.random() < 0.45) {
             r.boostTimer = 0.75;
@@ -1036,6 +1095,7 @@ export class GameEngine {
 
       const p1 = this.racers[0];
       this.audio.setEngineState(true, Math.min(1, p1.speed / 60), p1.boostTimer > 0);
+      this.audio.setDriftState(p1.isDrifting && !p1.isAirborne, p1.driftLevel);
       this.world.setCountdownLights('racing', 0, this.raceTimeSec);
 
       this.world.updateVisuals({
@@ -1089,6 +1149,7 @@ export class GameEngine {
   private fixedStep(dt: number, beatPhase: number): void {
     if (!this.trackModel || !this.config) return;
     this.raceTimeSec += dt;
+    this.vfxTick++;
     this.camShake = Math.max(0, this.camShake - dt * 2.8);
     const trackLen = this.trackModel.mainSpline.totalLength;
     const isTimeAttack = this.config.mode === 'time_attack';
@@ -1206,16 +1267,22 @@ export class GameEngine {
               const target = this.racers.find((o) => o.id === tid);
               if (target) {
                 this.world.spawnLightningVfx(target.worldX, target.worldY, target.worldZ, '#F0E442');
+                this.world.vfx.emitBurst(target.worldX, target.worldY + 0.8, target.worldZ, '#F0E442', 14, 15, 7, 1.1, 0.5, 14);
                 if (target.isHuman) hitHuman = true;
               }
             }
+            this.audio.playLightningStrike();
             if (hitHuman) {
-              this.audio.playHit();
               this.camShake = Math.max(this.camShake, 0.55);
             }
           } else if (used.type === 'mirror' || used.type === 'magnet' || used.type === 'mist') {
             const burstColor = used.type === 'mirror' ? '#F0E442' : used.type === 'magnet' ? '#3DD6F5' : '#CC79A7';
             this.world.spawnPrismBurstVfx(preX, preY, preZ, burstColor);
+            if (used.type === 'mist') {
+              this.audio.playMistWhoosh();
+            } else if (r.isHuman) {
+              this.audio.playVehicleAbility();
+            }
           }
         }
       }
@@ -1279,11 +1346,32 @@ export class GameEngine {
         if (events.hazardHit) {
           this.audio.playHit();
           this.camShake = Math.max(this.camShake, 0.35);
+          this.world.vfx.emitBurst(r.worldX, r.worldY + 0.6, r.worldZ, '#FF5436', 12, 12, 7, 1.0, 0.5, 16);
         }
         if (events.fragmenCollected > 0) this.audio.playFragmen(r.fragmen);
+        if (events.abilityTriggered) {
+          const abCol = VEHICLES[r.vehicleId ?? DEFAULT_VEHICLE_ID].accentColor;
+          this.audio.playVehicleAbility();
+          this.world.vfx.emitBurst(r.worldX, r.worldY + 0.8, r.worldZ, abCol, 14, 13, 6, 1.05, 0.48, 12);
+          const sf = this.trackModel.sampleFrame(r.s, r.activeFork);
+          this.world.spawnSonicRingVfx(r.worldX, r.worldY, r.worldZ, sf.tangent.x, sf.tangent.y, sf.tangent.z, abCol);
+        }
+      }
+
+      if (events.landedFromJump && this.progress.settings.qualityPreset !== 'low') {
+        const dustCol = DIMENSIONS[r.activeDimension].palette.light;
+        this.world.vfx.emitBurst(r.worldX, r.worldY + 0.2, r.worldZ, dustCol, 7, 7, 3.5, 0.72, 0.36, 15);
       }
 
       if (events.lapCompleted !== null && !isTimeAttack && !isRush && !isGateDash) {
+        if (r.abilityId === 'warp_echo') {
+          r.boostTimer = Math.max(r.boostTimer, 1.5);
+          r.boostStrength = Math.max(r.boostStrength, 0.28);
+          r.abilityGlowTimer = 1.6;
+          r.calloutKey = 'ability_warp_echo';
+          r.calloutTimer = 1.5;
+          if (r.isHuman) this.audio.playVehicleAbility();
+        }
         if (events.lapCompleted === 1) {
           if (this.voting && !this.voting.locked) {
             this.lockedDimension = resolveVote(this.voting, this.racers);
@@ -1302,6 +1390,7 @@ export class GameEngine {
           if (r.humanIndex === 0) {
             this.syncForkZoneFeatures(this.chosenLap2Fork);
             this.audio.playWarpTunnel();
+            this.audio.playLapComplete(false);
           }
         } else if (events.lapCompleted === 2) {
           r.activeDimension = 'base';
@@ -1312,6 +1401,7 @@ export class GameEngine {
             this.syncForkZoneFeatures('main');
             this.world.setShortcutOpen(true);
             this.audio.playWarpTunnel();
+            this.audio.playLapComplete(true);
           }
         }
       }
@@ -1335,6 +1425,34 @@ export class GameEngine {
           this.totalTimeSec,
           this.progress.settings.colorblindMode,
         );
+
+        // Emit pooled particle effects (drift sparks & character aura motes)
+        if (!this.progress.settings.reducedMotion && this.progress.settings.qualityPreset !== 'low') {
+          if (r.isDrifting && !r.isAirborne && this.vfxTick % 2 === 0) {
+            const sparkCol =
+              r.driftLevel === 3
+                ? '#F0E442'
+                : r.driftLevel === 2
+                  ? '#E69F00'
+                  : r.driftLevel === 1
+                    ? '#56B4E9'
+                    : '#CBD5E1';
+            this.world.vfx.emitDriftSparks(
+              r.worldX,
+              r.worldY,
+              r.worldZ,
+              f.right.x,
+              f.right.z,
+              f.tangent.x,
+              f.tangent.z,
+              sparkCol,
+              r.driftLevel,
+            );
+          } else if (r.isHuman && this.vfxTick % 6 === 0) {
+            const charCol = CHARACTERS[r.characterId].primaryColor;
+            this.world.vfx.emitCharacterAura(r.worldX, r.worldY, r.worldZ, charCol, 1.45);
+          }
+        }
       }
       if (isGateDash && this.gateDashTargetS !== null && r.isHuman) {
         const fwd = wrapDistanceDiff(r.s, this.gateDashTargetS, trackLen);
@@ -1342,12 +1460,16 @@ export class GameEngine {
         if (ds < 9.5) {
           r.gateDashCombo = (r.gateDashCombo ?? 0) + 1;
           r.gateDashScore = (r.gateDashScore ?? 0) + 100 * r.gateDashCombo;
-          r.boostTimer = Math.max(r.boostTimer, 1.0);
-          r.boostStrength = Math.max(r.boostStrength, 0.25);
+          const isEcho = r.abilityId === 'warp_echo';
+          r.boostTimer = Math.max(r.boostTimer, isEcho ? 1.5 : 1.0);
+          r.boostStrength = Math.max(r.boostStrength, isEcho ? 0.28 : 0.25);
+          if (isEcho) r.abilityGlowTimer = 1.5;
           r.calloutKey = 'gate_dash_hit';
           r.calloutTimer = 1.6;
           this.world.spawnPrismBurstVfx(r.worldX, r.worldY, r.worldZ, '#F0E442');
-          this.audio.playBoostPad();
+          const gf = this.trackModel.sampleFrame(r.s, r.activeFork);
+          this.world.spawnSonicRingVfx(r.worldX, r.worldY, r.worldZ, gf.tangent.x, gf.tangent.y, gf.tangent.z, '#F0E442');
+          this.audio.playGateDashCombo(r.gateDashCombo);
 
           this.gateDashTargetS =
             (this.gateDashTargetS + trackLen * (0.21 + (r.gateDashCombo % 3) * 0.04)) % trackLen;
@@ -1370,7 +1492,10 @@ export class GameEngine {
 
     updateSlipstream(this.racers, this.trackModel, dt);
     applyBumpImpulses(this.racers, this.trackModel);
-    stepProjectiles(this.projectiles, this.racers, this.trackModel, dt);
+    const reflected = stepProjectiles(this.projectiles, this.racers, this.trackModel, dt);
+    if (reflected) {
+      this.audio.playMirrorReflect();
+    }
 
     // Detect incoming seeker projectiles threatening human players
     for (const r of this.racers) {
@@ -1440,6 +1565,8 @@ export class GameEngine {
     if (!this.config || !this.trackModel) return;
     this.modeState = 'finished';
     this.audio.setEngineState(false, 0, false);
+    this.audio.setDriftState(false, 0);
+    this.audio.setMusicState('results');
     const isRush = this.config.mode === 'fragmen_rush';
     const isTimeAttack = this.config.mode === 'time_attack';
 
@@ -1459,6 +1586,10 @@ export class GameEngine {
     standings.forEach((r, idx) => (r.rank = idx + 1));
 
     const p1 = this.racers[0];
+    this.audio.playVictoryFanfare(p1.rank);
+    if (!this.progress.settings.reducedMotion) {
+      this.world.spawnVictoryFireworks(p1.worldX, p1.worldY, p1.worldZ);
+    }
     const dimKey = isTimeAttack ? this.config.labDimension : 'base';
     const recordKey = `${this.config.trackId}_${dimKey}`;
     let isNewRecord = false;
@@ -1506,6 +1637,9 @@ export class GameEngine {
 
   private renderMenuPreview(dt: number): void {
     const dimDef = DIMENSIONS[this.previewDimId];
+    this.audio.setMusicState('menu');
+    this.audio.setMusicMood(this.previewDimId, 0.25, 1.0);
+    this.audio.update(dt, this.audio.isUnlocked());
     if (!this.isDraggingOrbit && this.previewView === 'kart') {
       this.orbitYaw += dt * 0.35;
     }
@@ -1518,6 +1652,15 @@ export class GameEngine {
           this.totalTimeSec,
           this.progress.settings.colorblindMode,
         );
+        if (
+          !this.progress.settings.reducedMotion &&
+          this.progress.settings.qualityPreset !== 'low' &&
+          (this.previewAction === 'ability' || this.previewAction === 'boost') &&
+          Math.random() < 0.22
+        ) {
+          const vCol = VEHICLES[this.previewVehicleId]?.accentColor ?? dimDef.palette.light;
+          this.world.vfx.emitCharacterAura(0, 0.4, 0, vCol, 1.3);
+        }
       }
       const r = this.orbitDist;
       const cy = Math.sin(this.orbitPitch) * r + 1.0;
@@ -1695,6 +1838,8 @@ export class GameEngine {
       phase: this.modeState,
       countdownValue: Math.max(0, Math.ceil(this.countdownTimer)),
       raceTimeSec: this.raceTimeSec,
+      trackId: this.config.trackId,
+      raceMode: this.config.mode,
       isSplitScreen: this.config.mode === 'split_screen',
       isFragmenRush: this.config.mode === 'fragmen_rush',
       fragmenRushRemaining: Math.max(0, this.fragmenRushDuration - this.raceTimeSec),
