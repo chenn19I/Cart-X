@@ -1,0 +1,735 @@
+import { DIMENSIONS } from '../data/dimensions';
+import { t } from '../data/i18n';
+import { ITEMS } from '../data/items';
+import type { EngineHudSnapshot } from '../game/engine';
+import type { AccessibilitySettings, ForkId, Language, RacerState, TrackId } from '../game/types';
+import { computeVoteTotals } from '../game/voting';
+import { renderDimensionIcon, renderItemIcon, renderUiIcon } from './icons';
+
+interface SoloHudRefs {
+  rankNum: HTMLElement;
+  rankDenom: HTMLElement;
+  timerText: HTMLElement;
+  lapText: HTMLElement;
+  dimIconHost: HTMLElement;
+  dimName: HTMLElement;
+  peakBanner: HTMLElement;
+  tipBanner: HTMLElement;
+  threatBanner: HTMLElement;
+  calloutBanner: HTMLElement;
+  itemSlot: HTMLElement;
+  secondItemSlot: HTMLElement;
+  fragmenScore: HTMLElement;
+  fragmenCap: HTMLElement;
+  speedNum: HTMLElement;
+  speedArc: SVGPathElement;
+  driftArc: SVGPathElement;
+  slipRow: HTMLElement;
+  slipFill: HTMLElement;
+  seamPill: HTMLElement;
+  mt1: HTMLElement;
+  mt2: HTMLElement;
+  mt3: HTMLElement;
+  votingRoot: HTMLElement;
+  countdown: HTMLElement;
+  perfOverlay: HTMLElement;
+  minimapCanvas: HTMLCanvasElement;
+  minimapCtx: CanvasRenderingContext2D | null;
+}
+
+interface SplitPlayerRefs {
+  rankText: HTMLElement;
+  lapDimText: HTMLElement;
+  itemSlot: HTMLElement;
+  scoreSpeedText: HTMLElement;
+  callout: HTMLElement;
+  threat: HTMLElement;
+}
+
+interface SplitHudRefs {
+  p1: SplitPlayerRefs;
+  p2: SplitPlayerRefs;
+  votingRoot: HTMLElement;
+  countdown: HTMLElement;
+  perfOverlay: HTMLElement;
+}
+
+export class HudController {
+  private root: HTMLElement;
+  private mountedMode: 'solo' | 'split' | null = null;
+  private mountedLang: Language | null = null;
+  private solo: SoloHudRefs | null = null;
+  private split: SplitHudRefs | null = null;
+
+  private lastVoteKey = '';
+  private lastItemKeyP1 = '';
+  private lastItemKeyP2 = '';
+  private lastSecondItemKey = '';
+  private lastDimIconKey = '';
+  private lastAccent = '';
+
+  // Cached minimap projection per track (avoids 720-sample bounds scan per frame)
+  private minimapTrackId: TrackId | null = null;
+  private minimapScale = 1;
+  private minimapOx = 0;
+  private minimapOz = 0;
+  private minimapMainPts: { x: number; y: number }[] = [];
+  private minimapForkPts: Record<ForkId, { x: number; y: number }[]> = { main: [], forkA: [], forkB: [] };
+  private minimapShortcutPts: { x: number; y: number }[] = [];
+  private minimapGatePt: { x: number; y: number } = { x: 0, y: 0 };
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+  }
+
+  clear(): void {
+    this.root.innerHTML = '';
+    this.mountedMode = null;
+    this.mountedLang = null;
+    this.solo = null;
+    this.split = null;
+    this.lastVoteKey = '';
+    this.lastItemKeyP1 = '';
+    this.lastItemKeyP2 = '';
+    this.lastSecondItemKey = '';
+    this.lastDimIconKey = '';
+    this.minimapTrackId = null;
+  }
+
+  render(snap: EngineHudSnapshot, settings: AccessibilitySettings): void {
+    const tr = t(settings.language);
+    const mode: 'solo' | 'split' = snap.isSplitScreen && snap.p2 ? 'split' : 'solo';
+
+    const p1 = snap.p1;
+    const activeDimDef = DIMENSIONS[p1.activeDimension];
+    const dimColor = settings.colorblindMode ? activeDimDef.okabeColor : activeDimDef.palette.accent;
+    if (this.lastAccent !== dimColor) {
+      document.documentElement.style.setProperty('--accent', dimColor);
+      this.lastAccent = dimColor;
+    }
+
+    if (this.mountedMode !== mode || this.mountedLang !== settings.language) {
+      this.lastVoteKey = '';
+      this.lastItemKeyP1 = '';
+      this.lastItemKeyP2 = '';
+      this.lastSecondItemKey = '';
+      this.lastDimIconKey = '';
+      if (mode === 'split') {
+        this.mountSplit(tr);
+      } else {
+        this.mountSolo(tr);
+      }
+      this.mountedMode = mode;
+      this.mountedLang = settings.language;
+    }
+
+    if (mode === 'split' && this.split && snap.p2) {
+      this.updateSplitPlayer(this.split.p1, p1, snap, tr, settings, 'P1', true);
+      this.updateSplitPlayer(this.split.p2, snap.p2, snap, tr, settings, 'P2', false);
+      this.updateVotingStrip(this.split.votingRoot, snap, settings, tr);
+      this.updateCountdown(this.split.countdown, snap, tr);
+      this.updatePerfOverlay(this.split.perfOverlay, snap);
+      return;
+    }
+
+    if (this.solo) {
+      const s = this.solo;
+      s.rankNum.textContent = String(p1.rank);
+      s.rankDenom.textContent = `/ ${snap.allRacers.length}`;
+
+      const timeVal = snap.isFragmenRush ? snap.fragmenRushRemaining : snap.raceTimeSec - p1.lapStartSec;
+      s.timerText.textContent = `${Math.max(0, timeVal).toFixed(1)}s`;
+
+      s.lapText.textContent = snap.isFragmenRush
+        ? tr.modes.fragmen_rush.name
+        : `${tr.hud.lap} ${p1.lap} / 3`;
+
+      const dimKey = `${p1.activeDimension}_${dimColor}`;
+      if (this.lastDimIconKey !== dimKey) {
+        this.lastDimIconKey = dimKey;
+        s.dimIconHost.innerHTML = renderDimensionIcon(p1.activeDimension, dimColor, 16);
+      }
+      s.dimName.textContent = tr.dimensions[p1.activeDimension].name;
+
+      const isPeakBias = p1.lap >= 3 && snap.lockedDimension !== null;
+      s.peakBanner.style.display = isPeakBias ? 'block' : 'none';
+
+      const showTip =
+        p1.lap === 1 &&
+        snap.telemetry.firstMiniTurboSec === null &&
+        snap.raceTimeSec > 2 &&
+        snap.raceTimeSec < 32;
+      s.tipBanner.style.display = showTip ? 'block' : 'none';
+
+      s.threatBanner.style.display = p1.incomingThreat ? 'inline-flex' : 'none';
+
+      if (p1.calloutKey) {
+        s.calloutBanner.style.display = 'block';
+        s.calloutBanner.textContent = tr.hud.callouts[p1.calloutKey] ?? p1.calloutKey;
+      } else {
+        s.calloutBanner.style.display = 'none';
+      }
+
+      this.lastItemKeyP1 = this.updateItemSlotNode(s.itemSlot, p1, tr, settings.colorblindMode, this.lastItemKeyP1);
+
+      const secondKey = p1.secondItem ? `${p1.secondItem}` : 'none';
+      if (this.lastSecondItemKey !== secondKey) {
+        this.lastSecondItemKey = secondKey;
+        if (p1.secondItem) {
+          s.secondItemSlot.style.display = 'flex';
+          s.secondItemSlot.innerHTML = renderItemIcon(p1.secondItem, ITEMS[p1.secondItem].okabeColor, 26);
+        } else {
+          s.secondItemSlot.style.display = 'none';
+          s.secondItemSlot.innerHTML = '';
+        }
+      }
+
+      // Curved SVG Speed & Drift Gauge
+      const kmh = Math.round(p1.speed * 3.6);
+      s.fragmenScore.textContent = String(p1.scoreFragmen);
+      s.fragmenCap.textContent = `(${Math.min(30, p1.fragmen)}/30 ${tr.hud.spdCap})`;
+      s.speedNum.textContent = String(kmh);
+
+      const speedPct = Math.min(100, (kmh / 260) * 100);
+      s.speedArc.style.strokeDashoffset = String(100 - speedPct);
+
+      const driftPct = p1.boostTimer > 0 ? 100 : Math.min(100, (p1.driftChargeSec / 2.6) * 100);
+      s.driftArc.style.strokeDashoffset = String(100 - driftPct);
+      s.driftArc.style.stroke =
+        p1.driftLevel === 3
+          ? '#F0E442'
+          : p1.driftLevel === 2
+            ? '#E69F00'
+            : p1.driftLevel === 1
+              ? '#56B4E9'
+              : 'var(--accent)';
+
+      // Slipstream bar
+      const slipPct = Math.min(100, (p1.slipstreamCharge / 1.2) * 100);
+      s.slipRow.style.opacity = slipPct > 2 ? '1' : '0.35';
+      s.slipFill.style.width = `${slipPct.toFixed(0)}%`;
+
+      s.seamPill.style.display = p1.isSeamGrazing ? 'inline-block' : 'none';
+      s.mt1.classList.toggle('active', p1.driftLevel >= 1);
+      s.mt2.classList.toggle('active', p1.driftLevel >= 2);
+      s.mt3.classList.toggle('active', p1.driftLevel >= 3);
+
+      this.updateVotingStrip(s.votingRoot, snap, settings, tr);
+      this.updateCountdown(s.countdown, snap, tr);
+      this.updatePerfOverlay(s.perfOverlay, snap);
+      this.drawMinimap(s.minimapCanvas, s.minimapCtx, snap);
+    }
+  }
+
+  private mountSolo(tr: ReturnType<typeof t>): void {
+    this.root.innerHTML = `
+      <div class="hud-root">
+        <!-- Top-Left: Position & Timer -->
+        <div class="hud-corner-tl">
+          <div class="prism-panel rank-panel">
+            <div class="prism-unskew" style="display:flex;align-items:baseline;gap:6px;">
+              <span class="rank-num mono" data-ref="rank-num">1</span>
+              <span class="rank-denom mono" data-ref="rank-denom">/ 6</span>
+            </div>
+          </div>
+          <div class="hud-timer-pill mono">
+            ${renderUiIcon('timer', 14, 'var(--accent)')}
+            <span data-ref="timer-text">0.0s</span>
+          </div>
+        </div>
+
+        <!-- Top-Right: Lap & Active Dimension -->
+        <div class="hud-corner-tr">
+          <div class="prism-panel lap-panel">
+            <div class="prism-unskew">
+              <div class="display-font" style="font-size:1.25rem;font-weight:900;" data-ref="lap-text">${tr.hud.lap} 1 / 3</div>
+              <div class="dim-badge">
+                <span data-ref="dim-icon-host"></span>
+                <span data-ref="dim-name"></span>
+              </div>
+            </div>
+          </div>
+          <div class="callout-banner" data-ref="peak-banner" style="display:none;margin-top:8px;text-align:right;">
+            ${tr.hud.biasPuncak} · ${tr.hud.shortcutOpen}
+          </div>
+        </div>
+
+        <!-- Top-Center: Gate Voting & Drift Tip -->
+        <div class="hud-top-center">
+          <div data-ref="voting-root"></div>
+          <div class="tip-banner" data-ref="tip-banner" style="display:none;">${tr.hud.driftTip}</div>
+        </div>
+
+        <!-- Bottom-Center: Threat Alert, Callout & Item Slots -->
+        <div class="hud-bottom-center">
+          <div class="threat-alert" data-ref="threat-banner" style="display:none;">
+            ${renderUiIcon('warning', 15, '#fff')}
+            <span>${tr.hud.incomingThreat}</span>
+          </div>
+          <div class="callout-banner" data-ref="callout-banner" style="display:none;"></div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="item-box-hud" data-ref="item-slot"></div>
+            <div class="item-box-hud" data-ref="second-item-slot" style="width:54px;height:54px;opacity:0.86;display:none;"></div>
+          </div>
+        </div>
+
+        <!-- Bottom-Left: Minimap -->
+        <div class="hud-corner-bl">
+          <canvas data-ref="minimap" width="152" height="152" style="background:rgba(10,14,22,0.78);border:1px solid rgba(255,255,255,0.22);border-left:4px solid var(--accent);backdrop-filter:blur(6px);"></canvas>
+        </div>
+
+        <!-- Bottom-Right: Curved SVG Speed/Drift Gauge, Slipstream, Fragmen & MT Pills -->
+        <div class="hud-corner-br">
+          <div class="prism-panel gauge-panel">
+            <div class="prism-unskew" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+              <div style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:800;color:var(--light);">
+                ${renderUiIcon('gem', 14, 'var(--accent)')}
+                <span class="mono" data-ref="fragmen-score">0</span>
+                <span class="mono" data-ref="fragmen-cap" style="opacity:0.65;font-size:0.72rem;">(0/30 ${tr.hud.spdCap})</span>
+              </div>
+
+              <div class="gauge-arc-wrap">
+                <svg class="gauge-svg" viewBox="0 0 220 96" aria-hidden="true">
+                  <!-- Outer Speed Track & Fill -->
+                  <path d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8" stroke-linecap="butt" />
+                  <path data-ref="speed-arc" d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="butt" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+                  <!-- Inner Drift Charge Track & Fill -->
+                  <path d="M 32 90 A 130 130 0 0 1 206 34" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="5" stroke-linecap="butt" />
+                  <path data-ref="drift-arc" d="M 32 90 A 130 130 0 0 1 206 34" fill="none" stroke="#56B4E9" stroke-width="5" stroke-linecap="butt" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+                </svg>
+                <div class="gauge-readout">
+                  <span class="display-font mono" data-ref="speed-num" style="font-size:2.15rem;font-weight:900;line-height:1;">0</span>
+                  <span style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">${tr.hud.speedUnit}</span>
+                </div>
+              </div>
+
+              <div class="slip-bar-row" data-ref="slip-row">
+                <span>${tr.hud.slipstream}</span>
+                <div class="slip-track"><div class="slip-fill" data-ref="slip-fill" style="width:0%;"></div></div>
+              </div>
+
+              <div class="mt-pills">
+                <span class="mt-pill active" data-ref="seam-pill" style="background:#3DD6F5;display:none;">${tr.hud.seamGrazeBadge}</span>
+                <span class="mt-pill" data-ref="mt-1" style="background:#56B4E9;">● LV1</span>
+                <span class="mt-pill" data-ref="mt-2" style="background:#E69F00;">▲ LV2</span>
+                <span class="mt-pill" data-ref="mt-3" style="background:#F0E442;">★ LV3</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
+        <div class="perf-overlay" data-ref="perf-overlay" style="display:none;"></div>
+      </div>
+    `;
+
+    const q = <T extends Element>(sel: string) => this.root.querySelector<T>(sel)!;
+    const minimapCanvas = q<HTMLCanvasElement>('[data-ref="minimap"]');
+    this.solo = {
+      rankNum: q('[data-ref="rank-num"]'),
+      rankDenom: q('[data-ref="rank-denom"]'),
+      timerText: q('[data-ref="timer-text"]'),
+      lapText: q('[data-ref="lap-text"]'),
+      dimIconHost: q('[data-ref="dim-icon-host"]'),
+      dimName: q('[data-ref="dim-name"]'),
+      peakBanner: q('[data-ref="peak-banner"]'),
+      tipBanner: q('[data-ref="tip-banner"]'),
+      threatBanner: q('[data-ref="threat-banner"]'),
+      calloutBanner: q('[data-ref="callout-banner"]'),
+      itemSlot: q('[data-ref="item-slot"]'),
+      secondItemSlot: q('[data-ref="second-item-slot"]'),
+      fragmenScore: q('[data-ref="fragmen-score"]'),
+      fragmenCap: q('[data-ref="fragmen-cap"]'),
+      speedNum: q('[data-ref="speed-num"]'),
+      speedArc: q<SVGPathElement>('[data-ref="speed-arc"]'),
+      driftArc: q<SVGPathElement>('[data-ref="drift-arc"]'),
+      slipRow: q('[data-ref="slip-row"]'),
+      slipFill: q('[data-ref="slip-fill"]'),
+      seamPill: q('[data-ref="seam-pill"]'),
+      mt1: q('[data-ref="mt-1"]'),
+      mt2: q('[data-ref="mt-2"]'),
+      mt3: q('[data-ref="mt-3"]'),
+      votingRoot: q('[data-ref="voting-root"]'),
+      countdown: q('[data-ref="countdown"]'),
+      perfOverlay: q('[data-ref="perf-overlay"]'),
+      minimapCanvas,
+      minimapCtx: minimapCanvas.getContext('2d'),
+    };
+  }
+
+  private mountSplit(tr: ReturnType<typeof t>): void {
+    const halfHtml = (id: string) => `
+      <div style="position:relative;width:100%;height:100%;padding:12px 20px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <div class="prism-panel" style="padding:6px 16px;">
+            <div class="prism-unskew split-compact-stat mono" data-ref="${id}-rank"></div>
+          </div>
+          <div class="prism-panel" style="padding:6px 16px;">
+            <div class="prism-unskew mono" data-ref="${id}-lapdim" style="font-size:1.25rem;font-weight:900;display:flex;align-items:center;gap:8px;"></div>
+          </div>
+        </div>
+        <div style="position:absolute;bottom:14px;left:20px;display:flex;align-items:center;gap:10px;">
+          <div class="item-box-hud" data-ref="${id}-item"></div>
+          <div class="threat-alert" data-ref="${id}-threat" style="display:none;">
+            ${renderUiIcon('warning', 14, '#fff')}
+            <span>${tr.hud.incomingThreat}</span>
+          </div>
+        </div>
+        <div style="position:absolute;bottom:14px;right:20px;">
+          <div class="prism-panel" style="padding:6px 16px;">
+            <div class="prism-unskew mono" data-ref="${id}-scorespeed" style="font-size:1.3rem;font-weight:900;"></div>
+          </div>
+        </div>
+        <div class="callout-banner" data-ref="${id}-callout" style="display:none;position:absolute;bottom:18px;left:50%;transform:translateX(-50%);"></div>
+      </div>
+    `;
+
+    this.root.innerHTML = `
+      <div class="hud-root">
+        <div class="split-half-top">${halfHtml('p1')}</div>
+        <div class="split-divider"></div>
+        <div class="split-half-bottom">${halfHtml('p2')}</div>
+        <div style="position:fixed;top:49%;left:50%;transform:translate(-50%,-50%);z-index:20;" data-ref="voting-root"></div>
+        <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
+        <div class="perf-overlay" data-ref="perf-overlay" style="display:none;"></div>
+      </div>
+    `;
+
+    const q = <T extends Element>(sel: string) => this.root.querySelector<T>(sel)!;
+    const grabPlayer = (id: string): SplitPlayerRefs => ({
+      rankText: q(`[data-ref="${id}-rank"]`),
+      lapDimText: q(`[data-ref="${id}-lapdim"]`),
+      itemSlot: q(`[data-ref="${id}-item"]`),
+      scoreSpeedText: q(`[data-ref="${id}-scorespeed"]`),
+      callout: q(`[data-ref="${id}-callout"]`),
+      threat: q(`[data-ref="${id}-threat"]`),
+    });
+
+    this.split = {
+      p1: grabPlayer('p1'),
+      p2: grabPlayer('p2'),
+      votingRoot: q('[data-ref="voting-root"]'),
+      countdown: q('[data-ref="countdown"]'),
+      perfOverlay: q('[data-ref="perf-overlay"]'),
+    };
+  }
+
+  private updateSplitPlayer(
+    refs: SplitPlayerRefs,
+    r: RacerState,
+    snap: EngineHudSnapshot,
+    tr: ReturnType<typeof t>,
+    settings: AccessibilitySettings,
+    tag: string,
+    isP1: boolean,
+  ): void {
+    const kmh = Math.round(r.speed * 3.6);
+    const dimDef = DIMENSIONS[r.activeDimension];
+    const dimCol = settings.colorblindMode ? dimDef.okabeColor : dimDef.palette.accent;
+
+    refs.rankText.textContent = `${tag} · #${r.rank}/${snap.allRacers.length}`;
+    refs.lapDimText.innerHTML = `${renderDimensionIcon(r.activeDimension, dimCol, 16)}<span>${tr.hud.lap} ${r.lap}/3 · ${tr.dimensions[r.activeDimension].name}</span>`;
+    refs.scoreSpeedText.textContent = `◆ ${r.scoreFragmen} · ${kmh} ${tr.hud.speedUnit}`;
+    refs.threat.style.display = r.incomingThreat ? 'inline-flex' : 'none';
+
+    if (r.calloutKey) {
+      refs.callout.style.display = 'block';
+      refs.callout.textContent = tr.hud.callouts[r.calloutKey] ?? r.calloutKey;
+    } else {
+      refs.callout.style.display = 'none';
+    }
+
+    if (isP1) {
+      this.lastItemKeyP1 = this.updateItemSlotNode(refs.itemSlot, r, tr, settings.colorblindMode, this.lastItemKeyP1);
+    } else {
+      this.lastItemKeyP2 = this.updateItemSlotNode(refs.itemSlot, r, tr, settings.colorblindMode, this.lastItemKeyP2);
+    }
+  }
+
+  private updateItemSlotNode(
+    el: HTMLElement,
+    r: RacerState,
+    tr: ReturnType<typeof t>,
+    colorblind: boolean,
+    prevKey: string,
+  ): string {
+    if (!r.heldItem) {
+      const nextKey = 'empty';
+      if (prevKey !== nextKey) {
+        el.className = 'item-box-hud';
+        el.style.borderColor = 'rgba(255,255,255,0.35)';
+        el.innerHTML = `<span style="opacity:0.38;font-size:0.75rem;font-weight:800;">${tr.hud.itemEmpty}</span>`;
+      }
+      return nextKey;
+    }
+
+    const staleRem = Math.max(0, Math.ceil(30 - r.itemHoldTime));
+    const remPct = r.itemStaleWarning ? Math.max(0, Math.min(100, ((30 - r.itemHoldTime) / 10) * 100)) : 100;
+    const nextKey = `${r.heldItem}_${r.itemStaleWarning}_${staleRem}_${colorblind}`;
+    const def = ITEMS[r.heldItem];
+
+    if (prevKey !== nextKey) {
+      el.className = `item-box-hud ${r.itemStaleWarning ? 'stale' : ''}`;
+      el.style.borderColor = r.itemStaleWarning ? '#ff4757' : def.okabeColor;
+      el.innerHTML = `
+        ${
+          r.itemStaleWarning
+            ? `<svg class="stale-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255,71,87,0.28)" stroke-width="2.5" />
+                <circle cx="18" cy="18" r="16" fill="none" stroke="#ff4757" stroke-width="2.5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${(100 - remPct).toFixed(1)}" />
+              </svg>
+              <span class="mono" style="position:absolute;top:2px;right:4px;font-size:0.72rem;color:#ff4757;font-weight:900;">${staleRem}s</span>`
+            : ''
+        }
+        ${renderItemIcon(r.heldItem, def.okabeColor, 34)}
+        <span style="font-size:0.67rem;font-weight:800;margin-top:2px;text-align:center;">${tr.items[r.heldItem]}</span>
+      `;
+    } else if (r.itemStaleWarning) {
+      const circle = el.querySelectorAll('circle')[1];
+      if (circle) {
+        circle.setAttribute('stroke-dashoffset', (100 - remPct).toFixed(1));
+      }
+    }
+    return nextKey;
+  }
+
+  private updateCountdown(el: HTMLElement, snap: EngineHudSnapshot, tr: ReturnType<typeof t>): void {
+    if (snap.phase === 'countdown') {
+      el.style.display = 'block';
+      el.textContent = snap.countdownValue > 0 ? String(snap.countdownValue) : tr.hud.go;
+    } else {
+      el.style.display = 'none';
+    }
+  }
+
+  private updatePerfOverlay(el: HTMLElement, snap: EngineHudSnapshot): void {
+    if (!snap.showPerfOverlay) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = 'block';
+    const warpCol = snap.telemetry.maxWarpFrameMs <= 33 ? '#7CFF6B' : '#FF6B35';
+    el.innerHTML = `
+      <div><b>FPS:</b> ${snap.telemetry.fps} | <b>Frame:</b> ${snap.telemetry.frameMs.toFixed(1)} ms</div>
+      <div><b>Max Warp Spike:</b> <span style="color:${warpCol}">${snap.telemetry.maxWarpFrameMs.toFixed(1)} ms</span> (Gate &lt; 33ms)</div>
+      <div><b>Draw Calls:</b> ${snap.telemetry.drawCalls} / 600</div>
+      <div><b>Triangles:</b> ${snap.telemetry.triangles.toLocaleString()} / 150,000</div>
+      <div><b>Materials:</b> ${snap.telemetry.materials}</div>
+    `;
+  }
+
+  private updateVotingStrip(
+    container: HTMLElement,
+    snap: EngineHudSnapshot,
+    settings: AccessibilitySettings,
+    tr: ReturnType<typeof t>,
+  ): void {
+    const v = snap.voting;
+    if (!v) {
+      if (this.lastVoteKey !== 'none') {
+        this.lastVoteKey = 'none';
+        container.innerHTML = '';
+      }
+      return;
+    }
+
+    if (v.locked && v.winner && snap.p1.lap === 1) {
+      const key = `locked:${v.winner}`;
+      if (this.lastVoteKey !== key) {
+        this.lastVoteKey = key;
+        const winDef = DIMENSIONS[v.winner];
+        container.innerHTML = `
+          <div class="voting-strip" style="min-width:300px;text-align:center;">
+            <div style="font-size:0.78rem;color:var(--text-muted);">${tr.hud.voteLocked}</div>
+            <div style="font-size:1.05rem;font-weight:900;color:${winDef.palette.light};display:inline-flex;align-items:center;gap:8px;">
+              ${renderDimensionIcon(v.winner, winDef.palette.accent, 18)}
+              <span>${tr.dimensions[v.winner].name} — ${tr.dimensions[v.winner].mutator}</span>
+            </div>
+          </div>
+        `;
+      }
+      return;
+    }
+
+    if (!v.active) {
+      if (this.lastVoteKey !== 'none') {
+        this.lastVoteKey = 'none';
+        container.innerHTML = '';
+      }
+      return;
+    }
+
+    const activeKey = `active:${v.candidates.join(',')}:${settings.colorblindMode}:${snap.isSplitScreen}`;
+    if (this.lastVoteKey !== activeKey) {
+      this.lastVoteKey = activeKey;
+      container.innerHTML = `
+        <div class="voting-strip">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;">
+            <b>${tr.hud.votingTitle}</b>
+            <span class="mono" data-vote-timer style="color:#f0e442;font-weight:900;">${Math.max(0, v.timeRemaining).toFixed(1)}s</span>
+            <span style="color:var(--text-muted);">${snap.isSplitScreen ? tr.hud.votingHint2P : tr.hud.votingHint}</span>
+          </div>
+          <div class="voting-cards">
+            ${v.candidates
+              .map((c, idx) => {
+                const d = DIMENSIONS[c];
+                const col = settings.colorblindMode ? d.okabeColor : d.palette.accent;
+                return `
+                  <div class="vote-card" data-vote-card="${c}" style="border-left:3px solid ${col}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;gap:4px;">
+                      <span style="display:inline-flex;align-items:center;gap:4px;">${renderDimensionIcon(c, col, 13)}[${idx + 1}] ${tr.dimensions[c].name}</span>
+                      <span class="mono" data-vote-total="${c}">0.0</span>
+                    </div>
+                    <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">${tr.dimensions[c].mutator}</div>
+                    <div class="vote-bar-track">
+                      <div class="vote-bar-fill" data-vote-fill="${c}" style="width:0%;background:${col};"></div>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // Update vote weights & timer smoothly without recreating cards
+    const totals = computeVoteTotals(v, snap.allRacers);
+    const maxTotal = Math.max(1, ...Object.values(totals));
+    const p1Pick = v.votes[snap.p1.id];
+
+    const timerEl = container.querySelector<HTMLElement>('[data-vote-timer]');
+    if (timerEl) timerEl.textContent = `${Math.max(0, v.timeRemaining).toFixed(1)}s`;
+
+    for (const c of v.candidates) {
+      const card = container.querySelector<HTMLElement>(`[data-vote-card="${c}"]`);
+      const totalEl = container.querySelector<HTMLElement>(`[data-vote-total="${c}"]`);
+      const fillEl = container.querySelector<HTMLElement>(`[data-vote-fill="${c}"]`);
+      const pct = Math.round((totals[c] / maxTotal) * 100);
+      if (card) card.classList.toggle('picked', p1Pick === c);
+      if (totalEl) totalEl.textContent = totals[c].toFixed(1);
+      if (fillEl) fillEl.style.width = `${pct}%`;
+    }
+  }
+
+  private ensureMinimapCache(canvas: HTMLCanvasElement, snap: EngineHudSnapshot): void {
+    const model = snap.trackModel;
+    if (this.minimapTrackId === model.def.id) return;
+    this.minimapTrackId = model.def.id;
+
+    const samples = model.mainSpline.samples;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const s of samples) {
+      if (s.pos.x < minX) minX = s.pos.x;
+      if (s.pos.x > maxX) maxX = s.pos.x;
+      if (s.pos.z < minZ) minZ = s.pos.z;
+      if (s.pos.z > maxZ) maxZ = s.pos.z;
+    }
+
+    const pad = 16;
+    const scale = Math.min(
+      (canvas.width - pad * 2) / Math.max(1, maxX - minX),
+      (canvas.height - pad * 2) / Math.max(1, maxZ - minZ),
+    );
+    const ox = (canvas.width - (maxX - minX) * scale) * 0.5 - minX * scale;
+    const oz = (canvas.height - (maxZ - minZ) * scale) * 0.5 - minZ * scale;
+
+    this.minimapScale = scale;
+    this.minimapOx = ox;
+    this.minimapOz = oz;
+    const toPx = (x: number, z: number) => ({ x: ox + x * scale, y: oz + z * scale });
+
+    const sampleToPts = (arr: typeof samples) => {
+      const out: { x: number; y: number }[] = [];
+      for (let i = 0; i < arr.length; i += 6) {
+        out.push(toPx(arr[i].pos.x, arr[i].pos.z));
+      }
+      return out;
+    };
+
+    this.minimapMainPts = sampleToPts(samples);
+    this.minimapForkPts = {
+      main: this.minimapMainPts,
+      forkA: sampleToPts(model.forkASpline.samples),
+      forkB: sampleToPts(model.forkBSpline.samples),
+    };
+
+    this.minimapShortcutPts = [];
+    for (let i = 0; i <= 8; i++) {
+      const sp = model.sampleShortcutPosition(i / 8);
+      this.minimapShortcutPts.push(toPx(sp.pos.x, sp.pos.z));
+    }
+    this.minimapGatePt = toPx(samples[0].pos.x, samples[0].pos.z);
+  }
+
+  private drawMinimap(
+    canvas: HTMLCanvasElement,
+    ctx: CanvasRenderingContext2D | null,
+    snap: EngineHudSnapshot,
+  ): void {
+    if (!ctx) return;
+    this.ensureMinimapCache(canvas, snap);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const strokePoly = (pts: { x: number; y: number }[], closed: boolean) => {
+      if (pts.length === 0) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      if (closed) ctx.closePath();
+      ctx.stroke();
+    };
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 4;
+    strokePoly(this.minimapMainPts, true);
+
+    if (snap.activeFork !== 'main') {
+      ctx.strokeStyle = '#3DD6F5';
+      ctx.lineWidth = 4;
+      strokePoly(this.minimapForkPts[snap.activeFork], true);
+    }
+
+    if (snap.shortcutOpen) {
+      ctx.strokeStyle = '#F0E442';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 3]);
+      strokePoly(this.minimapShortcutPts, false);
+      ctx.setLineDash([]);
+    }
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(this.minimapGatePt.x - 4, this.minimapGatePt.y - 4, 8, 8);
+
+    const ox = this.minimapOx;
+    const oz = this.minimapOz;
+    const scale = this.minimapScale;
+
+    for (const r of snap.allRacers) {
+      const px = ox + r.worldX * scale;
+      const py = oz + r.worldZ * scale;
+      ctx.fillStyle = r.humanIndex === 0 ? '#F0E442' : r.humanIndex === 1 ? '#56B4E9' : '#FF6B35';
+
+      if (r.isHuman) {
+        // Directional chevron triangle pointing along racer yaw
+        const dirX = -Math.sin(r.worldYaw);
+        const dirZ = -Math.cos(r.worldYaw);
+        const sideX = dirZ;
+        const sideZ = -dirX;
+        ctx.beginPath();
+        ctx.moveTo(px + dirX * 7, py + dirZ * 7);
+        ctx.lineTo(px - dirX * 4 + sideX * 4.5, py - dirZ * 4 + sideZ * 4.5);
+        ctx.lineTo(px - dirX * 4 - sideX * 4.5, py - dirZ * 4 - sideZ * 4.5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(px, py, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
