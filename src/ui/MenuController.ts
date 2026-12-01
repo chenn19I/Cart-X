@@ -10,18 +10,21 @@ import {
 import { ALL_PLAYABLE_DIMENSIONS, DIMENSIONS } from '../data/dimensions';
 import { t } from '../data/i18n';
 import { LENS_UPGRADE_COST, LENSES, LENSES_BY_SLOT } from '../data/lenses';
-import { GRAND_PRIX_ORDER, TRACK_LIST } from '../data/tracks';
+import { GRAND_PRIX_CUPS, TRACK_LIST } from '../data/tracks';
 import type { RaceFinishSummary, ShowcaseOptions } from '../game/engine';
+import { getConnectedGamepadCount } from '../game/gamepad';
 import type { ShowroomAction } from '../game/meshes';
 import { saveProgress, tryUpgradeLens } from '../game/storage';
 import type {
   AiDifficulty,
   CharacterId,
+  CupId,
   DimensionId,
   GameMode,
   LensId,
   LensSlot,
   PlayerProgress,
+  QualityPreset,
   RaceConfig,
   TrackId,
   TrimPaletteId,
@@ -45,6 +48,7 @@ const MODE_ICON_MAP: Record<GameMode, UiIconName> = {
   time_attack: 'timer',
   split_screen: 'split',
   fragmen_rush: 'gem',
+  gate_dash: 'gate',
 };
 
 export class MenuController {
@@ -54,6 +58,7 @@ export class MenuController {
 
   private menuTab: 'race' | 'rig' | 'lensa' = 'race';
   private selectedMode: GameMode = 'quick_race';
+  private selectedCup: CupId = 'prism_cup';
   private selectedTrack: TrackId = 'lembah_prisma';
   private selectedDifficulty: AiDifficulty = 'normal';
   private selectedP1: CharacterId = 'ratri';
@@ -75,8 +80,16 @@ export class MenuController {
     this.callbacks = callbacks;
     this.applyBodyAccessibilityAttrs();
     window.addEventListener('keydown', this.handleEscapeModal);
+    window.addEventListener('gamepadconnected', this.handleGamepadChange);
+    window.addEventListener('gamepaddisconnected', this.handleGamepadChange);
     this.render();
   }
+
+  private handleGamepadChange = (): void => {
+    if (this.viewState === 'menu') {
+      this.render();
+    }
+  };
 
   private handleEscapeModal = (e: KeyboardEvent): void => {
     if (e.code === 'Escape' && (this.showAccessibilityModal || this.showControlsModal)) {
@@ -154,10 +167,18 @@ export class MenuController {
     }
   }
 
-  private buildRaceConfig(trackOverride?: TrackId, gpScores?: Record<string, number>, gpRaceIdx = 0): RaceConfig {
+  private buildRaceConfig(
+    trackOverride?: TrackId,
+    gpScores?: Record<string, number>,
+    gpRaceIdx = 0,
+    cupOverride?: CupId,
+  ): RaceConfig {
+    const activeCup = cupOverride ?? this.selectedCup;
+    const cupTracks = GRAND_PRIX_CUPS[activeCup];
     return {
       mode: this.selectedMode,
-      trackId: trackOverride ?? (this.selectedMode === 'grand_prix' ? GRAND_PRIX_ORDER[0] : this.selectedTrack),
+      trackId: trackOverride ?? (this.selectedMode === 'grand_prix' ? cupTracks[0] : this.selectedTrack),
+      cupId: this.selectedMode === 'grand_prix' ? activeCup : undefined,
       difficulty: this.selectedDifficulty,
       p1Character: this.selectedP1,
       p2Character: this.selectedP2,
@@ -199,10 +220,12 @@ export class MenuController {
 
     if (this.viewState === 'results' && this.lastSummary) {
       const s = this.lastSummary;
+      const cupId = s.config.cupId ?? 'prism_cup';
+      const cupTracks = GRAND_PRIX_CUPS[cupId];
       const gpIdx = s.config.gpRaceIndex ?? 0;
       const nextTrackId =
-        s.config.mode === 'grand_prix' && gpIdx < GRAND_PRIX_ORDER.length - 1
-          ? GRAND_PRIX_ORDER[gpIdx + 1]
+        s.config.mode === 'grand_prix' && gpIdx < cupTracks.length - 1
+          ? cupTracks[gpIdx + 1]
           : null;
       const bestLapStr = s.bestLapSec > 0 ? `${s.bestLapSec.toFixed(2)}s` : '--';
       const warpPass = s.telemetry.maxWarpFrameMs <= 33;
@@ -235,7 +258,13 @@ export class MenuController {
                 <tr>
                   <th>#</th>
                   <th>${tr.results.racer}</th>
-                  <th>${s.config.mode === 'fragmen_rush' ? tr.hud.fragmen : tr.results.timeCol}</th>
+                  <th>${
+                    s.config.mode === 'fragmen_rush'
+                      ? tr.hud.fragmen
+                      : s.config.mode === 'gate_dash'
+                        ? tr.hud.gatesLabel
+                        : tr.results.timeCol
+                  }</th>
                   ${s.gpTotals ? `<th>${tr.results.gpPoints}</th>` : ''}
                 </tr>
               </thead>
@@ -250,7 +279,9 @@ export class MenuController {
                         <td class="mono">${
                           s.config.mode === 'fragmen_rush'
                             ? `${r.scoreFragmen}`
-                            : `${r.finishTimeSec.toFixed(2)}s`
+                            : s.config.mode === 'gate_dash'
+                              ? `${r.gateDashScore ?? 0}`
+                              : `${r.finishTimeSec.toFixed(2)}s`
                         }</td>
                         ${s.gpTotals ? `<td class="mono">${gpPts ?? 0} ${tr.results.pointsUnit}</td>` : ''}
                       </tr>
@@ -406,6 +437,11 @@ export class MenuController {
             <div class="brand-sub">${tr.subtitle}</div>
           </div>
           <div class="topbar-actions">
+            ${
+              getConnectedGamepadCount() > 0
+                ? `<div class="gamepad-badge">${renderUiIcon('gamepad', 14, '#3dd6f5')}<span>${tr.gamepadConnected}</span></div>`
+                : ''
+            }
             <div class="pill-badge mono">
               ${renderUiIcon('lumen', 14, 'var(--accent)')}
               <span>${this.progress.lumen} ${tr.lumen}</span>
@@ -464,7 +500,7 @@ export class MenuController {
 
         <div class="choice-desc menu-footer" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift & Air Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
-          <span>Prisma Datar v0.4 · 60 Hz Kinematic Sim</span>
+          <span>Prisma Datar v0.5 · 60 Hz Kinematic Sim</span>
         </div>
       </div>
 
@@ -480,7 +516,7 @@ export class MenuController {
       <div class="menu-card chamfer-card">
         <div class="section-label">${renderUiIcon('flag', 13)} ${tr.selectMode}</div>
         <div class="grid-2">
-          ${(['quick_race', 'grand_prix', 'time_attack', 'split_screen', 'fragmen_rush'] as GameMode[])
+          ${(['quick_race', 'grand_prix', 'time_attack', 'split_screen', 'fragmen_rush', 'gate_dash'] as GameMode[])
             .map(
               (m) => `
             <button class="choice-card ${this.selectedMode === m ? 'selected' : ''}" data-mode="${m}">
@@ -494,11 +530,28 @@ export class MenuController {
             )
             .join('')}
         </div>
+        ${
+          this.selectedMode === 'grand_prix'
+            ? `<div class="section-label" style="margin-top:6px;">${renderUiIcon('trophy', 13)} ${tr.selectCup}</div>
+               <div class="cup-pills">
+                 ${(['prism_cup', 'horizon_cup'] as CupId[])
+                   .map(
+                     (cup) => `
+                   <button class="choice-card ${this.selectedCup === cup ? 'selected' : ''}" data-cup="${cup}">
+                     <div class="choice-title">${tr.cups[cup].name}</div>
+                     <div class="choice-desc">${tr.cups[cup].desc}</div>
+                   </button>
+                 `,
+                   )
+                   .join('')}
+               </div>`
+            : ''
+        }
       </div>
 
       <div class="menu-card chamfer-card">
         <div class="section-label">${tr.selectTrack}</div>
-        <div style="display:flex;flex-direction:column;gap:6px;">
+        <div class="grid-2">
           ${TRACK_LIST.map(
             (tk) => `
             <button class="choice-card ${this.selectedTrack === tk.id ? 'selected' : ''}" data-track="${tk.id}">
@@ -731,6 +784,20 @@ export class MenuController {
             <span>${tr.reducedMotionLabel}</span>
             <input type="checkbox" class="toggle-input" data-set="reducedMotion" ${s.reducedMotion ? 'checked' : ''} />
           </label>
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+            <span>${tr.qualityLabel}</span>
+            <div class="grid-3">
+              ${(['low', 'medium', 'high'] as QualityPreset[])
+                .map(
+                  (q) => `
+                <button class="choice-card ${(s.qualityPreset ?? 'medium') === q ? 'selected' : ''}" style="text-align:center;padding:6px 8px;" data-quality="${q}">
+                  <div class="choice-title" style="justify-content:center;font-size:0.75rem;">${tr.qualities[q]}</div>
+                </button>
+              `,
+                )
+                .join('')}
+            </div>
+          </div>
           <label class="setting-row">
             <span>${tr.autoGasLabel}</span>
             <input type="checkbox" class="toggle-input" data-set="autoGas" ${s.autoGas ? 'checked' : ''} />
@@ -795,6 +862,15 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedMode = el.dataset.mode as GameMode;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-cup]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedCup = el.dataset.cup as CupId;
+        this.selectedTrack = GRAND_PRIX_CUPS[this.selectedCup][0];
         this.notifyPreview();
         this.render();
       });
@@ -930,11 +1006,13 @@ export class MenuController {
           this.hideAll();
           this.callbacks.onRestartRace();
         } else if (act === 'gp-next' && this.lastSummary) {
+          const cupId = this.lastSummary.config.cupId ?? 'prism_cup';
+          const cupTracks = GRAND_PRIX_CUPS[cupId];
           const nextIdx = (this.lastSummary.config.gpRaceIndex ?? 0) + 1;
-          const nextTrack = GRAND_PRIX_ORDER[nextIdx] ?? GRAND_PRIX_ORDER[0];
+          const nextTrack = cupTracks[nextIdx] ?? cupTracks[0];
           this.hideAll();
           this.callbacks.onStartRace(
-            this.buildRaceConfig(nextTrack, this.lastSummary.config.gpScores, nextIdx),
+            this.buildRaceConfig(nextTrack, this.lastSummary.config.gpScores, nextIdx, cupId),
           );
         }
       });
@@ -977,6 +1055,15 @@ export class MenuController {
       el.addEventListener('click', () => {
         this.showroomAction = el.dataset.showroomAction as ShowroomAction;
         this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-quality]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.progress.settings.qualityPreset = el.dataset.quality as QualityPreset;
+        saveProgress(this.progress);
+        this.callbacks.onSettingsChanged();
         this.render();
       });
     });
