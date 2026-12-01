@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RACER_PORTRAIT_ASSETS, UI_ASSETS, WORLD_ART_ASSETS } from '../src/data/assets';
 import {
   CHARACTER_LIST,
   CHARACTERS,
@@ -447,5 +448,23 @@ describe('Vehicle Archetypes, Drift, Seam Graze & 2-Layer Spectrum Lenses', () =
       expect(radar).toContain('stat-radar-svg');
       expect(radar).toContain('<polygon');
     }
+  });
+
+  it('enforces English v0.9 defaults and complete CrossWorlds visual asset mappings', () => {
+    const settings = createDefaultSettings();
+    expect(settings.language).toBe('en');
+
+    const enTr = t('en');
+    const archValues = Object.values(enTr.archetypes).join(' ').toLowerCase();
+    expect(archValues).not.toMatch(/\b(lesat|sentak|lincah|kokoh|dorong)\b/);
+
+    for (const tk of TRACK_LIST) {
+      expect(WORLD_ART_ASSETS[tk.id]).toMatch(/assets\/worlds\/.+\.png$/);
+    }
+    for (const ch of CHARACTER_LIST) {
+      expect(RACER_PORTRAIT_ASSETS[ch.id]).toMatch(/assets\/racers\/.+\.png$/);
+    }
+    expect(UI_ASSETS.heroKeyArt).toMatch(/assets\/ui\/hero_keyart\.png$/);
+    expect(UI_ASSETS.travelRingFlare).toMatch(/assets\/ui\/travel_ring_flare\.png$/);
   });
 });
