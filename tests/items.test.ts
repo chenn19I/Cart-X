@@ -4,6 +4,7 @@ import { createInitialLensTiers } from '../src/data/lenses';
 import { TRACKS } from '../src/data/tracks';
 import {
   applyGateFilter,
+  applyStunToRacer,
   getItemWeights,
   rollItem,
   stepProjectiles,
@@ -215,7 +216,8 @@ describe('Anti-Sandbagging Item System (PRD 7.3 & v0.3 Prism Burst)', () => {
       isGiant: false,
     };
     projectiles.push(incoming);
-    stepProjectiles(projectiles, [leader, mid, chaser], track, 0.016);
+    const reflected = stepProjectiles(projectiles, [leader, mid, chaser], track, 0.016);
+    expect(reflected).toBe(true);
     expect(leader.mirrorTimer).toBe(0);
     expect(leader.spinOutTimer).toBe(0);
     expect(leader.calloutKey).toBe('mirror_reflect');
@@ -236,5 +238,25 @@ describe('Anti-Sandbagging Item System (PRD 7.3 & v0.3 Prism Burst)', () => {
     expect(evtBolt?.type).toBe('lightning');
     expect(leader.spinOutTimer).toBeGreaterThan(0);
     expect(chaser.spinOutTimer).toBe(0);
+  });
+
+  it('applies magma_armor stun reduction, Fragmen preservation, and recovery boost', () => {
+    const normal = makeRacer({ id: 'norm', fragmen: 10, speed: 50 });
+    const magma = makeRacer({ id: 'magma', abilityId: 'magma_armor', fragmen: 10, speed: 50 });
+
+    expect(applyStunToRacer(normal, 1.0)).toBe('stunned');
+    expect(applyStunToRacer(magma, 1.0)).toBe('stunned');
+
+    expect(normal.spinOutTimer).toBeCloseTo(1.0, 4);
+    expect(normal.fragmen).toBe(7);
+    expect(normal.speed).toBeCloseTo(22.5, 4);
+    expect(normal.boostTimer).toBe(0);
+
+    expect(magma.spinOutTimer).toBeCloseTo(0.65, 4);
+    expect(magma.fragmen).toBe(8);
+    expect(magma.speed).toBeCloseTo(34, 4);
+    expect(magma.boostTimer).toBeGreaterThanOrEqual(0.9);
+    expect(magma.boostStrength).toBeGreaterThanOrEqual(0.18);
+    expect(magma.calloutKey).toBe('ability_magma_armor');
   });
 });
