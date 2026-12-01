@@ -6,11 +6,23 @@ import type { AccessibilitySettings, ForkId, Language, RacerState, TrackId } fro
 import { computeVoteTotals } from '../game/voting';
 import { renderDimensionIcon, renderItemIcon, renderUiIcon } from './icons';
 
+interface PerfOverlayRefs {
+  root: HTMLElement;
+  fps: HTMLElement;
+  ms: HTMLElement;
+  warp: HTMLElement;
+  calls: HTMLElement;
+  tris: HTMLElement;
+  mats: HTMLElement;
+}
+
 interface SoloHudRefs {
   rankNum: HTMLElement;
   rankDenom: HTMLElement;
   timerText: HTMLElement;
+  lapDeltaBadge: HTMLElement;
   lapText: HTMLElement;
+  gateDashChip: HTMLElement;
   dimIconHost: HTMLElement;
   dimName: HTMLElement;
   peakBanner: HTMLElement;
@@ -32,18 +44,23 @@ interface SoloHudRefs {
   mt3: HTMLElement;
   votingRoot: HTMLElement;
   countdown: HTMLElement;
-  perfOverlay: HTMLElement;
+  launchHint: HTMLElement;
+  launchFill: HTMLElement;
+  mistOverlay: HTMLElement;
+  perf: PerfOverlayRefs;
   minimapCanvas: HTMLCanvasElement;
   minimapCtx: CanvasRenderingContext2D | null;
 }
 
 interface SplitPlayerRefs {
   rankText: HTMLElement;
+  dimIconHost: HTMLElement;
   lapDimText: HTMLElement;
   itemSlot: HTMLElement;
   scoreSpeedText: HTMLElement;
   callout: HTMLElement;
   threat: HTMLElement;
+  mistOverlay: HTMLElement;
 }
 
 interface SplitHudRefs {
@@ -51,7 +68,9 @@ interface SplitHudRefs {
   p2: SplitPlayerRefs;
   votingRoot: HTMLElement;
   countdown: HTMLElement;
-  perfOverlay: HTMLElement;
+  launchHint: HTMLElement;
+  launchFill: HTMLElement;
+  perf: PerfOverlayRefs;
 }
 
 export class HudController {
@@ -66,6 +85,10 @@ export class HudController {
   private lastItemKeyP2 = '';
   private lastSecondItemKey = '';
   private lastDimIconKey = '';
+  private lastSplitDimKeyP1 = '';
+  private lastSplitDimKeyP2 = '';
+  private lastSplitLapKeyP1 = '';
+  private lastSplitLapKeyP2 = '';
   private lastAccent = '';
 
   // Cached minimap projection per track (avoids 720-sample bounds scan per frame)
@@ -93,6 +116,10 @@ export class HudController {
     this.lastItemKeyP2 = '';
     this.lastSecondItemKey = '';
     this.lastDimIconKey = '';
+    this.lastSplitDimKeyP1 = '';
+    this.lastSplitDimKeyP2 = '';
+    this.lastSplitLapKeyP1 = '';
+    this.lastSplitLapKeyP2 = '';
     this.minimapTrackId = null;
   }
 
@@ -114,6 +141,10 @@ export class HudController {
       this.lastItemKeyP2 = '';
       this.lastSecondItemKey = '';
       this.lastDimIconKey = '';
+      this.lastSplitDimKeyP1 = '';
+      this.lastSplitDimKeyP2 = '';
+      this.lastSplitLapKeyP1 = '';
+      this.lastSplitLapKeyP2 = '';
       if (mode === 'split') {
         this.mountSplit(tr);
       } else {
@@ -127,8 +158,8 @@ export class HudController {
       this.updateSplitPlayer(this.split.p1, p1, snap, tr, settings, 'P1', true);
       this.updateSplitPlayer(this.split.p2, snap.p2, snap, tr, settings, 'P2', false);
       this.updateVotingStrip(this.split.votingRoot, snap, settings, tr);
-      this.updateCountdown(this.split.countdown, snap, tr);
-      this.updatePerfOverlay(this.split.perfOverlay, snap);
+      this.updateCountdown(this.split.countdown, this.split.launchHint, this.split.launchFill, snap, p1, tr);
+      this.updatePerfOverlay(this.split.perf, snap);
       return;
     }
 
@@ -137,12 +168,35 @@ export class HudController {
       s.rankNum.textContent = String(p1.rank);
       s.rankDenom.textContent = `/ ${snap.allRacers.length}`;
 
-      const timeVal = snap.isFragmenRush ? snap.fragmenRushRemaining : snap.raceTimeSec - p1.lapStartSec;
+      const timeVal = snap.isGateDash
+        ? snap.gateDashRemaining
+        : snap.isFragmenRush
+          ? snap.fragmenRushRemaining
+          : snap.raceTimeSec - p1.lapStartSec;
       s.timerText.textContent = `${Math.max(0, timeVal).toFixed(1)}s`;
 
-      s.lapText.textContent = snap.isFragmenRush
-        ? tr.modes.fragmen_rush.name
-        : `${tr.hud.lap} ${p1.lap} / 3`;
+      if ((p1.lapDeltaTimer ?? 0) > 0 && p1.lastLapDeltaSec !== null && p1.lastLapDeltaSec !== undefined) {
+        const d = p1.lastLapDeltaSec;
+        s.lapDeltaBadge.style.display = 'inline-block';
+        s.lapDeltaBadge.classList.toggle('behind', d > 0);
+        s.lapDeltaBadge.textContent = `${d <= 0 ? '' : '+'}${d.toFixed(2)}s`;
+      } else {
+        s.lapDeltaBadge.style.display = 'none';
+      }
+
+      if (snap.isGateDash) {
+        s.lapText.textContent = tr.modes.gate_dash.name;
+        s.gateDashChip.style.display = 'inline-flex';
+        s.gateDashChip.textContent = `${tr.hud.gatesLabel}: ${p1.gateDashScore ?? 0} · ${tr.hud.comboLabel} x${p1.gateDashCombo ?? 0}`;
+      } else {
+        s.gateDashChip.style.display = 'none';
+        s.lapText.textContent = snap.isFragmenRush
+          ? tr.modes.fragmen_rush.name
+          : `${tr.hud.lap} ${p1.lap} / 3`;
+      }
+
+      const showMist = (p1.mistTimer ?? 0) > 0 && !settings.highContrast && !settings.reducedMotion;
+      s.mistOverlay.classList.toggle('active', showMist);
 
       const dimKey = `${p1.activeDimension}_${dimColor}`;
       if (this.lastDimIconKey !== dimKey) {
@@ -215,15 +269,40 @@ export class HudController {
       s.mt3.classList.toggle('active', p1.driftLevel >= 3);
 
       this.updateVotingStrip(s.votingRoot, snap, settings, tr);
-      this.updateCountdown(s.countdown, snap, tr);
-      this.updatePerfOverlay(s.perfOverlay, snap);
+      this.updateCountdown(s.countdown, s.launchHint, s.launchFill, snap, p1, tr);
+      this.updatePerfOverlay(s.perf, snap);
       this.drawMinimap(s.minimapCanvas, s.minimapCtx, snap);
     }
+  }
+
+  private renderPerfOverlayHtml(): string {
+    return `
+      <div class="perf-overlay" data-ref="perf-overlay" style="display:none;">
+        <div><b>FPS:</b> <span data-ref="perf-fps">60</span> | <b>Frame:</b> <span data-ref="perf-ms">16.6 ms</span></div>
+        <div><b>Max Warp Spike:</b> <span data-ref="perf-warp">0.0 ms</span> (Gate &lt; 33ms)</div>
+        <div><b>Draw Calls:</b> <span data-ref="perf-calls">0</span> / 600</div>
+        <div><b>Triangles:</b> <span data-ref="perf-tris">0</span> / 150,000</div>
+        <div><b>Materials:</b> <span data-ref="perf-mats">0</span></div>
+      </div>
+    `;
+  }
+
+  private grabPerfRefs(q: <T extends Element>(sel: string) => T): PerfOverlayRefs {
+    return {
+      root: q('[data-ref="perf-overlay"]'),
+      fps: q('[data-ref="perf-fps"]'),
+      ms: q('[data-ref="perf-ms"]'),
+      warp: q('[data-ref="perf-warp"]'),
+      calls: q('[data-ref="perf-calls"]'),
+      tris: q('[data-ref="perf-tris"]'),
+      mats: q('[data-ref="perf-mats"]'),
+    };
   }
 
   private mountSolo(tr: ReturnType<typeof t>): void {
     this.root.innerHTML = `
       <div class="hud-root">
+        <div class="mist-overlay" data-ref="mist-overlay"></div>
         <!-- Top-Left: Position & Timer -->
         <div class="hud-corner-tl">
           <div class="prism-panel rank-panel">
@@ -236,6 +315,7 @@ export class HudController {
             ${renderUiIcon('timer', 14, 'var(--accent)')}
             <span data-ref="timer-text">0.0s</span>
           </div>
+          <div class="lap-delta-badge mono" data-ref="lap-delta-badge" style="display:none;"></div>
         </div>
 
         <!-- Top-Right: Lap & Active Dimension -->
@@ -249,6 +329,7 @@ export class HudController {
               </div>
             </div>
           </div>
+          <div class="gate-dash-chip mono" data-ref="gate-dash-chip" style="display:none;"></div>
           <div class="callout-banner" data-ref="peak-banner" style="display:none;margin-top:8px;text-align:right;">
             ${tr.hud.biasPuncak} · ${tr.hud.shortcutOpen}
           </div>
@@ -319,7 +400,11 @@ export class HudController {
         </div>
 
         <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
-        <div class="perf-overlay" data-ref="perf-overlay" style="display:none;"></div>
+        <div class="launch-hint" data-ref="launch-hint" style="display:none;">
+          <span>${tr.hud.prismLaunchHint}</span>
+          <div class="launch-meter-track"><div class="launch-meter-fill" data-ref="launch-fill"></div></div>
+        </div>
+        ${this.renderPerfOverlayHtml()}
       </div>
     `;
 
@@ -329,7 +414,9 @@ export class HudController {
       rankNum: q('[data-ref="rank-num"]'),
       rankDenom: q('[data-ref="rank-denom"]'),
       timerText: q('[data-ref="timer-text"]'),
+      lapDeltaBadge: q('[data-ref="lap-delta-badge"]'),
       lapText: q('[data-ref="lap-text"]'),
+      gateDashChip: q('[data-ref="gate-dash-chip"]'),
       dimIconHost: q('[data-ref="dim-icon-host"]'),
       dimName: q('[data-ref="dim-name"]'),
       peakBanner: q('[data-ref="peak-banner"]'),
@@ -351,7 +438,10 @@ export class HudController {
       mt3: q('[data-ref="mt-3"]'),
       votingRoot: q('[data-ref="voting-root"]'),
       countdown: q('[data-ref="countdown"]'),
-      perfOverlay: q('[data-ref="perf-overlay"]'),
+      launchHint: q('[data-ref="launch-hint"]'),
+      launchFill: q('[data-ref="launch-fill"]'),
+      mistOverlay: q('[data-ref="mist-overlay"]'),
+      perf: this.grabPerfRefs(q),
       minimapCanvas,
       minimapCtx: minimapCanvas.getContext('2d'),
     };
@@ -360,12 +450,16 @@ export class HudController {
   private mountSplit(tr: ReturnType<typeof t>): void {
     const halfHtml = (id: string) => `
       <div style="position:relative;width:100%;height:100%;padding:12px 20px;">
+        <div class="mist-overlay" data-ref="${id}-mist" style="position:absolute;"></div>
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div class="prism-panel" style="padding:6px 16px;">
             <div class="prism-unskew split-compact-stat mono" data-ref="${id}-rank"></div>
           </div>
           <div class="prism-panel" style="padding:6px 16px;">
-            <div class="prism-unskew mono" data-ref="${id}-lapdim" style="font-size:1.25rem;font-weight:900;display:flex;align-items:center;gap:8px;"></div>
+            <div class="prism-unskew mono" style="font-size:1.25rem;font-weight:900;display:flex;align-items:center;gap:8px;">
+              <span data-ref="${id}-dimicon"></span>
+              <span data-ref="${id}-lapdim"></span>
+            </div>
           </div>
         </div>
         <div style="position:absolute;bottom:14px;left:20px;display:flex;align-items:center;gap:10px;">
@@ -391,18 +485,24 @@ export class HudController {
         <div class="split-half-bottom">${halfHtml('p2')}</div>
         <div style="position:fixed;top:49%;left:50%;transform:translate(-50%,-50%);z-index:20;" data-ref="voting-root"></div>
         <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
-        <div class="perf-overlay" data-ref="perf-overlay" style="display:none;"></div>
+        <div class="launch-hint" data-ref="launch-hint" style="display:none;">
+          <span>${tr.hud.prismLaunchHint}</span>
+          <div class="launch-meter-track"><div class="launch-meter-fill" data-ref="launch-fill"></div></div>
+        </div>
+        ${this.renderPerfOverlayHtml()}
       </div>
     `;
 
     const q = <T extends Element>(sel: string) => this.root.querySelector<T>(sel)!;
     const grabPlayer = (id: string): SplitPlayerRefs => ({
       rankText: q(`[data-ref="${id}-rank"]`),
+      dimIconHost: q(`[data-ref="${id}-dimicon"]`),
       lapDimText: q(`[data-ref="${id}-lapdim"]`),
       itemSlot: q(`[data-ref="${id}-item"]`),
       scoreSpeedText: q(`[data-ref="${id}-scorespeed"]`),
       callout: q(`[data-ref="${id}-callout"]`),
       threat: q(`[data-ref="${id}-threat"]`),
+      mistOverlay: q(`[data-ref="${id}-mist"]`),
     });
 
     this.split = {
@@ -410,7 +510,9 @@ export class HudController {
       p2: grabPlayer('p2'),
       votingRoot: q('[data-ref="voting-root"]'),
       countdown: q('[data-ref="countdown"]'),
-      perfOverlay: q('[data-ref="perf-overlay"]'),
+      launchHint: q('[data-ref="launch-hint"]'),
+      launchFill: q('[data-ref="launch-fill"]'),
+      perf: this.grabPerfRefs(q),
     };
   }
 
@@ -426,11 +528,42 @@ export class HudController {
     const kmh = Math.round(r.speed * 3.6);
     const dimDef = DIMENSIONS[r.activeDimension];
     const dimCol = settings.colorblindMode ? dimDef.okabeColor : dimDef.palette.accent;
+    const dimKey = `${r.activeDimension}_${dimCol}`;
 
-    refs.rankText.textContent = `${tag} · #${r.rank}/${snap.allRacers.length}`;
-    refs.lapDimText.innerHTML = `${renderDimensionIcon(r.activeDimension, dimCol, 16)}<span>${tr.hud.lap} ${r.lap}/3 · ${tr.dimensions[r.activeDimension].name}</span>`;
-    refs.scoreSpeedText.textContent = `◆ ${r.scoreFragmen} · ${kmh} ${tr.hud.speedUnit}`;
+    if (isP1) {
+      if (this.lastSplitDimKeyP1 !== dimKey) {
+        this.lastSplitDimKeyP1 = dimKey;
+        refs.dimIconHost.innerHTML = renderDimensionIcon(r.activeDimension, dimCol, 16);
+      }
+    } else if (this.lastSplitDimKeyP2 !== dimKey) {
+      this.lastSplitDimKeyP2 = dimKey;
+      refs.dimIconHost.innerHTML = renderDimensionIcon(r.activeDimension, dimCol, 16);
+    }
+
+    const lapLabel = snap.isGateDash
+      ? `${tr.modes.gate_dash.name} x${r.gateDashCombo ?? 0}`
+      : `${tr.hud.lap} ${r.lap}/3 · ${tr.dimensions[r.activeDimension].name}`;
+    const splitLapKey = `${lapLabel}_${r.rank}`;
+    if (isP1) {
+      if (this.lastSplitLapKeyP1 !== splitLapKey) {
+        this.lastSplitLapKeyP1 = splitLapKey;
+        refs.rankText.textContent = `${tag} · #${r.rank}/${snap.allRacers.length}`;
+        refs.lapDimText.textContent = lapLabel;
+      }
+    } else {
+      if (this.lastSplitLapKeyP2 !== splitLapKey) {
+        this.lastSplitLapKeyP2 = splitLapKey;
+        refs.rankText.textContent = `${tag} · #${r.rank}/${snap.allRacers.length}`;
+        refs.lapDimText.textContent = lapLabel;
+      }
+    }
+
+    refs.scoreSpeedText.textContent = snap.isGateDash
+      ? `${r.gateDashScore ?? 0} · ${kmh} ${tr.hud.speedUnit}`
+      : `◆ ${r.scoreFragmen} · ${kmh} ${tr.hud.speedUnit}`;
     refs.threat.style.display = r.incomingThreat ? 'inline-flex' : 'none';
+    const showMist = (r.mistTimer ?? 0) > 0 && !settings.highContrast && !settings.reducedMotion;
+    refs.mistOverlay.classList.toggle('active', showMist);
 
     if (r.calloutKey) {
       refs.callout.style.display = 'block';
@@ -493,29 +626,43 @@ export class HudController {
     return nextKey;
   }
 
-  private updateCountdown(el: HTMLElement, snap: EngineHudSnapshot, tr: ReturnType<typeof t>): void {
+  private updateCountdown(
+    el: HTMLElement,
+    hintEl: HTMLElement,
+    fillEl: HTMLElement,
+    snap: EngineHudSnapshot,
+    p1: RacerState,
+    tr: ReturnType<typeof t>,
+  ): void {
     if (snap.phase === 'countdown') {
       el.style.display = 'block';
       el.textContent = snap.countdownValue > 0 ? String(snap.countdownValue) : tr.hud.go;
+      hintEl.style.display = 'flex';
+      const charge = p1.launchChargeSec ?? 0;
+      const pct = Math.min(100, (charge / 2.2) * 100);
+      fillEl.style.width = `${pct.toFixed(0)}%`;
+      fillEl.style.background =
+        charge > 1.9 ? '#ff4757' : charge >= 0.25 && charge <= 1.35 ? '#4cd964' : '#f0e442';
     } else {
       el.style.display = 'none';
+      hintEl.style.display = 'none';
     }
   }
 
-  private updatePerfOverlay(el: HTMLElement, snap: EngineHudSnapshot): void {
+  private updatePerfOverlay(perf: PerfOverlayRefs, snap: EngineHudSnapshot): void {
     if (!snap.showPerfOverlay) {
-      el.style.display = 'none';
+      perf.root.style.display = 'none';
       return;
     }
-    el.style.display = 'block';
+    perf.root.style.display = 'block';
     const warpCol = snap.telemetry.maxWarpFrameMs <= 33 ? '#7CFF6B' : '#FF6B35';
-    el.innerHTML = `
-      <div><b>FPS:</b> ${snap.telemetry.fps} | <b>Frame:</b> ${snap.telemetry.frameMs.toFixed(1)} ms</div>
-      <div><b>Max Warp Spike:</b> <span style="color:${warpCol}">${snap.telemetry.maxWarpFrameMs.toFixed(1)} ms</span> (Gate &lt; 33ms)</div>
-      <div><b>Draw Calls:</b> ${snap.telemetry.drawCalls} / 600</div>
-      <div><b>Triangles:</b> ${snap.telemetry.triangles.toLocaleString()} / 150,000</div>
-      <div><b>Materials:</b> ${snap.telemetry.materials}</div>
-    `;
+    perf.fps.textContent = String(snap.telemetry.fps);
+    perf.ms.textContent = `${snap.telemetry.frameMs.toFixed(1)} ms`;
+    perf.warp.textContent = `${snap.telemetry.maxWarpFrameMs.toFixed(1)} ms`;
+    perf.warp.style.color = warpCol;
+    perf.calls.textContent = String(snap.telemetry.drawCalls);
+    perf.tris.textContent = snap.telemetry.triangles.toLocaleString();
+    perf.mats.textContent = String(snap.telemetry.materials);
   }
 
   private updateVotingStrip(
@@ -707,6 +854,25 @@ export class HudController {
     const ox = this.minimapOx;
     const oz = this.minimapOz;
     const scale = this.minimapScale;
+
+    if (snap.isGateDash && snap.gateDashTargetS !== null) {
+      const gf = snap.trackModel.sampleFrame(snap.gateDashTargetS, snap.activeFork);
+      const gx = ox + gf.pos.x * scale;
+      const gy = oz + gf.pos.z * scale;
+      ctx.save();
+      ctx.fillStyle = '#F0E442';
+      ctx.strokeStyle = '#3DD6F5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 7);
+      ctx.lineTo(gx + 7, gy);
+      ctx.lineTo(gx, gy + 7);
+      ctx.lineTo(gx - 7, gy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     for (const r of snap.allRacers) {
       const px = ox + r.worldX * scale;
