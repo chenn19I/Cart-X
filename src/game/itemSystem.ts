@@ -150,9 +150,20 @@ export function applyStunToRacer(racer: RacerState, baseStunSec: number): 'block
     const reduction = Math.min(0.5, 0.3 * tierMult);
     duration *= 1 - reduction;
   }
+  const hasMagma = racer.abilityId === 'magma_armor';
+  if (hasMagma) {
+    duration *= 0.65;
+  }
   racer.spinOutTimer = Math.max(racer.spinOutTimer, duration);
-  racer.fragmen = Math.max(0, racer.fragmen - 3);
-  racer.speed *= 0.45;
+  racer.fragmen = Math.max(0, racer.fragmen - (hasMagma ? 2 : 3));
+  racer.speed *= hasMagma ? 0.68 : 0.45;
+  if (hasMagma) {
+    racer.boostTimer = Math.max(racer.boostTimer, 0.9);
+    racer.boostStrength = Math.max(racer.boostStrength, 0.18);
+    racer.abilityGlowTimer = 1.6;
+    racer.calloutKey = 'ability_magma_armor';
+    racer.calloutTimer = 1.6;
+  }
   racer.isDrifting = false;
   racer.driftChargeSec = 0;
   racer.driftLevel = 0;
@@ -384,7 +395,8 @@ export function stepProjectiles(
   racers: RacerState[],
   track: TrackGeometryModel,
   dt: number,
-): void {
+): boolean {
+  let reflectedAny = false;
   const trackLen = track.mainSpline.totalLength;
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
@@ -461,6 +473,7 @@ export function stepProjectiles(
           if (p.kind === 'peluru_pantul') {
             p.lateralSpeed = -p.lateralSpeed;
           }
+          reflectedAny = true;
           continue;
         }
         applyStunToRacer(r, p.isGiant ? 1.65 : 1.25);
@@ -469,4 +482,5 @@ export function stepProjectiles(
       }
     }
   }
+  return reflectedAny;
 }
