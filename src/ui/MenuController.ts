@@ -33,7 +33,16 @@ import type {
   WheelPartId,
   WingPartId,
 } from '../game/types';
-import { renderDimensionIcon, renderLensIcon, renderUiIcon, UiIconName } from './icons';
+import {
+  renderCharacterEmblem,
+  renderDimensionIcon,
+  renderLensIcon,
+  renderStatRadarSvg,
+  renderTrackHorizonArt,
+  renderUiIcon,
+  renderVehicleSilhouette,
+  UiIconName,
+} from './icons';
 
 export interface MenuCallbacks {
   onShowcaseChanged: (opts: ShowcaseOptions) => void;
@@ -73,6 +82,8 @@ export class MenuController {
   private showroomView: 'kart' | 'track' = 'kart';
   private showroomDim: DimensionId = 'base';
   private showroomAction: ShowroomAction = 'idle';
+  private garageAction: ShowroomAction = 'idle';
+  private garageDim: DimensionId = 'base';
 
   private showAccessibilityModal = false;
   private showControlsModal = false;
@@ -161,17 +172,19 @@ export class MenuController {
         trackId: this.selectedTrack,
         action: this.showroomAction,
         rig: this.progress.rig,
+        garageFramed: false,
       });
     } else {
-      const previewDim: DimensionId = this.selectedMode === 'time_attack' ? this.selectedLabDim : 'base';
+      const previewDim: DimensionId = this.selectedMode === 'time_attack' ? this.selectedLabDim : this.garageDim;
       this.callbacks.onShowcaseChanged({
         view: 'kart',
         charId: this.selectedP1,
         vehicleId: this.selectedVehicle,
         dimId: previewDim,
         trackId: this.selectedTrack,
-        action: 'idle',
+        action: this.garageAction,
         rig: this.progress.rig,
+        garageFramed: true,
       });
     }
   }
@@ -204,6 +217,10 @@ export class MenuController {
   private render(): void {
     const lang = this.progress.settings.language;
     const tr = t(lang);
+    const activeChar = CHARACTERS[this.selectedP1];
+    const activeVeh = VEHICLES[this.selectedVehicle] ?? VEHICLES[DEFAULT_VEHICLE_ID];
+    document.documentElement.style.setProperty('--char-accent', activeChar.primaryColor);
+    document.documentElement.style.setProperty('--veh-accent', activeVeh.accentColor);
 
     if (this.viewState === 'hidden') {
       this.root.innerHTML = '';
@@ -260,8 +277,30 @@ export class MenuController {
             </div>
 
             <div style="display:flex;gap:12px;flex-wrap:wrap;">
-              <div class="pill-badge mono">${tr.results.bestLap}: ${bestLapStr} ${s.isNewRecord ? '★ ' + tr.results.newRecord : ''}</div>
+              <div class="pill-badge mono">${tr.results.bestLap}: ${bestLapStr} ${s.isNewRecord ? `${renderUiIcon('star', 13, '#f0e442')} ` + tr.results.newRecord : ''}</div>
               <div class="pill-badge mono">F3 Warp Spike: ${s.telemetry.maxWarpFrameMs.toFixed(1)} ms (${warpPass ? 'OK < 33ms' : 'HEAVY'})</div>
+            </div>
+
+            <div>
+              <div class="section-label">${renderUiIcon('podium', 14)} ${tr.podiumTitle}</div>
+              <div class="podium-grid">
+                ${[0, 1, 2]
+                  .map((pIdx) => {
+                    const pr = s.standings[pIdx];
+                    if (!pr) return '';
+                    const pc = CHARACTERS[pr.characterId];
+                    const pv = VEHICLES[pr.vehicleId ?? pc.defaultVehicle];
+                    return `
+                      <div class="podium-col p${pIdx + 1}">
+                        <div class="mono" style="font-size:0.78rem;font-weight:900;color:${pIdx === 0 ? '#ffd166' : pIdx === 1 ? '#e2e8f0' : '#f4a259'};">#${pIdx + 1}</div>
+                        ${renderCharacterEmblem(pr.characterId, pc.primaryColor, pc.visorColor, pIdx === 0 ? 44 : 36)}
+                        <div class="display-font" style="font-size:0.86rem;font-weight:900;text-align:center;">${tr.characters[pr.characterId].name}</div>
+                        <div class="choice-desc" style="margin:0;text-align:center;">${pv ? tr.vehicles[pv.id].name : ''}</div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>
             </div>
 
             <table class="standings-table">
@@ -443,13 +482,13 @@ export class MenuController {
       return;
     }
 
-    // MAIN MENU + HERO-CENTRIC 4-TAB GARAGE
-    const activeChar = CHARACTERS[this.selectedP1];
-    const activeVeh = VEHICLES[this.selectedVehicle] ?? VEHICLES[DEFAULT_VEHICLE_ID];
+    // MAIN MENU + MOTORSPORT PRISM ATELIER 4-TAB GARAGE
     const activeStats = computeVehicleStats(activeVeh.id, this.progress.rig);
     const activeLoadout = this.progress.loadouts[this.progress.activeLoadoutIndex];
     const recordKey = `${this.selectedTrack}_${this.selectedMode === 'time_attack' ? this.selectedLabDim : 'base'}`;
     const bestMs = this.progress.bestLaps[recordKey];
+    const stageActions: ShowroomAction[] = ['idle', 'drift', 'boost', 'glider', 'trick', 'ability'];
+    const stageDims: DimensionId[] = ['base', 'kawah', 'glasir', 'lumut', 'hampa', 'sirkuit'];
 
     this.root.innerHTML = `
       <div class="menu-shell">
@@ -499,32 +538,69 @@ export class MenuController {
             ${this.menuTab === 'lensa' ? this.renderLensaTabHtml(tr, activeLoadout) : ''}
           </div>
 
-          <!-- Right Hero Overlay: Driver × Vehicle, Ability Card, Effective Stats & Start CTA -->
+          <!-- Right Hero Dossier: Live Stage Switcher, Character Crest × Machine, Ability Core, Pentagon Radar & Launch CTA -->
           <div class="hero-right-cta">
-            <div class="turntable-info chamfer-card">
-              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
-                <h3 class="display-font" style="font-size:1.18rem;font-weight:900;">${tr.characters[activeChar.id].name.toUpperCase()} × ${tr.vehicles[activeVeh.id].name.toUpperCase()}</h3>
-                <span class="choice-desc">${tr.archetypes[activeVeh.archetype]} · 28 PTS</span>
+            <div class="garage-stage-dock chamfer-card">
+              <span class="section-label" style="margin:0 4px 0 0;font-size:0.66rem;">${tr.liveStageLabel}</span>
+              ${stageActions
+                .map(
+                  (act) => `
+                <button class="stage-pill-btn ${this.garageAction === act ? 'active' : ''}" data-garage-action="${act}">
+                  ${tr.poses[act]}
+                </button>
+              `,
+                )
+                .join('')}
+              <span style="width:1px;height:14px;background:rgba(255,255,255,0.18);margin:0 2px;"></span>
+              ${stageDims
+                .map(
+                  (d) => `
+                <button
+                  class="stage-dim-dot ${this.garageDim === d ? 'active' : ''}"
+                  title="${tr.dimensions[d].name}"
+                  aria-label="${tr.dimensions[d].name}"
+                  style="background:${DIMENSIONS[d].palette.accent};"
+                  data-garage-dim="${d}"
+                ></button>
+              `,
+                )
+                .join('')}
+            </div>
+
+            <div class="hero-dossier chamfer-card">
+              <div class="hero-dossier-head">
+                ${renderCharacterEmblem(activeChar.id, activeChar.primaryColor, activeChar.visorColor, 44)}
+                <div style="min-width:0;flex:1;">
+                  <div class="display-font" style="font-size:1.08rem;font-weight:900;line-height:1.15;">
+                    ${tr.characters[activeChar.id].name.toUpperCase()} <span style="color:var(--veh-accent);">×</span> ${tr.vehicles[activeVeh.id].name.toUpperCase()}
+                  </div>
+                  <div class="choice-desc" style="margin-top:2px;">
+                    ${tr.characters[activeChar.id].callsign} · ${tr.archetypes[activeVeh.archetype]} · 28 PTS
+                  </div>
+                </div>
               </div>
-              <div class="ability-card-highlight">
+              <div class="ability-card-highlight" style="margin-top:8px;">
                 <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:900;color:#3dd6f5;">
                   ${renderUiIcon('ability', 13, '#3dd6f5')}
                   <span>${tr.abilityLabel}: ${tr.vehicles[activeVeh.id].abilityName}</span>
                 </div>
                 <div class="choice-desc" style="color:#e6eef9;margin-top:3px;">${tr.vehicles[activeVeh.id].abilityDesc}</div>
               </div>
-              <div class="choice-desc" style="margin:6px 0 4px;">
+              <div class="choice-desc" style="margin:6px 0 0;">
                 ${tr.wheels[this.progress.rig.wheels].name} · ${tr.wings[this.progress.rig.wing].name} · ${tr.trims[this.progress.rig.trim]}
               </div>
-              <div class="stat-bars">
-                ${this.renderStatBar('Lesat', activeStats.speed)}
-                ${this.renderStatBar('Sentak', activeStats.accel)}
-                ${this.renderStatBar('Lincah', activeStats.handling)}
-                ${this.renderStatBar('Kokoh', activeStats.power)}
-                ${this.renderStatBar('Dorong', activeStats.boost)}
+              <div class="stat-radar-wrap">
+                ${renderStatRadarSvg(activeStats, activeVeh.accentColor, '#FFF6DA', tr.statLabels)}
+                <div class="stat-chip-row mono">
+                  <div class="stat-chip"><b>${activeStats.speed}</b></div>
+                  <div class="stat-chip"><b>${activeStats.accel}</b></div>
+                  <div class="stat-chip"><b>${activeStats.handling}</b></div>
+                  <div class="stat-chip"><b>${activeStats.power}</b></div>
+                  <div class="stat-chip"><b>${activeStats.boost}</b></div>
+                </div>
               </div>
             </div>
-            <button class="btn btn-primary chamfer-card" data-act="start-race">
+            <button class="btn btn-primary btn-launch chamfer-card" data-act="start-race">
               <span>${tr.play}</span>
               ${renderUiIcon('play', 16, '#0b0e16')}
             </button>
@@ -533,7 +609,7 @@ export class MenuController {
 
         <div class="choice-desc menu-footer" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift & Air Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
-          <span>Prisma Overdrive v0.6 · 60 Hz Kinematic Sim</span>
+          <span>Chromatic Apex v0.7 · Drag 3D Stage to Orbit</span>
         </div>
       </div>
 
@@ -583,19 +659,34 @@ export class MenuController {
       </div>
 
       <div class="menu-card chamfer-card">
-        <div class="section-label">${tr.selectTrack}</div>
+        <div class="section-label">${renderUiIcon('world', 13)} ${tr.selectTrack}</div>
         <div class="grid-2">
-          ${TRACK_LIST.map(
-            (tk) => `
-            <button class="choice-card ${this.selectedTrack === tk.id ? 'selected' : ''}" data-track="${tk.id}">
-              <div class="choice-title">
-                <span>${tr.tracks[tk.id].name}</span>
-                <span class="biome-tag">${tr.biomes[tk.biome]}</span>
+          ${TRACK_LIST.map((tk) => {
+            const artAccent =
+              tk.biome === 'kaldera'
+                ? '#ff5436'
+                : tk.biome === 'skyline'
+                  ? '#3dd6f5'
+                  : tk.biome === 'cavern'
+                    ? '#cc79a7'
+                    : tk.biome === 'reef'
+                      ? '#56b4e9'
+                      : tk.biome === 'astral'
+                        ? '#f0e442'
+                        : '#f4a259';
+            return `
+            <button class="world-card chamfer-card ${this.selectedTrack === tk.id ? 'selected' : ''}" data-track="${tk.id}">
+              <div class="world-art-wrap">
+                ${renderTrackHorizonArt(tk.biome, artAccent)}
+                <span class="world-biome-chip">${tr.biomes[tk.biome]}</span>
               </div>
-              <div class="choice-desc">${tr.tracks[tk.id].desc}</div>
+              <div class="world-card-body">
+                <div class="choice-title">${tr.tracks[tk.id].name}</div>
+                <div class="choice-desc">${tr.tracks[tk.id].desc}</div>
+              </div>
             </button>
-          `,
-          ).join('')}
+          `;
+          }).join('')}
         </div>
       </div>
 
@@ -647,12 +738,16 @@ export class MenuController {
         <div class="grid-2">
           ${CHARACTER_LIST.map(
             (c) => `
-            <button class="choice-card ${this.selectedP1 === c.id ? 'selected' : ''}" data-p1="${c.id}" style="border-left:4px solid ${c.primaryColor};">
-              <div class="choice-title">
-                <span>${tr.characters[c.id].name}</span>
-                <span class="biome-tag">${c.silhouetteKey}</span>
+            <button class="driver-card chamfer-card ${this.selectedP1 === c.id ? 'selected' : ''}" data-p1="${c.id}" style="--driver-col:${c.primaryColor};">
+              ${renderCharacterEmblem(c.id, c.primaryColor, c.visorColor, 38)}
+              <div style="min-width:0;flex:1;">
+                <div class="choice-title">
+                  <span>${tr.characters[c.id].name}</span>
+                  <span class="biome-tag">${c.archetype}</span>
+                </div>
+                <div class="choice-desc">${tr.characters[c.id].title}</div>
+                <div class="choice-desc" style="color:${c.visorColor};font-size:0.68rem;">${tr.vehicles[c.defaultVehicle].name}</div>
               </div>
-              <div class="choice-desc">${tr.characters[c.id].title} · ${tr.archetypes[c.archetype]}</div>
             </button>
           `,
           ).join('')}
@@ -664,7 +759,8 @@ export class MenuController {
           <div class="grid-2">
             ${CHARACTER_LIST.map(
               (c) => `
-              <button class="choice-card ${this.selectedP2 === c.id ? 'selected' : ''}" data-p2="${c.id}" style="border-left:4px solid ${c.primaryColor};">
+              <button class="driver-card chamfer-card ${this.selectedP2 === c.id ? 'selected' : ''}" data-p2="${c.id}" style="--driver-col:${c.primaryColor};">
+                ${renderCharacterEmblem(c.id, c.primaryColor, c.visorColor, 28)}
                 <div class="choice-title">${tr.characters[c.id].name}</div>
               </button>
             `,
@@ -702,12 +798,20 @@ export class MenuController {
           ${filtered
             .map(
               (v) => `
-            <button class="choice-card ${this.selectedVehicle === v.id ? 'selected' : ''}" data-veh="${v.id}" style="border-left:4px solid ${v.accentColor};">
-              <div class="choice-title">
-                <span>${tr.vehicles[v.id].name}</span>
-                <span class="biome-tag">${v.archetype}</span>
+            <button class="vehicle-card chamfer-card ${this.selectedVehicle === v.id ? 'selected' : ''}" data-veh="${v.id}" style="--veh-col:${v.accentColor};">
+              <div class="vehicle-card-head">
+                ${renderVehicleSilhouette(v.archetype, v.accentColor, 30)}
+                <div style="min-width:0;flex:1;">
+                  <div class="choice-title">
+                    <span>${tr.vehicles[v.id].name}</span>
+                    <span class="biome-tag">${v.archetype}</span>
+                  </div>
+                  <div class="vehicle-ability-strip">
+                    ${renderUiIcon('ability', 11, '#3dd6f5')}
+                    <span>${tr.vehicles[v.id].abilityName}</span>
+                  </div>
+                </div>
               </div>
-              <div class="choice-desc" style="color:#3dd6f5;font-weight:700;">★ ${tr.vehicles[v.id].abilityName}</div>
               <div class="choice-desc">${tr.vehicles[v.id].abilityDesc}</div>
             </button>
           `,
@@ -820,23 +924,12 @@ export class MenuController {
     const tier = this.progress.lensTiers[lensId];
     const cost = LENS_UPGRADE_COST[tier];
     if (cost === null) {
-      return `<span class="mono" style="font-size:0.72rem;color:#f0e442;">★ ${tr.maxTier}</span>`;
+      return `<span class="mono" style="font-size:0.72rem;color:#f0e442;display:inline-flex;align-items:center;gap:4px;">${renderUiIcon('star', 12, '#f0e442')} ${tr.maxTier}</span>`;
     }
     const canAfford = this.progress.lumen >= cost;
     return `<button class="btn" style="padding:3px 8px;font-size:0.72rem;opacity:${canAfford ? 1 : 0.45};" data-upgrade="${lensId}">
       ${tr.upgrade} (${cost})
     </button>`;
-  }
-
-  private renderStatBar(label: string, val: number): string {
-    const pct = Math.min(100, (val / 10) * 100);
-    return `
-      <div class="stat-row">
-        <span>${label}</span>
-        <div class="stat-track"><div class="stat-fill" style="width:${pct}%"></div></div>
-        <span class="mono">${val}</span>
-      </div>
-    `;
   }
 
   private renderA11yModalHtml(): string {
@@ -847,7 +940,7 @@ export class MenuController {
         <div class="modal-box chamfer-card" onclick="event.stopPropagation()">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <h3 class="display-font" style="font-size:1.15rem;font-weight:900;">${tr.accessibility}</h3>
-            <button class="btn" aria-label="Close" data-act="close-modals">✕</button>
+            <button class="btn" aria-label="Close" data-act="close-modals">${renderUiIcon('close', 14)}</button>
           </div>
           <label class="setting-row">
             <span>${tr.colorblindLabel}</span>
@@ -908,7 +1001,7 @@ export class MenuController {
         <div class="modal-box chamfer-card" onclick="event.stopPropagation()">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <h3 class="display-font" style="font-size:1.15rem;font-weight:900;">${tr.controls}</h3>
-            <button class="btn" aria-label="Close" data-act="close-modals">✕</button>
+            <button class="btn" aria-label="Close" data-act="close-modals">${renderUiIcon('close', 14)}</button>
           </div>
           <div style="font-size:0.88rem;line-height:1.7;">
             <p><b>${c.p1Title}</b></p>
@@ -1170,6 +1263,24 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-showroom-action]').forEach((el) => {
       el.addEventListener('click', () => {
         this.showroomAction = el.dataset.showroomAction as ShowroomAction;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-garage-action]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.garageAction = el.dataset.garageAction as ShowroomAction;
+        this.callbacks.onUiClick?.('tab');
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-garage-dim]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.garageDim = el.dataset.garageDim as DimensionId;
+        this.callbacks.onUiClick?.('select');
         this.notifyPreview();
         this.render();
       });
