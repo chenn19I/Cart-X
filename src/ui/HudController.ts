@@ -282,12 +282,12 @@ export class HudController {
       s.driftArc.style.strokeDashoffset = String(100 - driftPct);
       s.driftArc.style.stroke =
         p1.driftLevel === 3
-          ? '#F0E442'
+          ? '#fdd600'
           : p1.driftLevel === 2
-            ? '#E69F00'
+            ? '#fe8d00'
             : p1.driftLevel === 1
-              ? '#56B4E9'
-              : 'var(--accent)';
+              ? '#00ccff'
+              : '#1139ff';
 
       // Slipstream bar
       const slipPct = Math.min(100, (p1.slipstreamCharge / 1.2) * 100);
@@ -359,7 +359,7 @@ export class HudController {
             </div>
           </div>
           <div class="hud-timer-pill mono">
-            ${renderUiIcon('timer', 14, 'var(--accent)')}
+            ${renderUiIcon('timer', 14, '#fdd600')}
             <span data-ref="timer-text">0.0s</span>
           </div>
           <div class="lap-delta-badge mono" data-ref="lap-delta-badge" style="display:none;"></div>
@@ -369,7 +369,7 @@ export class HudController {
         <div class="hud-corner-tr">
           <div class="prism-panel lap-panel">
             <div class="prism-unskew">
-              <div class="display-font" style="font-size:1.25rem;font-weight:900;" data-ref="lap-text">${tr.hud.lap} 1 / 3</div>
+              <div class="display-font" style="font-size:1.35rem;font-weight:900;letter-spacing:0.05em;" data-ref="lap-text">${tr.hud.lap} 1 / 3</div>
               <div class="dim-badge">
                 <span data-ref="dim-icon-host"></span>
                 <span data-ref="dim-name"></span>
@@ -401,35 +401,45 @@ export class HudController {
           </div>
         </div>
 
-        <!-- Bottom-Left: Minimap -->
+        <!-- Bottom-Left: Neon Bezel Minimap -->
         <div class="hud-corner-bl">
-          <canvas data-ref="minimap" width="152" height="152" style="background:rgba(10,14,22,0.78);border:1px solid rgba(255,255,255,0.22);border-left:4px solid var(--accent);backdrop-filter:blur(6px);"></canvas>
+          <div class="cw-frame minimap-frame">
+            <canvas data-ref="minimap" width="156" height="156"></canvas>
+          </div>
         </div>
 
-        <!-- Bottom-Right: Curved SVG Speed/Drift Gauge, Slipstream, Fragmen & MT Pills -->
+        <!-- Bottom-Right: Curved CrossWorlds SVG Speed/Drift Gauge, Slipstream, Fragmen & MT Pills -->
         <div class="hud-corner-br">
           <div class="prism-panel gauge-panel">
             <div class="prism-unskew" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
-              <div style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:800;color:var(--light);">
+              <div style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:800;color:#ffffff;">
                 <span class="hud-driver-chip" data-ref="driver-tag"></span>
-                ${renderUiIcon('gem', 14, 'var(--accent)')}
-                <span class="mono" data-ref="fragmen-score">0</span>
-                <span class="mono" data-ref="fragmen-cap" style="opacity:0.65;font-size:0.72rem;">(0/30 ${tr.hud.spdCap})</span>
+                ${renderUiIcon('gem', 14, '#fdd600')}
+                <span class="mono" data-ref="fragmen-score" style="color:#fdd600;">0</span>
+                <span class="mono" data-ref="fragmen-cap" style="opacity:0.75;font-size:0.72rem;">(0/30 ${tr.hud.spdCap})</span>
               </div>
 
               <div class="gauge-arc-wrap">
                 <svg class="gauge-svg" viewBox="0 0 220 96" aria-hidden="true">
-                  <!-- Outer Calibration Ticks + Speed Track & Fill -->
-                  <path d="M 13 84 A 152 152 0 0 1 206 14" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-dasharray="2 12" />
-                  <path d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8" stroke-linecap="butt" />
-                  <path data-ref="speed-arc" d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="butt" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+                  <defs>
+                    <linearGradient id="cw-speed-grad" x1="0" y1="1" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#1139ff" />
+                      <stop offset="45%" stop-color="#00ccff" />
+                      <stop offset="80%" stop-color="#fdd600" />
+                      <stop offset="100%" stop-color="#fb2669" />
+                    </linearGradient>
+                  </defs>
+                  <!-- Outer Calibration Ticks + Speed Track & HDR Gradient Fill -->
+                  <path d="M 13 84 A 152 152 0 0 1 206 14" fill="none" stroke="rgba(0,204,255,0.34)" stroke-width="2" stroke-dasharray="2 11" />
+                  <path d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="8" stroke-linecap="butt" />
+                  <path data-ref="speed-arc" d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="url(#cw-speed-grad)" stroke-width="8.5" stroke-linecap="butt" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
                   <!-- Inner Drift Charge Track & Fill -->
-                  <path d="M 32 90 A 130 130 0 0 1 206 34" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="5" stroke-linecap="butt" />
-                  <path data-ref="drift-arc" d="M 32 90 A 130 130 0 0 1 206 34" fill="none" stroke="#56B4E9" stroke-width="5" stroke-linecap="butt" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+                  <path d="M 32 90 A 130 130 0 0 1 206 34" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="5" stroke-linecap="butt" />
+                  <path data-ref="drift-arc" d="M 32 90 A 130 130 0 0 1 206 34" fill="none" stroke="#00ccff" stroke-width="5" stroke-linecap="butt" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
                 </svg>
                 <div class="gauge-readout">
-                  <span class="display-font mono" data-ref="speed-num" style="font-size:2.15rem;font-weight:900;line-height:1;">0</span>
-                  <span style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">${tr.hud.speedUnit}</span>
+                  <span class="display-font mono" data-ref="speed-num" style="font-size:2.45rem;font-weight:900;line-height:0.95;color:#ffffff;text-shadow:0 3px 0 #020320;">0</span>
+                  <span class="display-font" style="font-size:0.86rem;color:#00ccff;font-weight:900;">${tr.hud.speedUnit}</span>
                 </div>
               </div>
 
@@ -439,13 +449,13 @@ export class HudController {
               </div>
 
               <div class="mt-pills">
-                <span class="mt-pill active" data-ref="seam-pill" style="background:#3DD6F5;display:none;">${tr.hud.seamGrazeBadge}</span>
-                <span class="mt-pill" data-ref="mt-1" style="background:#56B4E9;">● LV1</span>
-                <span class="mt-pill" data-ref="mt-2" style="background:#E69F00;">▲ LV2</span>
-                <span class="mt-pill" data-ref="mt-3" style="background:#F0E442;">★ LV3</span>
+                <span class="mt-pill active" data-ref="seam-pill" style="background:#00ccff;display:none;">${tr.hud.seamGrazeBadge}</span>
+                <span class="mt-pill" data-ref="mt-1" style="background:#00ccff;">● LV1</span>
+                <span class="mt-pill" data-ref="mt-2" style="background:#fe8d00;">▲ LV2</span>
+                <span class="mt-pill" data-ref="mt-3" style="background:#fdd600;">★ LV3</span>
               </div>
               <div class="hud-ability-pill" data-ref="ability-pill">
-                ${renderUiIcon('ability', 13, '#3DD6F5')}
+                ${renderUiIcon('ability', 13, '#fdd600')}
                 <span data-ref="ability-text">Slipstream Surge</span>
               </div>
             </div>
@@ -453,9 +463,9 @@ export class HudController {
         </div>
 
         <div class="arena-intro-banner" data-ref="arena-banner" style="display:none;">
-          <div style="font-size:0.72rem;font-weight:900;letter-spacing:0.14em;color:var(--accent);">${tr.arenaReady}</div>
-          <div class="display-font" data-ref="arena-title" style="font-size:1.35rem;font-weight:900;letter-spacing:0.06em;"></div>
-          <div data-ref="arena-sub" style="font-size:0.78rem;color:var(--text-muted);font-weight:700;"></div>
+          <div class="display-font" style="font-size:0.78rem;font-weight:900;letter-spacing:0.16em;color:#fdd600;">${tr.arenaReady}</div>
+          <div class="display-font" data-ref="arena-title" style="font-size:1.45rem;font-weight:900;letter-spacing:0.06em;color:#ffffff;"></div>
+          <div data-ref="arena-sub" style="font-size:0.80rem;color:#b6d6ff;font-weight:700;"></div>
         </div>
         <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
         <div class="launch-hint" data-ref="launch-hint" style="display:none;">
@@ -724,7 +734,7 @@ export class HudController {
       const pct = Math.min(100, (charge / 2.2) * 100);
       fillEl.style.width = `${pct.toFixed(0)}%`;
       fillEl.style.background =
-        charge > 1.9 ? '#ff4757' : charge >= 0.25 && charge <= 1.35 ? '#4cd964' : '#f0e442';
+        charge > 1.9 ? '#fb2669' : charge >= 0.25 && charge <= 1.35 ? '#00ccff' : '#fdd600';
     } else {
       el.style.display = 'none';
       arenaEl.style.display = 'none';
@@ -913,26 +923,32 @@ export class HudController {
       ctx.stroke();
     };
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0, 204, 255, 0.55)';
+    ctx.lineWidth = 5;
+    strokePoly(this.minimapMainPts, true);
+    ctx.strokeStyle = '#e6f7ff';
+    ctx.lineWidth = 2.2;
     strokePoly(this.minimapMainPts, true);
 
     if (snap.activeFork !== 'main') {
-      ctx.strokeStyle = '#3DD6F5';
+      ctx.strokeStyle = '#00ccff';
       ctx.lineWidth = 4;
       strokePoly(this.minimapForkPts[snap.activeFork], true);
     }
 
     if (snap.shortcutOpen) {
-      ctx.strokeStyle = '#F0E442';
+      ctx.strokeStyle = '#fdd600';
       ctx.lineWidth = 2.5;
       ctx.setLineDash([4, 3]);
       strokePoly(this.minimapShortcutPts, false);
       ctx.setLineDash([]);
     }
 
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#fdd600';
+    ctx.lineWidth = 2;
     ctx.fillRect(this.minimapGatePt.x - 4, this.minimapGatePt.y - 4, 8, 8);
+    ctx.strokeRect(this.minimapGatePt.x - 4, this.minimapGatePt.y - 4, 8, 8);
 
     const ox = this.minimapOx;
     const oz = this.minimapOz;
@@ -943,8 +959,8 @@ export class HudController {
       const gx = ox + gf.pos.x * scale;
       const gy = oz + gf.pos.z * scale;
       ctx.save();
-      ctx.fillStyle = '#F0E442';
-      ctx.strokeStyle = '#3DD6F5';
+      ctx.fillStyle = '#fdd600';
+      ctx.strokeStyle = '#00ccff';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(gx, gy - 7);
@@ -960,7 +976,7 @@ export class HudController {
     for (const r of snap.allRacers) {
       const px = ox + r.worldX * scale;
       const py = oz + r.worldZ * scale;
-      ctx.fillStyle = r.humanIndex === 0 ? '#F0E442' : r.humanIndex === 1 ? '#56B4E9' : '#FF6B35';
+      ctx.fillStyle = r.humanIndex === 0 ? '#fdd600' : r.humanIndex === 1 ? '#00ccff' : '#fb2669';
 
       if (r.isHuman) {
         // Directional chevron triangle pointing along racer yaw
