@@ -42,8 +42,13 @@ interface SoloHudRefs {
   mt1: HTMLElement;
   mt2: HTMLElement;
   mt3: HTMLElement;
+  abilityPill: HTMLElement;
+  abilityText: HTMLElement;
   votingRoot: HTMLElement;
   countdown: HTMLElement;
+  arenaBanner: HTMLElement;
+  arenaTitle: HTMLElement;
+  arenaSub: HTMLElement;
   launchHint: HTMLElement;
   launchFill: HTMLElement;
   mistOverlay: HTMLElement;
@@ -68,6 +73,9 @@ interface SplitHudRefs {
   p2: SplitPlayerRefs;
   votingRoot: HTMLElement;
   countdown: HTMLElement;
+  arenaBanner: HTMLElement;
+  arenaTitle: HTMLElement;
+  arenaSub: HTMLElement;
   launchHint: HTMLElement;
   launchFill: HTMLElement;
   perf: PerfOverlayRefs;
@@ -158,7 +166,17 @@ export class HudController {
       this.updateSplitPlayer(this.split.p1, p1, snap, tr, settings, 'P1', true);
       this.updateSplitPlayer(this.split.p2, snap.p2, snap, tr, settings, 'P2', false);
       this.updateVotingStrip(this.split.votingRoot, snap, settings, tr);
-      this.updateCountdown(this.split.countdown, this.split.launchHint, this.split.launchFill, snap, p1, tr);
+      this.updateCountdown(
+        this.split.countdown,
+        this.split.arenaBanner,
+        this.split.arenaTitle,
+        this.split.arenaSub,
+        this.split.launchHint,
+        this.split.launchFill,
+        snap,
+        p1,
+        tr,
+      );
       this.updatePerfOverlay(this.split.perf, snap);
       return;
     }
@@ -268,8 +286,22 @@ export class HudController {
       s.mt2.classList.toggle('active', p1.driftLevel >= 2);
       s.mt3.classList.toggle('active', p1.driftLevel >= 3);
 
+      const abVeh = p1.vehicleId ?? 'belati_fajar';
+      s.abilityText.textContent = tr.vehicles[abVeh]?.abilityName ?? abVeh;
+      s.abilityPill.classList.toggle('active', (p1.abilityGlowTimer ?? 0) > 0);
+
       this.updateVotingStrip(s.votingRoot, snap, settings, tr);
-      this.updateCountdown(s.countdown, s.launchHint, s.launchFill, snap, p1, tr);
+      this.updateCountdown(
+        s.countdown,
+        s.arenaBanner,
+        s.arenaTitle,
+        s.arenaSub,
+        s.launchHint,
+        s.launchFill,
+        snap,
+        p1,
+        tr,
+      );
       this.updatePerfOverlay(s.perf, snap);
       this.drawMinimap(s.minimapCanvas, s.minimapCtx, snap);
     }
@@ -395,10 +427,19 @@ export class HudController {
                 <span class="mt-pill" data-ref="mt-2" style="background:#E69F00;">▲ LV2</span>
                 <span class="mt-pill" data-ref="mt-3" style="background:#F0E442;">★ LV3</span>
               </div>
+              <div class="hud-ability-pill" data-ref="ability-pill">
+                ${renderUiIcon('ability', 13, '#3DD6F5')}
+                <span data-ref="ability-text">Slipstream Surge</span>
+              </div>
             </div>
           </div>
         </div>
 
+        <div class="arena-intro-banner" data-ref="arena-banner" style="display:none;">
+          <div style="font-size:0.72rem;font-weight:900;letter-spacing:0.14em;color:var(--accent);">${tr.arenaReady}</div>
+          <div class="display-font" data-ref="arena-title" style="font-size:1.35rem;font-weight:900;letter-spacing:0.06em;"></div>
+          <div data-ref="arena-sub" style="font-size:0.78rem;color:var(--text-muted);font-weight:700;"></div>
+        </div>
         <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
         <div class="launch-hint" data-ref="launch-hint" style="display:none;">
           <span>${tr.hud.prismLaunchHint}</span>
@@ -436,8 +477,13 @@ export class HudController {
       mt1: q('[data-ref="mt-1"]'),
       mt2: q('[data-ref="mt-2"]'),
       mt3: q('[data-ref="mt-3"]'),
+      abilityPill: q('[data-ref="ability-pill"]'),
+      abilityText: q('[data-ref="ability-text"]'),
       votingRoot: q('[data-ref="voting-root"]'),
       countdown: q('[data-ref="countdown"]'),
+      arenaBanner: q('[data-ref="arena-banner"]'),
+      arenaTitle: q('[data-ref="arena-title"]'),
+      arenaSub: q('[data-ref="arena-sub"]'),
       launchHint: q('[data-ref="launch-hint"]'),
       launchFill: q('[data-ref="launch-fill"]'),
       mistOverlay: q('[data-ref="mist-overlay"]'),
@@ -484,6 +530,11 @@ export class HudController {
         <div class="split-divider"></div>
         <div class="split-half-bottom">${halfHtml('p2')}</div>
         <div style="position:fixed;top:49%;left:50%;transform:translate(-50%,-50%);z-index:20;" data-ref="voting-root"></div>
+        <div class="arena-intro-banner" data-ref="arena-banner" style="display:none;top:14%;">
+          <div style="font-size:0.70rem;font-weight:900;letter-spacing:0.14em;color:var(--accent);">${tr.arenaReady}</div>
+          <div class="display-font" data-ref="arena-title" style="font-size:1.15rem;font-weight:900;"></div>
+          <div data-ref="arena-sub" style="font-size:0.74rem;color:var(--text-muted);font-weight:700;"></div>
+        </div>
         <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
         <div class="launch-hint" data-ref="launch-hint" style="display:none;">
           <span>${tr.hud.prismLaunchHint}</span>
@@ -510,6 +561,9 @@ export class HudController {
       p2: grabPlayer('p2'),
       votingRoot: q('[data-ref="voting-root"]'),
       countdown: q('[data-ref="countdown"]'),
+      arenaBanner: q('[data-ref="arena-banner"]'),
+      arenaTitle: q('[data-ref="arena-title"]'),
+      arenaSub: q('[data-ref="arena-sub"]'),
       launchHint: q('[data-ref="launch-hint"]'),
       launchFill: q('[data-ref="launch-fill"]'),
       perf: this.grabPerfRefs(q),
@@ -628,6 +682,9 @@ export class HudController {
 
   private updateCountdown(
     el: HTMLElement,
+    arenaEl: HTMLElement,
+    titleEl: HTMLElement,
+    subEl: HTMLElement,
     hintEl: HTMLElement,
     fillEl: HTMLElement,
     snap: EngineHudSnapshot,
@@ -637,6 +694,9 @@ export class HudController {
     if (snap.phase === 'countdown') {
       el.style.display = 'block';
       el.textContent = snap.countdownValue > 0 ? String(snap.countdownValue) : tr.hud.go;
+      arenaEl.style.display = 'block';
+      titleEl.textContent = tr.tracks[snap.trackId].name.toUpperCase();
+      subEl.textContent = `${tr.biomes[snap.trackModel.def.biome]} · ${tr.modes[snap.raceMode].name}`;
       hintEl.style.display = 'flex';
       const charge = p1.launchChargeSec ?? 0;
       const pct = Math.min(100, (charge / 2.2) * 100);
@@ -645,6 +705,7 @@ export class HudController {
         charge > 1.9 ? '#ff4757' : charge >= 0.25 && charge <= 1.35 ? '#4cd964' : '#f0e442';
     } else {
       el.style.display = 'none';
+      arenaEl.style.display = 'none';
       hintEl.style.display = 'none';
     }
   }
