@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DEFAULT_VEHICLE_RIG, resolveRigColors } from '../data/characters';
-import type { CharacterId, RacerState, VehicleRig, WheelPartId, WingPartId } from './types';
+import { CHARACTERS, DEFAULT_VEHICLE_RIG, resolveRigColors } from '../data/characters';
+import { DEFAULT_VEHICLE_ID, VEHICLES } from '../data/vehicles';
+import type { CharacterId, RacerState, VehicleId, VehicleRig, WheelPartId, WingPartId } from './types';
 
-export type ShowroomAction = 'idle' | 'drift' | 'boost' | 'glider' | 'trick';
+export type ShowroomAction = 'idle' | 'drift' | 'boost' | 'glider' | 'trick' | 'ability';
 
 export interface SharedSceneMaterials {
   skyMat: THREE.ShaderMaterial;
-  roadMat: THREE.MeshLambertMaterial;
+  roadMat: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial;
   groundMat: THREE.MeshLambertMaterial;
   seamMat: THREE.MeshBasicMaterial;
   propMat: THREE.MeshPhongMaterial;
@@ -15,6 +16,7 @@ export interface SharedSceneMaterials {
   boostPadMat: THREE.ShaderMaterial;
   hazardMat: THREE.ShaderMaterial;
   shadowMat: THREE.MeshBasicMaterial;
+  underglowMat: THREE.MeshBasicMaterial;
   fxMat: THREE.MeshBasicMaterial;
   odoMat: THREE.MeshPhongMaterial;
   warpTunnelMat: THREE.ShaderMaterial;
@@ -81,33 +83,26 @@ interface AnimPartDef {
 }
 
 /**
- * Sculpts detailed flat-shaded multi-part vehicle chassis + articulated driver + animated silhouette parts.
- * Faces -Z forward.
+ * Sculpts one of 15 unique low-poly Prisma Datar vehicle chassis (facing -Z forward).
  */
-function buildVehicleAndDriverGeometry(
-  charId: CharacterId,
-  rig: VehicleRig,
-): {
-  chassisGeo: THREE.BufferGeometry;
-  driverBodyGeo: THREE.BufferGeometry;
-  odoCrystalGeo?: THREE.BufferGeometry;
-  animDefs: AnimPartDef[];
-} {
-  const { primaryColor: pCol, secondaryColor: sCol, visorColor: vCol } = resolveRigColors(charId, rig);
-  const chassisParts: THREE.BufferGeometry[] = [];
-  const driverParts: THREE.BufferGeometry[] = [];
-  const animDefs: AnimPartDef[] = [];
+function buildVehicleChassisParts(
+  vehicleId: VehicleId,
+  pCol: string,
+  sCol: string,
+  vCol: string,
+): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  const vehAccent = VEHICLES[vehicleId]?.accentColor ?? vCol;
 
   // === SHARED STRUCTURAL ENGINEERING ===
-  // 1. Contoured monocoque floor tub & front undertray splitter
-  chassisParts.push(transformed(new THREE.BoxGeometry(1.42, 0.22, 2.75), sCol, 0, 0.34, 0.02));
-  chassisParts.push(transformed(new THREE.BoxGeometry(1.56, 0.08, 0.56), '#171c28', 0, 0.24, -1.32));
-  // 2. Angled sidepods with recessed air intake ducts
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.40, 0.26, 1.56), pCol, -0.84, 0.44, 0.08, 0, 0, 0.08));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.40, 0.26, 1.56), pCol, 0.84, 0.44, 0.08, 0, 0, -0.08));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.28, 0.16, 0.14), '#0c1018', -0.86, 0.45, -0.68));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.28, 0.16, 0.14), '#0c1018', 0.86, 0.45, -0.68));
-  // 3. Exposed 4-corner double-wishbone suspension arms & spring shock struts
+  parts.push(transformed(new THREE.BoxGeometry(1.42, 0.22, 2.75), sCol, 0, 0.34, 0.02));
+  parts.push(transformed(new THREE.BoxGeometry(1.56, 0.08, 0.56), '#171c28', 0, 0.24, -1.32));
+  parts.push(transformed(new THREE.BoxGeometry(0.40, 0.26, 1.56), pCol, -0.84, 0.44, 0.08, 0, 0, 0.08));
+  parts.push(transformed(new THREE.BoxGeometry(0.40, 0.26, 1.56), pCol, 0.84, 0.44, 0.08, 0, 0, -0.08));
+  parts.push(transformed(new THREE.BoxGeometry(0.28, 0.16, 0.14), '#0c1018', -0.86, 0.45, -0.68));
+  parts.push(transformed(new THREE.BoxGeometry(0.28, 0.16, 0.14), '#0c1018', 0.86, 0.45, -0.68));
+
+  // Exposed 4-corner double-wishbone suspension arms & spring shock struts
   const suspCoords: [number, number, number][] = [
     [-0.76, 0.38, -0.86],
     [0.76, 0.38, -0.86],
@@ -116,181 +111,259 @@ function buildVehicleAndDriverGeometry(
   ];
   for (const [sx, sy, sz] of suspCoords) {
     const sign = Math.sign(sx);
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.48, 0.06, 0.11), '#8e9bae', sx * 0.88, sy - 0.04, sz));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.46, 0.05, 0.09), '#68758a', sx * 0.86, sy + 0.08, sz, 0, 0, -sign * 0.12));
-    // Coil spring shock absorber strut
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 6), vCol, sx * 0.72, sy + 0.18, sz, 0, 0, sign * 0.42));
+    parts.push(transformed(new THREE.BoxGeometry(0.48, 0.06, 0.11), '#8e9bae', sx * 0.88, sy - 0.04, sz));
+    parts.push(transformed(new THREE.BoxGeometry(0.46, 0.05, 0.09), '#68758a', sx * 0.86, sy + 0.08, sz, 0, 0, -sign * 0.12));
+    parts.push(transformed(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 6), vehAccent, sx * 0.72, sy + 0.18, sz, 0, 0, sign * 0.42));
   }
-  // 4. Cockpit cowling rim, digital dashboard bezel & steering column
-  chassisParts.push(transformed(new THREE.BoxGeometry(1.02, 0.12, 0.34), '#1a2130', 0, 0.70, -0.44, 0.35, 0, 0));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.46, 0.06, 0.06), vCol, 0, 0.76, -0.34));
-  chassisParts.push(transformed(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 6), '#9aa8bd', 0, 0.78, -0.36, 0.65, 0, 0));
-  // 5. Bucket seat & rear finned diffuser + prism reactor housing + LED tail strip
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.74, 0.70, 0.20), '#151b26', 0, 0.82, 0.50, -0.22, 0, 0));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.14, 0.48, 0.26), pCol, -0.34, 0.74, 0.44, -0.22, 0, 0));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.14, 0.48, 0.26), pCol, 0.34, 0.74, 0.44, -0.22, 0, 0));
-  chassisParts.push(transformed(new THREE.BoxGeometry(1.22, 0.30, 0.26), '#171c26', 0, 0.42, 1.32));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.08, 0.26, 0.34), '#2c364a', -0.42, 0.32, 1.38));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.08, 0.26, 0.34), '#2c364a', 0, 0.32, 1.38));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.08, 0.26, 0.34), '#2c364a', 0.42, 0.32, 1.38));
-  chassisParts.push(transformed(new THREE.BoxGeometry(0.84, 0.09, 0.08), vCol, 0, 0.54, 1.38));
-  // Reactor cradle ring
-  chassisParts.push(transformed(new THREE.CylinderGeometry(0.28, 0.34, 0.34, 6), '#202838', 0, 0.62, 1.04, Math.PI / 2, 0, 0));
-  // 6. Twin metallic exhaust pipes with dark inner bores
+
+  // Cockpit cowling, illuminated dashboard, twin front headlights, bucket seat & twin exhausts
+  parts.push(transformed(new THREE.BoxGeometry(1.02, 0.12, 0.34), '#1a2130', 0, 0.70, -0.44, 0.35, 0, 0));
+  parts.push(transformed(new THREE.BoxGeometry(0.46, 0.06, 0.06), vehAccent, 0, 0.76, -0.34));
+  parts.push(transformed(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 6), '#9aa8bd', 0, 0.78, -0.36, 0.65, 0, 0));
+  parts.push(transformed(new THREE.BoxGeometry(0.22, 0.11, 0.12), '#FFF6DA', -0.58, 0.48, -1.36));
+  parts.push(transformed(new THREE.BoxGeometry(0.22, 0.11, 0.12), '#FFF6DA', 0.58, 0.48, -1.36));
+
+  parts.push(transformed(new THREE.BoxGeometry(0.74, 0.70, 0.20), '#151b26', 0, 0.82, 0.50, -0.22, 0, 0));
+  parts.push(transformed(new THREE.BoxGeometry(0.14, 0.48, 0.26), pCol, -0.34, 0.74, 0.44, -0.22, 0, 0));
+  parts.push(transformed(new THREE.BoxGeometry(0.14, 0.48, 0.26), pCol, 0.34, 0.74, 0.44, -0.22, 0, 0));
+  parts.push(transformed(new THREE.BoxGeometry(1.22, 0.30, 0.26), '#171c26', 0, 0.42, 1.32));
+  parts.push(transformed(new THREE.CylinderGeometry(0.28, 0.34, 0.34, 6), '#202838', 0, 0.62, 1.04, Math.PI / 2, 0, 0));
   for (const exX of [-0.42, 0.42]) {
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.115, 0.145, 0.58, 6), '#a8b6cc', exX, 0.56, 1.24, Math.PI / 2 - 0.18, 0, 0));
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.075, 0.075, 0.08, 6), '#090c12', exX, 0.60, 1.50, Math.PI / 2 - 0.18, 0, 0));
+    parts.push(transformed(new THREE.CylinderGeometry(0.115, 0.145, 0.58, 6), '#a8b6cc', exX, 0.56, 1.24, Math.PI / 2 - 0.18, 0, 0));
+    parts.push(transformed(new THREE.CylinderGeometry(0.075, 0.075, 0.08, 6), '#090c12', exX, 0.60, 1.50, Math.PI / 2 - 0.18, 0, 0));
   }
 
-  // === CHARACTER-SPECIFIC CHASSIS SCULPTING ===
-  if (charId === 'ratri') {
-    chassisParts.push(transformed(new THREE.ConeGeometry(0.84, 2.35, 5), pCol, 0, 0.54, -0.48, -Math.PI / 2, Math.PI / 5, 0));
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.68, 0.10, 0.36), sCol, 0, 0.35, -1.52));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.08, 0.34, 0.44), pCol, -0.82, 0.46, -1.52));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.08, 0.34, 0.44), pCol, 0.82, 0.46, -1.52));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.10, 0.54, 0.32), sCol, -0.52, 0.80, 1.08));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.10, 0.54, 0.32), sCol, 0.52, 0.80, 1.08));
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.76, 0.10, 0.46), pCol, 0, 1.08, 1.14, 0.16, 0, 0));
-  } else if (charId === 'bayu') {
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.90, 0.56, 2.35), pCol, 0, 0.66, -0.06));
-    chassisParts.push(transformed(new THREE.BoxGeometry(2.08, 0.36, 0.52), sCol, 0, 0.56, -1.18));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.24, 0.24, 0.18), vCol, -0.72, 0.56, -1.46));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.24, 0.24, 0.18), vCol, 0.72, 0.56, -1.46));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.16, 0.78, 0.16), '#9aa8bd', -0.80, 1.12, 0.62));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.16, 0.78, 0.16), '#9aa8bd', 0.80, 1.12, 0.62));
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.76, 0.14, 0.16), '#9aa8bd', 0, 1.50, 0.62));
-  } else if (charId === 'kirana') {
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.52, 0.82, 2.35, 6), pCol, 0, 0.62, -0.24, Math.PI / 2, 0, 0));
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 1.92, 6), sCol, -0.78, 0.52, -0.26, Math.PI / 2, 0, 0));
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 1.92, 6), sCol, 0.78, 0.52, -0.26, Math.PI / 2, 0, 0));
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.36, 0.16, 0.64), sCol, 0, 0.90, 1.04));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.12, 0.55, 0.68), pCol, 0, 1.08, 1.04, -0.25, 0, 0));
-  } else if (charId === 'tala') {
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.34, 0.44, 1.98), pCol, 0, 0.58, -0.05));
-    chassisParts.push(transformed(new THREE.ConeGeometry(0.68, 1.12, 4), pCol, 0, 0.58, -1.28, -Math.PI / 2, Math.PI / 4, 0));
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.48, 0.09, 0.30), sCol, 0, 0.88, 1.02, 0.22, 0, 0));
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.18, 0.28, 0.72, 6), sCol, -0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.18, 0.28, 0.72, 6), sCol, 0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
-  } else if (charId === 'gema') {
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.58, 0.50, 2.28), sCol, 0, 0.62, -0.05));
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.18, 0.28, 0.92), pCol, 0, 0.78, -0.68));
-    // Illuminated hood equalizer stripes
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.18, 0.08, 0.64), vCol, -0.34, 0.94, -0.72));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.18, 0.08, 0.64), vCol, 0.00, 0.94, -0.72));
-    chassisParts.push(transformed(new THREE.BoxGeometry(0.18, 0.08, 0.64), vCol, 0.34, 0.94, -0.72));
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.78, 6), pCol, -0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
-    chassisParts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.78, 6), pCol, 0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
-  } else {
-    // Odo: hovering crystal cradle + forward crystal prongs
-    chassisParts.push(transformed(new THREE.OctahedronGeometry(0.95, 0), sCol, 0, 0.56, -0.28, 0, Math.PI / 4, 0));
-    chassisParts.push(transformed(new THREE.BoxGeometry(1.36, 0.24, 1.92), sCol, 0, 0.50, 0.10));
-    chassisParts.push(transformed(new THREE.ConeGeometry(0.18, 0.95, 4), pCol, -0.56, 0.58, -1.28, -Math.PI / 2, 0, 0));
-    chassisParts.push(transformed(new THREE.ConeGeometry(0.18, 0.95, 4), pCol, 0.56, 0.58, -1.28, -Math.PI / 2, 0, 0));
+  // === 15 DISTINCT VEHICLE SILHOUETTES ===
+  switch (vehicleId) {
+    case 'belati_fajar':
+      parts.push(transformed(new THREE.ConeGeometry(0.84, 2.35, 5), pCol, 0, 0.54, -0.48, -Math.PI / 2, Math.PI / 5, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.72, 0.10, 0.36), sCol, 0, 0.35, -1.52));
+      parts.push(transformed(new THREE.BoxGeometry(0.08, 0.34, 0.44), vehAccent, -0.82, 0.46, -1.52));
+      parts.push(transformed(new THREE.BoxGeometry(0.08, 0.34, 0.44), vehAccent, 0.82, 0.46, -1.52));
+      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.54, 0.32), sCol, -0.52, 0.80, 1.08));
+      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.54, 0.32), sCol, 0.52, 0.80, 1.08));
+      parts.push(transformed(new THREE.BoxGeometry(1.80, 0.10, 0.46), pCol, 0, 1.08, 1.14, 0.16, 0, 0));
+      break;
+    case 'benteng_surya':
+      parts.push(transformed(new THREE.BoxGeometry(1.94, 0.56, 2.35), pCol, 0, 0.66, -0.06));
+      parts.push(transformed(new THREE.BoxGeometry(2.14, 0.38, 0.54), sCol, 0, 0.56, -1.20));
+      parts.push(transformed(new THREE.BoxGeometry(0.24, 0.24, 0.18), vehAccent, -0.74, 0.56, -1.48));
+      parts.push(transformed(new THREE.BoxGeometry(0.24, 0.24, 0.18), vehAccent, 0.74, 0.56, -1.48));
+      parts.push(transformed(new THREE.BoxGeometry(0.16, 0.82, 0.16), '#9aa8bd', -0.80, 1.12, 0.62));
+      parts.push(transformed(new THREE.BoxGeometry(0.16, 0.82, 0.16), '#9aa8bd', 0.80, 1.12, 0.62));
+      parts.push(transformed(new THREE.BoxGeometry(1.76, 0.14, 0.16), vehAccent, 0, 1.50, 0.62));
+      break;
+    case 'sayap_seruling':
+      parts.push(transformed(new THREE.CylinderGeometry(0.50, 0.80, 2.40, 6), pCol, 0, 0.62, -0.26, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 1.98, 6), sCol, -0.80, 0.52, -0.26, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 1.98, 6), sCol, 0.80, 0.52, -0.26, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.42, 0.14, 0.64), sCol, 0, 0.90, 1.04));
+      parts.push(transformed(new THREE.BoxGeometry(0.12, 0.62, 0.70), vehAccent, 0, 1.10, 1.06, -0.25, 0, 0));
+      break;
+    case 'roket_kilat':
+      parts.push(transformed(new THREE.BoxGeometry(1.34, 0.44, 1.98), pCol, 0, 0.58, -0.05));
+      parts.push(transformed(new THREE.ConeGeometry(0.68, 1.24, 4), pCol, 0, 0.58, -1.32, -Math.PI / 2, Math.PI / 4, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.48, 0.09, 0.30), vehAccent, 0, 0.90, 1.02, 0.22, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.19, 0.30, 0.78, 6), sCol, -0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.19, 0.30, 0.78, 6), sCol, 0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.24, 0.65, 6), vehAccent, 0, 0.84, 1.22, Math.PI / 2, 0, 0));
+      break;
+    case 'gema_pulsator':
+      parts.push(transformed(new THREE.BoxGeometry(1.58, 0.50, 2.28), sCol, 0, 0.62, -0.05));
+      parts.push(transformed(new THREE.BoxGeometry(1.18, 0.28, 0.92), pCol, 0, 0.78, -0.68));
+      parts.push(transformed(new THREE.BoxGeometry(0.18, 0.09, 0.64), vehAccent, -0.34, 0.95, -0.72));
+      parts.push(transformed(new THREE.BoxGeometry(0.18, 0.09, 0.64), '#FFF6DA', 0.00, 0.95, -0.72));
+      parts.push(transformed(new THREE.BoxGeometry(0.18, 0.09, 0.64), vehAccent, 0.34, 0.95, -0.72));
+      parts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.78, 6), pCol, -0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.78, 6), pCol, 0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
+      break;
+    case 'prisma_monolit':
+      parts.push(transformed(new THREE.OctahedronGeometry(0.95, 0), sCol, 0, 0.56, -0.28, 0, Math.PI / 4, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.36, 0.24, 1.92), sCol, 0, 0.50, 0.10));
+      parts.push(transformed(new THREE.ConeGeometry(0.20, 1.05, 4), vehAccent, -0.58, 0.58, -1.32, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.ConeGeometry(0.20, 1.05, 4), vehAccent, 0.58, 0.58, -1.32, -Math.PI / 2, 0, 0));
+      break;
+    case 'kereta_mentari':
+      parts.push(transformed(new THREE.ConeGeometry(0.92, 1.9, 6), vehAccent, 0, 0.58, -0.68, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.66, 0.26, 1.85), pCol, 0, 0.52, 0.12));
+      parts.push(transformed(new THREE.BoxGeometry(0.74, 0.08, 0.52), vehAccent, -0.88, 0.68, 0.72, 0, -0.35, 0.42));
+      parts.push(transformed(new THREE.BoxGeometry(0.74, 0.08, 0.52), vehAccent, 0.88, 0.68, 0.72, 0, 0.35, -0.42));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.28, 0), '#FFF6DA', 0, 0.78, -1.28));
+      break;
+    case 'teratai_es':
+      parts.push(transformed(new THREE.CylinderGeometry(0.88, 1.12, 0.32, 6), sCol, 0, 0.48, -0.2));
+      parts.push(transformed(new THREE.ConeGeometry(0.62, 1.35, 5), vehAccent, -0.52, 0.56, -0.92, -Math.PI / 2, 0, -0.22));
+      parts.push(transformed(new THREE.ConeGeometry(0.62, 1.35, 5), vehAccent, 0.52, 0.56, -0.92, -Math.PI / 2, 0, 0.22));
+      parts.push(transformed(new THREE.BoxGeometry(1.88, 0.10, 0.38), pCol, 0, 0.96, 1.12));
+      break;
+    case 'palu_kaldera':
+      parts.push(transformed(new THREE.BoxGeometry(1.86, 0.46, 2.15), sCol, 0, 0.62, -0.05));
+      parts.push(transformed(new THREE.BoxGeometry(1.98, 0.40, 0.64), pCol, 0, 0.64, -1.16, 0.28, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.20, 0.92, 6), '#2a2224', -0.68, 0.96, 0.84, -0.2, 0, 0.14));
+      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.20, 0.92, 6), '#2a2224', 0.68, 0.96, 0.84, -0.2, 0, -0.14));
+      parts.push(transformed(new THREE.BoxGeometry(1.24, 0.14, 0.14), vehAccent, 0, 0.86, -1.04));
+      break;
+    case 'bintang_orbit':
+      parts.push(transformed(new THREE.ConeGeometry(0.66, 2.85, 4), sCol, 0, 0.55, -0.42, -Math.PI / 2, Math.PI / 4, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.88, 0.08, 0.42), vehAccent, 0, 0.48, -0.82));
+      parts.push(transformed(new THREE.BoxGeometry(0.12, 0.68, 0.58), pCol, -0.58, 0.86, 1.04, 0, 0, -0.25));
+      parts.push(transformed(new THREE.BoxGeometry(0.12, 0.68, 0.58), pCol, 0.58, 0.86, 1.04, 0, 0, 0.25));
+      break;
+    case 'cakar_terumbu':
+      parts.push(transformed(new THREE.CylinderGeometry(0.56, 0.84, 1.95, 6), pCol, 0, 0.56, -0.08, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.ConeGeometry(0.24, 1.25, 4), vehAccent, -0.56, 0.50, -1.35, -Math.PI / 2, 0, 0.20));
+      parts.push(transformed(new THREE.ConeGeometry(0.24, 1.25, 4), vehAccent, 0.56, 0.50, -1.35, -Math.PI / 2, 0, -0.20));
+      parts.push(transformed(new THREE.BoxGeometry(1.62, 0.10, 0.40), vehAccent, 0, 0.94, 1.06));
+      break;
+    case 'kilau_gua':
+      parts.push(transformed(new THREE.BoxGeometry(1.18, 0.48, 2.35), sCol, 0, 0.60, -0.10));
+      parts.push(transformed(new THREE.ConeGeometry(0.52, 1.4, 5), pCol, 0, 0.62, -1.35, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.32, 0), vehAccent, -0.82, 0.72, 0.34));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.32, 0), vehAccent, 0.82, 0.72, 0.34));
+      break;
+    case 'panah_langit':
+      parts.push(transformed(new THREE.BoxGeometry(0.94, 0.34, 2.75), pCol, 0, 0.54, -0.26));
+      parts.push(transformed(new THREE.ConeGeometry(0.52, 1.15, 4), '#FFF6DA', 0, 0.54, -1.68, -Math.PI / 2, Math.PI / 4, 0));
+      parts.push(transformed(new THREE.BoxGeometry(0.14, 0.66, 0.24), sCol, 0, 0.88, 1.08));
+      parts.push(transformed(new THREE.BoxGeometry(1.94, 0.08, 0.38), vehAccent, 0, 1.20, 1.12));
+      break;
+    case 'badai_pasir':
+      parts.push(transformed(new THREE.BoxGeometry(1.64, 0.42, 2.24), sCol, 0, 0.62, -0.02));
+      parts.push(transformed(new THREE.BoxGeometry(1.42, 0.22, 0.85), pCol, 0, 0.68, -0.78, 0.18, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.08, 0.08, 1.48, 6), '#9aa8bd', -0.62, 1.04, 0.38, 0.38, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.08, 0.08, 1.48, 6), '#9aa8bd', 0.62, 1.04, 0.38, 0.38, 0, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.40, 0.16, 0.20), vehAccent, 0, 1.44, 0.06));
+      break;
+    case 'kuantum_nova':
+      parts.push(transformed(new THREE.BoxGeometry(1.44, 0.42, 2.15), sCol, 0, 0.56, -0.10));
+      parts.push(transformed(new THREE.ConeGeometry(0.72, 1.10, 6), pCol, 0, 0.56, -1.32, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.TorusGeometry(0.84, 0.09, 5, 14), vehAccent, 0, 0.88, 1.08));
+      break;
   }
 
-  // === ARTICULATED DRIVER BODY & LIVING SILHOUETTE ===
-  // Driver local origin is (0, 0.86, 0.14) inside driverGroup
+  return parts;
+}
+
+/**
+ * Sculpts one of 10 unique articulated character drivers + animated silhouette parts.
+ */
+function buildVehicleAndDriverGeometry(
+  charId: CharacterId,
+  rig: VehicleRig,
+  vehicleId: VehicleId,
+): {
+  chassisGeo: THREE.BufferGeometry;
+  driverBodyGeo: THREE.BufferGeometry;
+  odoCrystalGeo?: THREE.BufferGeometry;
+  animDefs: AnimPartDef[];
+} {
+  const { primaryColor: pCol, secondaryColor: sCol, visorColor: vCol } = resolveRigColors(charId, rig);
+  const cDef = CHARACTERS[charId];
+  const dPrimary = rig.trim === 'signature' ? cDef.primaryColor : pCol;
+  const dSecond = rig.trim === 'signature' ? cDef.secondaryColor : sCol;
+  const dVisor = rig.trim === 'signature' ? cDef.visorColor : vCol;
+
+  const chassisParts = buildVehicleChassisParts(vehicleId, pCol, sCol, vCol);
+  const driverParts: THREE.BufferGeometry[] = [];
+  const animDefs: AnimPartDef[] = [];
+
   if (charId === 'odo') {
-    // Faceted hue-shifting crystal torso, head & shoulder crystals
     const cParts = [
       transformed(new THREE.OctahedronGeometry(0.46, 0), '#ffffff', 0, 0.38, -0.04),
       transformed(new THREE.OctahedronGeometry(0.34, 0), '#ffffff', 0, 0.94, -0.04),
       transformed(new THREE.ConeGeometry(0.17, 0.58, 4), '#ffffff', -0.46, 0.52, 0.12, 0, 0, 0.55),
       transformed(new THREE.ConeGeometry(0.17, 0.58, 4), '#ffffff', 0.46, 0.52, 0.12, 0, 0, -0.55),
-      // Crystalline arms reaching forward
       transformed(new THREE.ConeGeometry(0.11, 0.48, 4), '#ffffff', -0.32, 0.32, -0.28, -1.1, 0, -0.25),
       transformed(new THREE.ConeGeometry(0.11, 0.48, 4), '#ffffff', 0.32, 0.32, -0.28, -1.1, 0, 0.25),
     ];
     return {
       chassisGeo: mergeColoredParts(chassisParts),
-      driverBodyGeo: mergeColoredParts([transformed(new THREE.BoxGeometry(0.28, 0.16, 0.24), sCol, 0, 0.10, 0)]),
+      driverBodyGeo: mergeColoredParts([transformed(new THREE.BoxGeometry(0.28, 0.16, 0.24), dSecond, 0, 0.10, 0)]),
       odoCrystalGeo: mergeColoredParts(cParts),
       animDefs,
     };
   }
 
-  // Standard driver arms reaching toward steering wheel
-  const armWidth = charId === 'bayu' ? 0.15 : 0.11;
-  driverParts.push(transformed(new THREE.BoxGeometry(armWidth, armWidth, 0.54), sCol, -0.32, 0.24, -0.24, 0.35, 0.36, 0));
-  driverParts.push(transformed(new THREE.BoxGeometry(armWidth, armWidth, 0.54), sCol, 0.32, 0.24, -0.24, 0.35, -0.36, 0));
-  // Gloved hands
-  driverParts.push(transformed(new THREE.BoxGeometry(0.12, 0.11, 0.12), vCol, -0.18, 0.14, -0.46));
-  driverParts.push(transformed(new THREE.BoxGeometry(0.12, 0.11, 0.12), vCol, 0.18, 0.14, -0.46));
+  // Standard articulated driver arms reaching toward steering wheel
+  const armWidth = charId === 'bayu' || charId === 'raka' ? 0.15 : 0.11;
+  driverParts.push(transformed(new THREE.BoxGeometry(armWidth, armWidth, 0.54), dSecond, -0.32, 0.24, -0.24, 0.35, 0.36, 0));
+  driverParts.push(transformed(new THREE.BoxGeometry(armWidth, armWidth, 0.54), dSecond, 0.32, 0.24, -0.24, 0.35, -0.36, 0));
+  driverParts.push(transformed(new THREE.BoxGeometry(0.12, 0.11, 0.12), dVisor, -0.18, 0.14, -0.46));
+  driverParts.push(transformed(new THREE.BoxGeometry(0.12, 0.11, 0.12), dVisor, 0.18, 0.14, -0.46));
 
-  if (charId === 'ratri') {
-    driverParts.push(transformed(new THREE.CylinderGeometry(0.24, 0.34, 0.58, 6), sCol, 0, 0.20, 0));
-    driverParts.push(transformed(new THREE.OctahedronGeometry(0.34, 0), pCol, 0, 0.68, -0.02));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.42, 0.14, 0.28), vCol, 0, 0.68, -0.20));
-    // 3-Segment chained fluttering scarf ribbons
-    animDefs.push({
-      geo: transformed(new THREE.BoxGeometry(0.25, 0.06, 0.44), vCol, 0, 0, 0.22),
-      pos: [0.14, 0.48, 0.20],
-      rot: [-0.10, 0.15, 0],
-    });
-    animDefs.push({
-      geo: transformed(new THREE.BoxGeometry(0.22, 0.055, 0.42), pCol, 0, 0, 0.21),
-      pos: [0, 0, 0.42],
-      parentIndex: 0,
-    });
-    animDefs.push({
-      geo: transformed(new THREE.BoxGeometry(0.18, 0.05, 0.40), vCol, 0, 0, 0.20),
-      pos: [0, 0, 0.40],
-      parentIndex: 1,
-    });
-  } else if (charId === 'bayu') {
-    driverParts.push(transformed(new THREE.BoxGeometry(0.84, 0.60, 0.54), sCol, 0, 0.34, 0.04));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.26, 0.22, 0.34), pCol, -0.50, 0.50, 0.04));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.26, 0.22, 0.34), pCol, 0.50, 0.50, 0.04));
-    driverParts.push(transformed(new THREE.DodecahedronGeometry(0.44, 0), pCol, 0, 0.88, 0.02));
-    animDefs.push({
-      geo: transformed(new THREE.BoxGeometry(0.60, 0.18, 0.20), vCol, 0, 0, 0),
-      pos: [0, 0.88, -0.34],
-    });
-  } else if (charId === 'kirana') {
-    driverParts.push(transformed(new THREE.CylinderGeometry(0.25, 0.35, 0.56, 6), pCol, 0, 0.24, 0));
-    driverParts.push(transformed(new THREE.IcosahedronGeometry(0.33, 0), sCol, 0, 0.70, -0.02));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.38, 0.12, 0.25), vCol, 0, 0.70, -0.20));
-    animDefs.push({
-      geo: transformed(new THREE.ConeGeometry(0.09, 0.88, 4), vCol, 0, 0.42, 0),
-      pos: [-0.22, 0.88, 0.10],
-      rot: [-0.58, 0, 0.28],
-    });
-    animDefs.push({
-      geo: transformed(new THREE.ConeGeometry(0.09, 0.88, 4), vCol, 0, 0.42, 0),
-      pos: [0.22, 0.88, 0.10],
-      rot: [-0.58, 0, -0.28],
-    });
-    animDefs.push({
-      geo: transformed(new THREE.BoxGeometry(0.18, 0.05, 0.58), pCol, 0, 0, 0.29),
-      pos: [0, 0.56, 0.22],
-    });
-  } else if (charId === 'tala') {
-    driverParts.push(transformed(new THREE.BoxGeometry(0.48, 0.48, 0.42), sCol, 0, 0.22, -0.04));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.36, 0.40, 0.24), pCol, 0, 0.28, 0.28)); // rocket backpack
-    driverParts.push(transformed(new THREE.OctahedronGeometry(0.29, 0), pCol, 0, 0.64, -0.06));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.36, 0.12, 0.20), vCol, 0, 0.64, -0.24));
-    // Twin ion rocket-boot cones on rear thrusters (anchored inside tiltGroup)
-    animDefs.push({
-      geo: transformed(new THREE.ConeGeometry(0.20, 0.72, 5), '#3DD6F5', 0, 0, 0.34, Math.PI / 2, 0, 0),
-      pos: [-0.52, -0.14, 1.36],
-    });
-    animDefs.push({
-      geo: transformed(new THREE.ConeGeometry(0.20, 0.72, 5), '#3DD6F5', 0, 0, 0.34, Math.PI / 2, 0, 0),
-      pos: [0.52, -0.14, 1.36],
-    });
-  } else {
-    // Gema
-    driverParts.push(transformed(new THREE.BoxGeometry(0.58, 0.50, 0.48), pCol, 0, 0.28, -0.02));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.54, 0.38, 0.44), sCol, 0, 0.76, -0.02));
-    driverParts.push(transformed(new THREE.BoxGeometry(0.44, 0.15, 0.08), vCol, 0, 0.78, -0.25));
-    animDefs.push({
-      geo: transformed(new THREE.ConeGeometry(0.24, 0.46, 6), vCol, 0, 0, 0, -Math.PI / 2.6, 0, 0.25),
-      pos: [-0.42, 1.00, 0.02],
-    });
-    animDefs.push({
-      geo: transformed(new THREE.ConeGeometry(0.24, 0.46, 6), vCol, 0, 0, 0, -Math.PI / 2.6, 0, -0.25),
-      pos: [0.42, 1.00, 0.02],
-    });
+  switch (charId) {
+    case 'ratri':
+      driverParts.push(transformed(new THREE.CylinderGeometry(0.24, 0.34, 0.58, 6), dSecond, 0, 0.20, 0));
+      driverParts.push(transformed(new THREE.OctahedronGeometry(0.34, 0), dPrimary, 0, 0.68, -0.02));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.42, 0.14, 0.28), dVisor, 0, 0.68, -0.20));
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.25, 0.06, 0.44), dVisor, 0, 0, 0.22), pos: [0.14, 0.48, 0.20], rot: [-0.10, 0.15, 0] });
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.22, 0.055, 0.42), dPrimary, 0, 0, 0.21), pos: [0, 0, 0.42], parentIndex: 0 });
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.18, 0.05, 0.40), dVisor, 0, 0, 0.20), pos: [0, 0, 0.40], parentIndex: 1 });
+      break;
+    case 'bayu':
+      driverParts.push(transformed(new THREE.BoxGeometry(0.84, 0.60, 0.54), dSecond, 0, 0.34, 0.04));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.26, 0.22, 0.34), dPrimary, -0.50, 0.50, 0.04));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.26, 0.22, 0.34), dPrimary, 0.50, 0.50, 0.04));
+      driverParts.push(transformed(new THREE.DodecahedronGeometry(0.44, 0), dPrimary, 0, 0.88, 0.02));
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.60, 0.18, 0.20), dVisor, 0, 0, 0), pos: [0, 0.88, -0.34] });
+      break;
+    case 'kirana':
+      driverParts.push(transformed(new THREE.CylinderGeometry(0.25, 0.35, 0.56, 6), dPrimary, 0, 0.24, 0));
+      driverParts.push(transformed(new THREE.IcosahedronGeometry(0.33, 0), dSecond, 0, 0.70, -0.02));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.38, 0.12, 0.25), dVisor, 0, 0.70, -0.20));
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.09, 0.88, 4), dVisor, 0, 0.42, 0), pos: [-0.22, 0.88, 0.10], rot: [-0.58, 0, 0.28] });
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.09, 0.88, 4), dVisor, 0, 0.42, 0), pos: [0.22, 0.88, 0.10], rot: [-0.58, 0, -0.28] });
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.18, 0.05, 0.58), dPrimary, 0, 0, 0.29), pos: [0, 0.56, 0.22] });
+      break;
+    case 'tala':
+      driverParts.push(transformed(new THREE.BoxGeometry(0.48, 0.48, 0.42), dSecond, 0, 0.22, -0.04));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.36, 0.40, 0.24), dPrimary, 0, 0.28, 0.28));
+      driverParts.push(transformed(new THREE.OctahedronGeometry(0.29, 0), dPrimary, 0, 0.64, -0.06));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.36, 0.12, 0.20), dVisor, 0, 0.64, -0.24));
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.20, 0.72, 5), '#3DD6F5', 0, 0, 0.34, Math.PI / 2, 0, 0), pos: [-0.52, -0.14, 1.36] });
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.20, 0.72, 5), '#3DD6F5', 0, 0, 0.34, Math.PI / 2, 0, 0), pos: [0.52, -0.14, 1.36] });
+      break;
+    case 'gema':
+      driverParts.push(transformed(new THREE.BoxGeometry(0.58, 0.50, 0.48), dPrimary, 0, 0.28, -0.02));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.54, 0.38, 0.44), dSecond, 0, 0.76, -0.02));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.44, 0.15, 0.08), dVisor, 0, 0.78, -0.25));
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.24, 0.46, 6), dVisor, 0, 0, 0, -Math.PI / 2.6, 0, 0.25), pos: [-0.42, 1.00, 0.02] });
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.24, 0.46, 6), dVisor, 0, 0, 0, -Math.PI / 2.6, 0, -0.25), pos: [0.42, 1.00, 0.02] });
+      break;
+    case 'surya':
+      driverParts.push(transformed(new THREE.CylinderGeometry(0.28, 0.36, 0.58, 6), dSecond, 0, 0.24, 0));
+      driverParts.push(transformed(new THREE.OctahedronGeometry(0.35, 0), dPrimary, 0, 0.72, -0.02));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.40, 0.13, 0.26), dVisor, 0, 0.72, -0.20));
+      // Sunburst Crown Rays + Shoulder Fins
+      animDefs.push({ geo: transformed(new THREE.TorusGeometry(0.36, 0.055, 4, 8), '#FFF3B0', 0, 0, 0), pos: [0, 1.02, 0.06] });
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.54, 0.07, 0.24), '#FFB703', -0.25, 0, 0, 0, -0.2, 0.3), pos: [-0.36, 0.46, 0.18] });
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.54, 0.07, 0.24), '#FFB703', 0.25, 0, 0, 0, 0.2, -0.3), pos: [0.36, 0.46, 0.18] });
+      break;
+    case 'nirmala':
+      driverParts.push(transformed(new THREE.CylinderGeometry(0.24, 0.38, 0.60, 6), dSecond, 0, 0.22, 0));
+      driverParts.push(transformed(new THREE.IcosahedronGeometry(0.32, 0), dPrimary, 0, 0.70, -0.02));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.36, 0.12, 0.24), dVisor, 0, 0.70, -0.20));
+      // Floating Ice Halo Crown + Twin Ice Ribbon Trails
+      animDefs.push({ geo: transformed(new THREE.TorusGeometry(0.32, 0.045, 4, 6), '#E0FFFF', 0, 0, 0, Math.PI / 2, 0, 0), pos: [0, 1.12, -0.02] });
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.16, 0.05, 0.68), '#00E5C4', 0, 0, 0.34), pos: [-0.14, 0.48, 0.22] });
+      animDefs.push({ geo: transformed(new THREE.BoxGeometry(0.16, 0.05, 0.68), '#E0FFFF', 0, 0, 0.34), pos: [0.14, 0.48, 0.22] });
+      break;
+    case 'raka':
+      driverParts.push(transformed(new THREE.BoxGeometry(0.76, 0.56, 0.52), dSecond, 0, 0.30, 0.02));
+      driverParts.push(transformed(new THREE.DodecahedronGeometry(0.38, 0), dPrimary, 0, 0.80, 0));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.44, 0.14, 0.24), dVisor, 0, 0.80, -0.24));
+      // Forge Horns & Pulsing Vent Packs
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.12, 0.54, 4), '#FFD166', 0, 0.24, 0, 0.3, 0, 0.45), pos: [-0.28, 0.96, -0.04] });
+      animDefs.push({ geo: transformed(new THREE.ConeGeometry(0.12, 0.54, 4), '#FFD166', 0, 0.24, 0, 0.3, 0, -0.45), pos: [0.28, 0.96, -0.04] });
+      break;
+    case 'lintang':
+      driverParts.push(transformed(new THREE.CylinderGeometry(0.24, 0.35, 0.56, 6), dSecond, 0, 0.22, 0));
+      driverParts.push(transformed(new THREE.OctahedronGeometry(0.35, 0), dPrimary, 0, 0.72, -0.02));
+      driverParts.push(transformed(new THREE.BoxGeometry(0.38, 0.12, 0.26), dVisor, 0, 0.72, -0.22));
+      // Orbiting Celestial Moons + Astrolabe Halo
+      animDefs.push({ geo: transformed(new THREE.OctahedronGeometry(0.14, 0), '#3DD6F5', 0.48, 0.12, 0), pos: [0, 0.92, 0] });
+      animDefs.push({ geo: transformed(new THREE.OctahedronGeometry(0.14, 0), '#F0E442', -0.48, -0.12, 0), pos: [0, 0.92, 0] });
+      break;
   }
 
   return {
@@ -497,6 +570,9 @@ export interface KartVisual {
   leftWing: THREE.Mesh;
   rightWing: THREE.Mesh;
   shadow: THREE.Mesh;
+  underglowMesh: THREE.Mesh;
+  headlightBeams: THREE.Mesh;
+  abilityRing: THREE.Group;
   shield: THREE.Group;
   mirrorShell: THREE.Group;
   magnetRing: THREE.Mesh;
@@ -510,6 +586,7 @@ export interface KartVisual {
   leftTrail: TrailRibbon;
   rightTrail: TrailRibbon;
   charId: CharacterId;
+  vehicleId: VehicleId;
   dispose: () => void;
 }
 
@@ -518,8 +595,11 @@ export function createKartVisual(
   mats: SharedSceneMaterials,
   isGhost = false,
   rig: VehicleRig = DEFAULT_VEHICLE_RIG,
+  vehicleId: VehicleId = DEFAULT_VEHICLE_ID,
 ): KartVisual {
+  const resolvedVehicleId = vehicleId ?? CHARACTERS[charId]?.defaultVehicle ?? DEFAULT_VEHICLE_ID;
   const { primaryColor, visorColor } = resolveRigColors(charId, rig);
+  const vehAccent = VEHICLES[resolvedVehicleId]?.accentColor ?? visorColor;
   const root = new THREE.Group();
   const tiltGroup = new THREE.Group();
   const driverGroup = new THREE.Group();
@@ -528,7 +608,11 @@ export function createKartVisual(
   root.add(tiltGroup);
   tiltGroup.add(driverGroup);
 
-  const { chassisGeo, driverBodyGeo, odoCrystalGeo, animDefs } = buildVehicleAndDriverGeometry(charId, rig);
+  const { chassisGeo, driverBodyGeo, odoCrystalGeo, animDefs } = buildVehicleAndDriverGeometry(
+    charId,
+    rig,
+    resolvedVehicleId,
+  );
   const bodyMat = isGhost ? mats.fxMat : mats.kartMat;
   const bodyMesh = new THREE.Mesh(chassisGeo, bodyMat);
   bodyMesh.castShadow = !isGhost;
@@ -655,6 +739,50 @@ export function createKartVisual(
   shadow.visible = !isGhost;
   root.add(shadow);
 
+  // Additive Vehicle Neon Underglow Plane
+  const ugPlane = new THREE.PlaneGeometry(3.4, 4.5);
+  ugPlane.rotateX(-Math.PI / 2);
+  const ugNonIdx = ugPlane.toNonIndexed();
+  ugPlane.dispose();
+  const ugUv = ugNonIdx.getAttribute('uv');
+  const ugPos = ugNonIdx.getAttribute('position');
+  const ugColors = new Float32Array(ugPos.count * 3);
+  const ugCol = new THREE.Color(vehAccent);
+  for (let i = 0; i < ugPos.count; i++) {
+    ugColors[i * 3] = ugCol.r;
+    ugColors[i * 3 + 1] = ugCol.g;
+    ugColors[i * 3 + 2] = ugCol.b;
+  }
+  ugNonIdx.setAttribute('color', new THREE.BufferAttribute(ugColors, 3));
+  if (!ugUv) ugNonIdx.computeVertexNormals();
+  const underglowMesh = new THREE.Mesh(ugNonIdx, mats.underglowMat);
+  underglowMesh.position.y = 0.08;
+  underglowMesh.visible = !isGhost;
+  root.add(underglowMesh);
+
+  // Twin Forward Headlight Beam Cones
+  const beamGeo = mergeColoredParts([
+    transformed(new THREE.ConeGeometry(0.55, 2.8, 6, 1, true), '#FFF6DA', -0.58, 0.42, -2.7, -Math.PI / 2, 0, 0),
+    transformed(new THREE.ConeGeometry(0.55, 2.8, 6, 1, true), '#FFF6DA', 0.58, 0.42, -2.7, -Math.PI / 2, 0, 0),
+  ]);
+  const headlightBeams = new THREE.Mesh(beamGeo, mats.fxMat);
+  headlightBeams.visible = !isGhost;
+  tiltGroup.add(headlightBeams);
+
+  // Vehicle Ability Activation Ring
+  const abilityRing = new THREE.Group();
+  abilityRing.position.set(0, 0.88, 0);
+  abilityRing.visible = false;
+  const abRingGeo1 = bakeVertexColor(new THREE.TorusGeometry(2.35, 0.065, 4, 8), vehAccent);
+  abRingGeo1.rotateX(Math.PI / 2);
+  const abRingGeo2 = bakeVertexColor(new THREE.OctahedronGeometry(0.24, 0), '#FFF6DA');
+  const abOrbA = new THREE.Mesh(abRingGeo2, mats.flameMat);
+  abOrbA.position.set(2.35, 0.12, 0);
+  const abOrbB = new THREE.Mesh(abRingGeo2, mats.flameMat);
+  abOrbB.position.set(-2.35, 0.12, 0);
+  abilityRing.add(new THREE.Mesh(abRingGeo1, mats.seamMat), abOrbA, abOrbB);
+  root.add(abilityRing);
+
   // Faceted Perisai Shield Dome + Equatorial Ring
   const shield = new THREE.Group();
   shield.position.set(0, 1.0, 0);
@@ -723,6 +851,9 @@ export function createKartVisual(
     leftWing,
     rightWing,
     shadow,
+    underglowMesh,
+    headlightBeams,
+    abilityRing,
     shield,
     mirrorShell,
     magnetRing,
@@ -736,6 +867,7 @@ export function createKartVisual(
     leftTrail,
     rightTrail,
     charId,
+    vehicleId: resolvedVehicleId,
     dispose: () => {
       chassisGeo.dispose();
       driverBodyGeo.dispose();
@@ -750,6 +882,10 @@ export function createKartVisual(
       flamePart.dispose();
       slipGeo.dispose();
       shadowGeo.dispose();
+      ugNonIdx.dispose();
+      beamGeo.dispose();
+      abRingGeo1.dispose();
+      abRingGeo2.dispose();
       shieldDomeGeo.dispose();
       shieldRingGeo.dispose();
       mirrorShellGeo.dispose();
@@ -806,6 +942,23 @@ function animateCharacterLivingParts(
   } else if (vis.charId === 'bayu' && vis.animMeshes.length >= 1) {
     const pulse = 1.0 + Math.sin(timeSec * 5) * 0.05;
     vis.animMeshes[0].scale.set(pulse, 1, 1);
+  } else if (vis.charId === 'surya' && vis.animMeshes.length >= 3) {
+    vis.animMeshes[0].rotation.z = timeSec * 1.8;
+    const flap = 0.12 * Math.sin(timeSec * (5 + speedRatio * 8));
+    vis.animMeshes[1].rotation.z = 0.3 + flap;
+    vis.animMeshes[2].rotation.z = -0.3 - flap;
+  } else if (vis.charId === 'nirmala' && vis.animMeshes.length >= 3) {
+    vis.animMeshes[0].position.y = 1.12 + Math.sin(timeSec * 3.5) * 0.06;
+    vis.animMeshes[0].rotation.z = timeSec * 1.5;
+    vis.animMeshes[1].rotation.x = Math.sin(timeSec * (7 + speedRatio * 10)) * 0.16;
+    vis.animMeshes[2].rotation.x = Math.cos(timeSec * (7 + speedRatio * 10)) * 0.16;
+  } else if (vis.charId === 'raka' && vis.animMeshes.length >= 2) {
+    const ember = 1.0 + (isBoosting ? 0.25 : 0.08 * Math.sin(timeSec * 9));
+    vis.animMeshes[0].scale.setScalar(ember);
+    vis.animMeshes[1].scale.setScalar(ember);
+  } else if (vis.charId === 'lintang' && vis.animMeshes.length >= 2) {
+    vis.animMeshes[0].rotation.y = timeSec * 2.8;
+    vis.animMeshes[1].rotation.y = timeSec * 2.8;
   }
 }
 
@@ -910,6 +1063,21 @@ export function syncKartVisual(
   const shadowScale = Math.max(0.45, 1.0 - racer.height * 0.04);
   vis.shadow.scale.set(shadowScale, shadowScale, shadowScale);
 
+  if (vis.underglowMesh.visible) {
+    vis.underglowMesh.position.y = -racer.height + 0.08;
+    const ugPulse = (isBoosting ? 1.24 : 0.96 + Math.sin(timeSec * 8) * 0.05) * shadowScale;
+    vis.underglowMesh.scale.set(ugPulse, 1, ugPulse);
+  }
+  vis.headlightBeams.visible = racer.activeDimension !== 'base';
+
+  const abilityActive = (racer.abilityGlowTimer ?? 0) > 0;
+  vis.abilityRing.visible = abilityActive;
+  if (abilityActive) {
+    vis.abilityRing.rotation.y = timeSec * 5.2;
+    const s = 0.96 + Math.sin(timeSec * 14) * 0.08;
+    vis.abilityRing.scale.setScalar(s);
+  }
+
   vis.shield.visible = racer.shieldTimer > 0;
   if (vis.shield.visible) {
     vis.shield.rotation.y = timeSec * 2.2;
@@ -1001,6 +1169,9 @@ export function syncShowroomKartVisual(
     roll = (timeSec * 3.8) % (Math.PI * 2);
     pitch = 0.12;
     wheelSpeed = 10;
+  } else if (action === 'ability') {
+    pitch = -0.04;
+    wheelSpeed = 18;
   }
 
   vis.tiltGroup.position.y = 0;
@@ -1008,6 +1179,16 @@ export function syncShowroomKartVisual(
   vis.mirrorShell.visible = false;
   vis.magnetRing.visible = false;
   vis.brakeLight.visible = false;
+  vis.headlightBeams.visible = action === 'boost' || action === 'ability';
+  vis.abilityRing.visible = action === 'ability';
+  if (vis.abilityRing.visible) {
+    vis.abilityRing.rotation.y = timeSec * 4.5;
+    vis.abilityRing.scale.setScalar(0.98 + Math.sin(timeSec * 10) * 0.08);
+  }
+  if (vis.underglowMesh.visible) {
+    vis.underglowMesh.position.y = -hoverY + 0.07;
+    vis.underglowMesh.scale.setScalar(action === 'boost' || action === 'ability' ? 1.25 : 1.0);
+  }
   vis.steeringWheel.rotation.y = -steer * 0.55;
   for (let i = 0; i < vis.wheels.length; i++) {
     vis.wheels[i].rotation.x = -timeSec * wheelSpeed;
