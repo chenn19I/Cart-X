@@ -39,10 +39,48 @@ export type UiIconName =
   | 'spark'
   | 'podium';
 
+export function renderWarpdriftLogoSvg(): string {
+  return `<svg viewBox="0 0 320 56" class="cw-logo-svg" role="img" aria-label="Project Warpdrift CrossWorlds">
+    <defs>
+      <linearGradient id="cw-metal" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#ffffff" />
+        <stop offset="48%" stop-color="#e7f7ff" />
+        <stop offset="52%" stop-color="#9ad8ff" />
+        <stop offset="100%" stop-color="#ffffff" />
+      </linearGradient>
+      <linearGradient id="cw-gold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fff49a" />
+        <stop offset="50%" stop-color="#fdd600" />
+        <stop offset="100%" stop-color="#fe8d00" />
+      </linearGradient>
+      <linearGradient id="cw-cyan" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#01c2ff" />
+        <stop offset="100%" stop-color="#1139ff" />
+      </linearGradient>
+    </defs>
+    <!-- Travel Ring Emblem -->
+    <ellipse cx="29" cy="28" rx="19" ry="11" transform="rotate(-24 29 28)" fill="none" stroke="url(#cw-gold)" stroke-width="5.2" />
+    <ellipse cx="29" cy="28" rx="19" ry="11" transform="rotate(-24 29 28)" fill="none" stroke="#fff9c4" stroke-width="1.3" stroke-dasharray="10 24" />
+    <polygon points="18,30 33,18 39,23 26,34 41,28 24,41" fill="url(#cw-cyan)" stroke="#020320" stroke-width="2" stroke-linejoin="round" />
+    <circle cx="29" cy="28" r="5" fill="#00ccff" />
+    <!-- Metallic Slanted Title -->
+    <g transform="skewX(-11)">
+      <text x="64" y="34" font-family="var(--font-display)" font-weight="900" font-style="italic" font-size="31" letter-spacing="1.2"
+            fill="#020320" stroke="#020320" stroke-width="6.5" stroke-linejoin="round">WARPDRIFT</text>
+      <text x="62" y="32" font-family="var(--font-display)" font-weight="900" font-style="italic" font-size="31" letter-spacing="1.2"
+            fill="url(#cw-metal)" stroke="#0d1e68" stroke-width="1.8" paint-order="stroke">WARPDRIFT</text>
+      <!-- Sub-badge Checkered Accent -->
+      <polygon points="62,38 258,38 252,49 56,49" fill="#0d1e68" stroke="#00ccff" stroke-width="1.2" />
+      <polygon points="62,38 92,38 86,49 56,49" fill="url(#cw-gold)" />
+      <text x="172" y="46.2" text-anchor="middle" font-family="var(--font-display)" font-weight="800" font-style="italic" font-size="9.2" letter-spacing="2.6" fill="#ffffff">CROSSWORLDS // V0.8</text>
+    </g>
+  </svg>`;
+}
+
 export function renderDimensionIcon(dimId: DimensionId, color: string, size = 16): string {
   const def = DIMENSIONS[dimId];
   return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true" style="flex-shrink:0;">
-    <polygon points="${def.iconPoints}" fill="${color}" />
+    <polygon points="${def.iconPoints}" fill="${color}" stroke="#020320" stroke-width="1.4" stroke-linejoin="round" />
   </svg>`;
 }
 
@@ -58,14 +96,14 @@ export function renderCharacterEmblem(
       glyph = `
         <polygon points="10,20 26,11 32,14 26,19 30,27 14,29" fill="${primary}" />
         <polygon points="12,17 24,14 22,19 11,20" fill="${visor}" />
-        <polygon points="8,24 21,21 15,28" fill="#ffffff" opacity="0.7" />
+        <polygon points="8,24 21,21 15,28" fill="#ffffff" opacity="0.82" />
       `;
       break;
     case 'bayu': // Bramwell — heavy shield armor helm
       glyph = `
         <polygon points="10,11 20,7 30,11 28,26 20,32 12,26" fill="${primary}" />
         <polygon points="13,16 27,16 25,21 15,21" fill="${visor}" />
-        <line x1="20" y1="8" x2="20" y2="30" stroke="#0d111a" stroke-width="2" />
+        <line x1="20" y1="8" x2="20" y2="30" stroke="#020320" stroke-width="2" />
       `;
       break;
     case 'kirana': // Elowen — twin wind-weaver antennas
@@ -80,25 +118,25 @@ export function renderCharacterEmblem(
       glyph = `
         <polygon points="20,6 28,25 22,22 20,29 18,22 12,25" fill="${primary}" />
         <polygon points="20,11 24,20 20,18 16,20" fill="${visor}" />
-        <circle cx="11" cy="27" r="2.2" fill="#3dd6f5" />
-        <circle cx="29" cy="27" r="2.2" fill="#3dd6f5" />
+        <circle cx="11" cy="27" r="2.2" fill="#00ccff" />
+        <circle cx="29" cy="27" r="2.2" fill="#00ccff" />
       `;
       break;
     case 'gema': // Cadence — stereo acoustic wave crest
       glyph = `
-        <rect x="14" y="13" width="12" height="14" rx="2" fill="${primary}" />
-        <rect x="16" y="16" width="8" height="4" fill="${visor}" />
-        <path d="M10 13a8 8 0 0 0 0 14M30 13a8 8 0 0 1 0 14" fill="none" stroke="${visor}" stroke-width="2.2" />
+        <rect x="14" y="13" width="12" height="14" rx="3" fill="${primary}" />
+        <rect x="16" y="16" width="8" height="4" rx="1" fill="${visor}" />
+        <path d="M10 13a8 8 0 0 0 0 14M30 13a8 8 0 0 1 0 14" fill="none" stroke="${visor}" stroke-width="2.3" />
       `;
       break;
     case 'odo': // Orpheus — suspended diamond core + 4 orbital shards
       glyph = `
         <polygon points="20,9 28,20 20,31 12,20" fill="${primary}" />
-        <polygon points="20,14 24,20 20,26 16,20" fill="#ffffff" opacity="0.85" />
-        <circle cx="20" cy="5.5" r="2" fill="${visor}" />
-        <circle cx="33" cy="20" r="2" fill="${visor}" />
-        <circle cx="20" cy="34.5" r="2" fill="${visor}" />
-        <circle cx="7" cy="20" r="2" fill="${visor}" />
+        <polygon points="20,14 24,20 20,26 16,20" fill="#ffffff" opacity="0.9" />
+        <circle cx="20" cy="5.5" r="2.1" fill="${visor}" />
+        <circle cx="33" cy="20" r="2.1" fill="${visor}" />
+        <circle cx="20" cy="34.5" r="2.1" fill="${visor}" />
+        <circle cx="7" cy="20" r="2.1" fill="${visor}" />
       `;
       break;
     case 'surya': // Aurelian — solar crown flare
@@ -122,14 +160,22 @@ export function renderCharacterEmblem(
       break;
     case 'lintang': // Oriel — astral astrolabe ring + crescent star
       glyph = `
-        <circle cx="20" cy="20" r="11" fill="none" stroke="${primary}" stroke-width="2.4" />
-        <ellipse cx="20" cy="20" rx="13" ry="5" transform="rotate(-25 20 20)" fill="none" stroke="${visor}" stroke-width="1.8" />
+        <circle cx="20" cy="20" r="11" fill="none" stroke="${primary}" stroke-width="2.5" />
+        <ellipse cx="20" cy="20" rx="13" ry="5" transform="rotate(-25 20 20)" fill="none" stroke="${visor}" stroke-width="1.9" />
         <polygon points="20,12 22.5,17.5 28,20 22.5,22.5 20,28 17.5,22.5 12,20 17.5,17.5" fill="#ffffff" />
       `;
       break;
   }
+  const gradId = `ce-${charId}`;
   return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" style="flex-shrink:0;">
-    <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="#0d121d" stroke="${primary}" stroke-width="1.8" stroke-opacity="0.72" />
+    <defs>
+      <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#1733a1" />
+        <stop offset="100%" stop-color="#050d3a" />
+      </linearGradient>
+    </defs>
+    <polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="url(#${gradId})" stroke="${primary}" stroke-width="2.2" />
+    <polygon points="20,4.5 33.5,12 20,19 6.5,12" fill="#ffffff" opacity="0.14" />
     ${glyph}
   </svg>`;
 }
@@ -143,41 +189,44 @@ export function renderVehicleSilhouette(
   switch (archetype) {
     case 'lesat': // Sleek dart nose + wide rear GT wing
       body = `
-        <polygon points="16,3 23,14 21,28 11,28 9,14" fill="${accent}" />
-        <rect x="6" y="25" width="20" height="4" fill="#fff6da" />
-        <polygon points="16,6 19,15 13,15" fill="#0d121d" opacity="0.65" />
+        <ellipse cx="16" cy="18" rx="11" ry="12" fill="${accent}" opacity="0.18" />
+        <polygon points="16,3 23,14 21,28 11,28 9,14" fill="${accent}" stroke="#020320" stroke-width="1" />
+        <rect x="6" y="25" width="20" height="4" rx="1" fill="#fdd600" />
+        <polygon points="16,6 19,15 13,15" fill="#00ccff" />
       `;
       break;
     case 'kokoh': // Broad armored ram frame + quad pods
       body = `
-        <rect x="7" y="6" width="18" height="6" fill="#fff6da" />
-        <rect x="8" y="10" width="16" height="17" rx="2" fill="${accent}" />
-        <rect x="4" y="11" width="3" height="6" fill="#9aa8bd" />
-        <rect x="25" y="11" width="3" height="6" fill="#9aa8bd" />
-        <rect x="4" y="21" width="3" height="6" fill="#9aa8bd" />
-        <rect x="25" y="21" width="3" height="6" fill="#9aa8bd" />
+        <ellipse cx="16" cy="18" rx="12" ry="11" fill="${accent}" opacity="0.18" />
+        <rect x="7" y="5" width="18" height="6" rx="1.5" fill="#fdd600" />
+        <rect x="8" y="10" width="16" height="17" rx="3" fill="${accent}" stroke="#020320" stroke-width="1" />
+        <rect x="4" y="11" width="3.5" height="6" rx="1" fill="#cfe9ff" />
+        <rect x="24.5" y="11" width="3.5" height="6" rx="1" fill="#cfe9ff" />
+        <rect x="4" y="21" width="3.5" height="6" rx="1" fill="#cfe9ff" />
+        <rect x="24.5" y="21" width="3.5" height="6" rx="1" fill="#cfe9ff" />
       `;
       break;
     case 'lincah': // Twin-fuselage trimaran aero frame
       body = `
+        <ellipse cx="16" cy="17" rx="11" ry="11" fill="${accent}" opacity="0.18" />
         <polygon points="16,4 20,16 18,28 14,28 12,16" fill="${accent}" />
-        <polygon points="8,11 11,14 11,25 7,25" fill="#fff6da" opacity="0.88" />
-        <polygon points="24,11 21,14 21,25 25,25" fill="#fff6da" opacity="0.88" />
+        <polygon points="7.5,11 11,14 11,25 6.5,25" fill="#00ccff" />
+        <polygon points="24.5,11 21,14 21,25 25.5,25" fill="#00ccff" />
       `;
       break;
     case 'sentak': // Compact tri-booster dragster
       body = `
-        <polygon points="16,4 22,12 22,25 10,25 10,12" fill="${accent}" />
-        <rect x="9" y="25" width="4" height="5" fill="#fff6da" />
-        <rect x="14" y="24" width="4" height="6" fill="#3dd6f5" />
-        <rect x="19" y="25" width="4" height="5" fill="#fff6da" />
+        <polygon points="16,4 22,12 22,25 10,25 10,12" fill="${accent}" stroke="#020320" stroke-width="1" />
+        <rect x="9" y="25" width="4" height="5" rx="1" fill="#fdd600" />
+        <rect x="14" y="24" width="4" height="6" rx="1" fill="#00ccff" />
+        <rect x="19" y="25" width="4" height="5" rx="1" fill="#fdd600" />
       `;
       break;
     case 'dorong': // Resonator hull + twin halo pods
       body = `
-        <polygon points="16,4 25,13 22,27 10,27 7,13" fill="${accent}" />
-        <circle cx="16" cy="18" r="4" fill="#0d121d" stroke="#fff6da" stroke-width="1.6" />
-        <rect x="10" y="26" width="12" height="3" fill="#3dd6f5" />
+        <polygon points="16,4 25,13 22,27 10,27 7,13" fill="${accent}" stroke="#020320" stroke-width="1" />
+        <circle cx="16" cy="17.5" r="4.2" fill="#051042" stroke="#fdd600" stroke-width="1.8" />
+        <rect x="10" y="26" width="12" height="3.2" rx="1" fill="#00ccff" />
       `;
       break;
   }
@@ -189,65 +238,70 @@ export function renderVehicleSilhouette(
 export function renderTrackHorizonArt(biome: TrackDef['biome'], accent: string): string {
   switch (biome) {
     case 'nusantara':
-      return `<svg viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
-        <defs><linearGradient id="gn" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#19253a"/><stop offset="100%" stop-color="${accent}" stop-opacity="0.32"/></linearGradient></defs>
-        <rect width="180" height="44" fill="url(#gn)" />
-        <polygon points="0,44 26,20 56,44" fill="#25364d" />
-        <polygon points="42,44 74,16 106,44" fill="#1e2d40" />
-        <polygon points="118,44 146,12 168,44" fill="#2e4058" />
-        <polygon points="142,10 146,5 150,10" fill="#fff6da" />
-        <circle cx="96" cy="13" r="4" fill="${accent}" opacity="0.85" />
-        <circle cx="122" cy="18" r="2.2" fill="#fff6da" opacity="0.8" />
-        <path d="M0 39 Q70 33 180 39" fill="none" stroke="${accent}" stroke-width="1.8" />
+      return `<svg viewBox="0 0 180 48" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
+        <defs><linearGradient id="gn" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0633a8"/><stop offset="65%" stop-color="#32b8ff"/><stop offset="100%" stop-color="#9cf2ff"/></linearGradient></defs>
+        <rect width="180" height="48" fill="url(#gn)" />
+        <ellipse cx="144" cy="14" rx="18" ry="8" fill="#fdd600" opacity="0.28" />
+        <polygon points="0,48 34,20 68,48" fill="#187856" />
+        <polygon points="48,48 88,16 128,48" fill="#115e49" />
+        <polygon points="116,48 150,12 180,48" fill="#1c8b5e" />
+        <polygon points="145,17 150,12 155,17" fill="#ffffff" />
+        <ellipse cx="92" cy="18" rx="14" ry="14" fill="none" stroke="#fdd600" stroke-width="2.4" />
+        <path d="M0 40 Q70 32 180 41" fill="none" stroke="${accent}" stroke-width="2.4" />
       </svg>`;
     case 'kaldera':
-      return `<svg viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
-        <rect width="180" height="44" fill="#1a121b" />
-        <polygon points="18,44 58,12 92,44" fill="#321b26" />
-        <polygon points="78,44 120,8 164,44" fill="#261522" />
-        <polygon points="114,13 120,8 126,13" fill="#ff6b35" />
-        <polygon points="145,20 152,10 159,20 152,30" fill="${accent}" opacity="0.9" />
-        <line x1="0" y1="38" x2="180" y2="38" stroke="#ff6b35" stroke-width="1.8" opacity="0.85" />
+      return `<svg viewBox="0 0 180 48" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
+        <defs><linearGradient id="gk" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#340624"/><stop offset="100%" stop-color="#b81b3a"/></linearGradient></defs>
+        <rect width="180" height="48" fill="url(#gk)" />
+        <polygon points="16,48 56,12 94,48" fill="#4f1224" />
+        <polygon points="76,48 122,9 168,48" fill="#3a0d1c" />
+        <polygon points="115,15 122,9 129,15" fill="#fdd600" />
+        <polygon points="146,20 154,9 162,20 154,31" fill="${accent}" opacity="0.95" />
+        <line x1="0" y1="41" x2="180" y2="41" stroke="#ff6b35" stroke-width="2.6" />
       </svg>`;
     case 'skyline':
-      return `<svg viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
-        <rect width="180" height="44" fill="#0d1629" />
-        <rect x="16" y="14" width="12" height="30" fill="#1b2a47" />
-        <rect x="34" y="8" width="14" height="36" fill="#24395c" />
-        <rect x="58" y="18" width="16" height="26" fill="#192842" />
-        <rect x="132" y="10" width="14" height="34" fill="#233759" />
-        <rect x="152" y="16" width="12" height="28" fill="#1a2842" />
-        <ellipse cx="102" cy="22" rx="22" ry="7" fill="none" stroke="#3dd6f5" stroke-width="1.8" />
-        <line x1="0" y1="36" x2="180" y2="36" stroke="${accent}" stroke-width="1.6" />
+      return `<svg viewBox="0 0 180 48" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
+        <defs><linearGradient id="gs" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0a1f78"/><stop offset="100%" stop-color="#1cb5ff"/></linearGradient></defs>
+        <rect width="180" height="48" fill="url(#gs)" />
+        <rect x="14" y="15" width="14" height="33" fill="#0d2361" />
+        <rect x="34" y="8" width="16" height="40" fill="#173a99" />
+        <rect x="58" y="19" width="18" height="29" fill="#112b73" />
+        <rect x="128" y="10" width="16" height="38" fill="#173a99" />
+        <rect x="150" y="16" width="14" height="32" fill="#0d2361" />
+        <ellipse cx="102" cy="23" rx="23" ry="8" fill="none" stroke="#fdd600" stroke-width="2.2" />
+        <line x1="0" y1="39" x2="180" y2="39" stroke="#00ccff" stroke-width="2.2" />
       </svg>`;
     case 'cavern':
-      return `<svg viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
-        <rect width="180" height="44" fill="#130e24" />
-        <polygon points="20,0 28,16 36,0" fill="#2e2252" />
-        <polygon points="62,0 68,14 75,0" fill="#3dd6f5" opacity="0.7" />
-        <polygon points="122,0 130,18 138,0" fill="#cc79a7" opacity="0.75" />
-        <polygon points="94,44 106,15 118,44" fill="#3dd6f5" opacity="0.85" />
-        <polygon points="140,44 150,21 160,44" fill="#cc79a7" opacity="0.85" />
-        <line x1="0" y1="40" x2="180" y2="40" stroke="#3dd6f5" stroke-width="1.5" />
+      return `<svg viewBox="0 0 180 48" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
+        <defs><linearGradient id="gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0c154a"/><stop offset="100%" stop-color="#194a85"/></linearGradient></defs>
+        <rect width="180" height="48" fill="url(#gc)" />
+        <polygon points="18,0 28,17 38,0" fill="#2966a8" />
+        <polygon points="62,0 69,15 76,0" fill="#00ccff" opacity="0.82" />
+        <polygon points="120,0 130,18 140,0" fill="#fdd600" opacity="0.72" />
+        <polygon points="94,48 106,15 118,48" fill="#00ccff" opacity="0.9" />
+        <polygon points="140,48 151,21 162,48" fill="#8fffcb" opacity="0.88" />
+        <line x1="0" y1="42" x2="180" y2="42" stroke="#00ccff" stroke-width="2.2" />
       </svg>`;
     case 'reef':
-      return `<svg viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
-        <rect width="180" height="44" fill="#0d2236" />
-        <circle cx="136" cy="14" r="7" fill="#fff6da" opacity="0.9" />
-        <path d="M22 44 Q42 12 62 44" fill="none" stroke="#e69f00" stroke-width="4" />
-        <polygon points="88,44 98,16 108,44" fill="#56b4e9" opacity="0.85" />
-        <path d="M0 34 Q45 31 90 34 T180 34" fill="none" stroke="#3dd6f5" stroke-width="1.8" />
-        <path d="M0 39 Q45 36 90 39 T180 39" fill="none" stroke="#fff6da" stroke-width="1.2" opacity="0.7" />
+      return `<svg viewBox="0 0 180 48" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
+        <defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#054194"/><stop offset="100%" stop-color="#28d0ff"/></linearGradient></defs>
+        <rect width="180" height="48" fill="url(#gr)" />
+        <circle cx="136" cy="14" r="7.5" fill="#fdd600" />
+        <path d="M22 48 Q42 12 62 48" fill="none" stroke="#ff9824" stroke-width="4.5" />
+        <polygon points="88,48 98,17 108,48" fill="#00e5ff" opacity="0.92" />
+        <path d="M0 36 Q45 32 90 36 T180 36" fill="none" stroke="#ffffff" stroke-width="2" />
+        <path d="M0 42 Q45 38 90 42 T180 42" fill="none" stroke="#fdd600" stroke-width="1.6" />
       </svg>`;
     case 'astral':
-      return `<svg viewBox="0 0 180 44" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
-        <rect width="180" height="44" fill="#09071a" />
-        <circle cx="24" cy="11" r="1.2" fill="#ffffff" />
-        <circle cx="52" cy="18" r="1" fill="#3dd6f5" />
-        <circle cx="152" cy="12" r="1.4" fill="#f0e442" />
-        <circle cx="104" cy="21" r="9" fill="#2c2459" />
-        <ellipse cx="104" cy="21" rx="22" ry="6" transform="rotate(-14 104 21)" fill="none" stroke="#f0e442" stroke-width="1.6" />
-        <ellipse cx="104" cy="21" rx="30" ry="9" transform="rotate(12 104 21)" fill="none" stroke="#3dd6f5" stroke-width="1.1" opacity="0.8" />
+      return `<svg viewBox="0 0 180 48" preserveAspectRatio="none" aria-hidden="true" class="world-art-svg">
+        <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#060830"/><stop offset="100%" stop-color="#231c78"/></linearGradient></defs>
+        <rect width="180" height="48" fill="url(#ga)" />
+        <circle cx="24" cy="11" r="1.4" fill="#ffffff" />
+        <circle cx="52" cy="18" r="1.2" fill="#00ccff" />
+        <circle cx="152" cy="12" r="1.6" fill="#fdd600" />
+        <circle cx="104" cy="23" r="9.5" fill="#3a2fa8" />
+        <ellipse cx="104" cy="23" rx="23" ry="6.5" transform="rotate(-14 104 23)" fill="none" stroke="#fdd600" stroke-width="2" />
+        <ellipse cx="104" cy="23" rx="31" ry="9" transform="rotate(12 104 23)" fill="none" stroke="#00ccff" stroke-width="1.3" opacity="0.9" />
       </svg>`;
   }
 }
@@ -274,14 +328,14 @@ export function renderStatRadarSvg(
 
   const rings = [0.34, 0.67, 1.0].map((frac) => {
     const pts = polyAt([maxR * frac, maxR * frac, maxR * frac, maxR * frac, maxR * frac]);
-    return `<polygon points="${pts}" fill="none" stroke="rgba(255,255,255,0.13)" stroke-width="1" />`;
+    return `<polygon points="${pts}" fill="none" stroke="rgba(0,204,255,0.28)" stroke-width="1" />`;
   });
 
   const spokes = titles.map((_, i) => {
     const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
     const x2 = (cx + Math.cos(ang) * maxR).toFixed(1);
     const y2 = (cy + Math.sin(ang) * maxR).toFixed(1);
-    return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(255,255,255,0.14)" stroke-width="1" />`;
+    return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(0,204,255,0.22)" stroke-width="1" />`;
   });
 
   const statRadii = values.map((v) => maxR * Math.max(0.18, Math.min(1, v / 10)));
@@ -291,20 +345,20 @@ export function renderStatRadarSvg(
     const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
     const vx = (cx + Math.cos(ang) * r).toFixed(1);
     const vy = (cy + Math.sin(ang) * r).toFixed(1);
-    return `<circle cx="${vx}" cy="${vy}" r="3.1" fill="${light}" stroke="${accent}" stroke-width="1.3" />`;
+    return `<circle cx="${vx}" cy="${vy}" r="3.1" fill="${light}" stroke="${accent}" stroke-width="1.4" />`;
   });
 
   const textLabels = titles.map((lbl, i) => {
     const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
     const lx = (cx + Math.cos(ang) * (maxR + 17)).toFixed(1);
     const ly = (cy + Math.sin(ang) * (maxR + 14) + 3).toFixed(1);
-    return `<text x="${lx}" y="${ly}" text-anchor="middle" fill="#cdd7e8" font-size="8.5" font-weight="800" font-family="var(--font-ui)" letter-spacing="0.06em">${lbl.toUpperCase()} ${values[i]}</text>`;
+    return `<text x="${lx}" y="${ly}" text-anchor="middle" fill="#e6f7ff" font-size="8.5" font-weight="800" font-family="var(--font-ui)" letter-spacing="0.06em">${lbl.toUpperCase()} ${values[i]}</text>`;
   });
 
   return `<svg viewBox="0 0 220 172" class="stat-radar-svg" aria-hidden="true">
     ${rings.join('')}
     ${spokes.join('')}
-    <polygon points="${statPts}" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="2.1" />
+    <polygon points="${statPts}" fill="${accent}" fill-opacity="0.34" stroke="${accent}" stroke-width="2.2" />
     ${vertexNodes.join('')}
     ${textLabels.join('')}
   </svg>`;
@@ -315,80 +369,80 @@ export function renderItemIcon(itemId: ItemId, color: string, size = 34): string
   switch (itemId) {
     case 'pelacak':
       body = `
-        <circle cx="16" cy="16" r="10" fill="none" stroke="${color}" stroke-width="2.2" />
+        <circle cx="16" cy="16" r="10" fill="none" stroke="${color}" stroke-width="2.4" />
         <polygon points="16,4 22,18 16,15 10,18" fill="${color}" />
-        <line x1="16" y1="2" x2="16" y2="8" stroke="${color}" stroke-width="2" />
-        <line x1="16" y1="24" x2="16" y2="30" stroke="${color}" stroke-width="2" />
+        <line x1="16" y1="2" x2="16" y2="8" stroke="#ffffff" stroke-width="2" />
+        <line x1="16" y1="24" x2="16" y2="30" stroke="#ffffff" stroke-width="2" />
       `;
       break;
     case 'peluru_pantul':
       body = `
         <polygon points="16,4 26,12 22,26 10,26 6,12" fill="${color}" />
-        <polygon points="16,9 21,14 19,21 13,21 11,14" fill="#FFF6DA" opacity="0.7" />
+        <polygon points="16,9 21,14 19,21 13,21 11,14" fill="#ffffff" opacity="0.78" />
       `;
       break;
     case 'ranjau':
       body = `
-        <polygon points="16,4 28,26 4,26" fill="none" stroke="${color}" stroke-width="2.5" />
+        <polygon points="16,4 28,26 4,26" fill="none" stroke="${color}" stroke-width="2.6" />
         <polygon points="16,10 23,24 9,24" fill="${color}" />
       `;
       break;
     case 'perisai':
       body = `
         <polygon points="16,3 27,8 25,21 16,29 7,21 5,8" fill="none" stroke="${color}" stroke-width="2.5" />
-        <polygon points="16,7 23,11 21,20 16,25 11,20 9,11" fill="${color}" opacity="0.82" />
+        <polygon points="16,7 23,11 21,20 16,25 11,20 9,11" fill="${color}" opacity="0.88" />
       `;
       break;
     case 'sprint':
       body = `
         <polygon points="4,8 15,16 4,24 8,24 19,16 8,8" fill="${color}" />
-        <polygon points="14,8 25,16 14,24 18,24 29,16 18,8" fill="#FFF6DA" />
+        <polygon points="14,8 25,16 14,24 18,24 29,16 18,8" fill="#fdd600" />
       `;
       break;
     case 'gelombang_kejut':
       body = `
-        <circle cx="16" cy="16" r="12" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="4 3" />
-        <circle cx="16" cy="16" r="7.5" fill="none" stroke="${color}" stroke-width="2.2" />
-        <polygon points="16,11 21,16 16,21 11,16" fill="#FFF6DA" />
+        <circle cx="16" cy="16" r="12" fill="none" stroke="${color}" stroke-width="2.2" stroke-dasharray="4 3" />
+        <circle cx="16" cy="16" r="7.5" fill="none" stroke="${color}" stroke-width="2.4" />
+        <polygon points="16,11 21,16 16,21 11,16" fill="#fdd600" />
       `;
       break;
     case 'kait_tarik':
       body = `
         <polygon points="27,5 19,20 16,15 11,12" fill="${color}" />
-        <line x1="5" y1="27" x2="18" y2="14" stroke="#FFF6DA" stroke-width="2.5" />
+        <line x1="5" y1="27" x2="18" y2="14" stroke="#fdd600" stroke-width="2.6" />
       `;
       break;
     case 'jangkar_gravitasi':
       body = `
-        <ellipse cx="16" cy="19" rx="12" ry="5" fill="none" stroke="${color}" stroke-width="2.2" />
-        <polygon points="16,3 21,13 16,20 11,13" fill="#FFF6DA" />
+        <ellipse cx="16" cy="19" rx="12" ry="5" fill="none" stroke="${color}" stroke-width="2.4" />
+        <polygon points="16,3 21,13 16,20 11,13" fill="#ffffff" />
       `;
       break;
     case 'cermin_prisma':
       body = `
         <polygon points="16,3 27,16 16,29 5,16" fill="none" stroke="${color}" stroke-width="2.4" />
-        <polygon points="16,7 23,16 16,25 9,16" fill="#FFF6DA" opacity="0.82" />
+        <polygon points="16,7 23,16 16,25 9,16" fill="#ffffff" opacity="0.86" />
         <line x1="9" y1="9" x2="23" y2="23" stroke="${color}" stroke-width="2" />
       `;
       break;
     case 'magnet_fragmen':
       body = `
         <path d="M8 6v10a8 8 0 0 0 16 0V6" fill="none" stroke="${color}" stroke-width="4.2" stroke-linecap="square" />
-        <rect x="5" y="4" width="6" height="4" fill="#FFF6DA" />
-        <rect x="21" y="4" width="6" height="4" fill="#FFF6DA" />
+        <rect x="5" y="4" width="6" height="4" fill="#fdd600" />
+        <rect x="21" y="4" width="6" height="4" fill="#fdd600" />
       `;
       break;
     case 'kabut_spektrum':
       body = `
-        <polygon points="7,12 16,6 25,12 22,22 10,22" fill="${color}" opacity="0.55" />
-        <line x1="5" y1="15" x2="27" y2="15" stroke="#FFF6DA" stroke-width="2.2" />
+        <polygon points="7,12 16,6 25,12 22,22 10,22" fill="${color}" opacity="0.65" />
+        <line x1="5" y1="15" x2="27" y2="15" stroke="#ffffff" stroke-width="2.2" />
         <line x1="8" y1="21" x2="24" y2="21" stroke="${color}" stroke-width="2.4" />
       `;
       break;
     case 'petir_dimensi':
       body = `
         <polygon points="18,2 8,17 15,17 12,30 24,13 17,13" fill="${color}" />
-        <polygon points="17,6 11,15 15,15 14,23 20,14 17,14" fill="#FFF6DA" />
+        <polygon points="17,6 11,15 15,15 14,23 20,14 17,14" fill="#fdd600" />
       `;
       break;
   }
@@ -483,16 +537,16 @@ export function renderUiIcon(name: UiIconName, size = 16, color = 'currentColor'
       path = `<polygon points="4,8 20,8 22,17 17,19 14,15 10,15 7,19 2,17" fill="none" stroke="${color}" stroke-width="2"/><line x1="6" y1="12" x2="10" y2="12" stroke="${color}" stroke-width="2"/><line x1="8" y1="10" x2="8" y2="14" stroke="${color}" stroke-width="2"/><circle cx="16" cy="11.5" r="1.2" fill="${color}"/><circle cx="18" cy="13.5" r="1.2" fill="${color}"/>`;
       break;
     case 'gate':
-      path = `<polygon points="12,2 21,9 21,21 17,21 17,11 12,7 7,11 7,21 3,21 3,9" fill="${color}"/><polygon points="12,10 15,15 12,20 9,15" fill="#FFF6DA"/>`;
+      path = `<polygon points="12,2 21,9 21,21 17,21 17,11 12,7 7,11 7,21 3,21 3,9" fill="${color}"/><polygon points="12,10 15,15 12,20 9,15" fill="#fdd600"/>`;
       break;
     case 'driver':
       path = `<circle cx="12" cy="8" r="4" fill="${color}"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6" fill="${color}"/>`;
       break;
     case 'kart':
-      path = `<polygon points="3,14 8,9 17,9 21,14 21,17 3,17" fill="${color}"/><circle cx="7" cy="18" r="2.3" fill="#FFF6DA"/><circle cx="17" cy="18" r="2.3" fill="#FFF6DA"/>`;
+      path = `<polygon points="3,14 8,9 17,9 21,14 21,17 3,17" fill="${color}"/><circle cx="7" cy="18" r="2.3" fill="#fdd600"/><circle cx="17" cy="18" r="2.3" fill="#fdd600"/>`;
       break;
     case 'world':
-      path = `<polygon points="12,3 22,19 2,19" fill="${color}" opacity="0.88"/><polygon points="16,9 22,19 10,19" fill="#FFF6DA" opacity="0.55"/>`;
+      path = `<polygon points="12,3 22,19 2,19" fill="${color}" opacity="0.9"/><polygon points="16,9 22,19 10,19" fill="#fdd600" opacity="0.65"/>`;
       break;
     case 'ability':
     case 'spark':
