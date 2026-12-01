@@ -1,10 +1,17 @@
 import { DIMENSIONS } from '../data/dimensions';
-import { t } from '../data/i18n';
+import { getCharacterName, t } from '../data/i18n';
 import { ITEMS } from '../data/items';
 import type { EngineHudSnapshot } from '../game/engine';
 import type { AccessibilitySettings, ForkId, Language, RacerState, TrackId } from '../game/types';
 import { computeVoteTotals } from '../game/voting';
 import { renderDimensionIcon, renderItemIcon, renderUiIcon } from './icons';
+
+function formatRankOrdinal(rank: number): string {
+  if (rank === 1) return 'ST';
+  if (rank === 2) return 'ND';
+  if (rank === 3) return 'RD';
+  return 'TH';
+}
 
 interface PerfOverlayRefs {
   root: HTMLElement;
@@ -18,6 +25,7 @@ interface PerfOverlayRefs {
 
 interface SoloHudRefs {
   rankNum: HTMLElement;
+  rankOrdinal: HTMLElement;
   rankDenom: HTMLElement;
   timerText: HTMLElement;
   lapDeltaBadge: HTMLElement;
@@ -42,6 +50,7 @@ interface SoloHudRefs {
   mt1: HTMLElement;
   mt2: HTMLElement;
   mt3: HTMLElement;
+  driverTag: HTMLElement;
   abilityPill: HTMLElement;
   abilityText: HTMLElement;
   votingRoot: HTMLElement;
@@ -184,6 +193,10 @@ export class HudController {
     if (this.solo) {
       const s = this.solo;
       s.rankNum.textContent = String(p1.rank);
+      s.rankNum.classList.toggle('rank-1', p1.rank === 1);
+      s.rankNum.classList.toggle('rank-2', p1.rank === 2);
+      s.rankNum.classList.toggle('rank-3', p1.rank === 3);
+      s.rankOrdinal.textContent = formatRankOrdinal(p1.rank);
       s.rankDenom.textContent = `/ ${snap.allRacers.length}`;
 
       const timeVal = snap.isGateDash
@@ -287,6 +300,7 @@ export class HudController {
       s.mt3.classList.toggle('active', p1.driftLevel >= 3);
 
       const abVeh = p1.vehicleId ?? 'belati_fajar';
+      s.driverTag.textContent = `${getCharacterName(settings.language, p1.characterId)} × ${tr.vehicles[abVeh]?.name ?? abVeh}`;
       s.abilityText.textContent = tr.vehicles[abVeh]?.abilityName ?? abVeh;
       s.abilityPill.classList.toggle('active', (p1.abilityGlowTimer ?? 0) > 0);
 
@@ -338,8 +352,9 @@ export class HudController {
         <!-- Top-Left: Position & Timer -->
         <div class="hud-corner-tl">
           <div class="prism-panel rank-panel">
-            <div class="prism-unskew" style="display:flex;align-items:baseline;gap:6px;">
+            <div class="prism-unskew" style="display:flex;align-items:baseline;gap:4px;">
               <span class="rank-num mono" data-ref="rank-num">1</span>
+              <span class="rank-ordinal" data-ref="rank-ordinal">ST</span>
               <span class="rank-denom mono" data-ref="rank-denom">/ 6</span>
             </div>
           </div>
@@ -396,6 +411,7 @@ export class HudController {
           <div class="prism-panel gauge-panel">
             <div class="prism-unskew" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
               <div style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:800;color:var(--light);">
+                <span class="hud-driver-chip" data-ref="driver-tag"></span>
                 ${renderUiIcon('gem', 14, 'var(--accent)')}
                 <span class="mono" data-ref="fragmen-score">0</span>
                 <span class="mono" data-ref="fragmen-cap" style="opacity:0.65;font-size:0.72rem;">(0/30 ${tr.hud.spdCap})</span>
@@ -403,7 +419,8 @@ export class HudController {
 
               <div class="gauge-arc-wrap">
                 <svg class="gauge-svg" viewBox="0 0 220 96" aria-hidden="true">
-                  <!-- Outer Speed Track & Fill -->
+                  <!-- Outer Calibration Ticks + Speed Track & Fill -->
+                  <path d="M 13 84 A 152 152 0 0 1 206 14" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-dasharray="2 12" />
                   <path d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8" stroke-linecap="butt" />
                   <path data-ref="speed-arc" d="M 18 86 A 145 145 0 0 1 206 20" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="butt" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
                   <!-- Inner Drift Charge Track & Fill -->
@@ -453,6 +470,7 @@ export class HudController {
     const minimapCanvas = q<HTMLCanvasElement>('[data-ref="minimap"]');
     this.solo = {
       rankNum: q('[data-ref="rank-num"]'),
+      rankOrdinal: q('[data-ref="rank-ordinal"]'),
       rankDenom: q('[data-ref="rank-denom"]'),
       timerText: q('[data-ref="timer-text"]'),
       lapDeltaBadge: q('[data-ref="lap-delta-badge"]'),
@@ -477,6 +495,7 @@ export class HudController {
       mt1: q('[data-ref="mt-1"]'),
       mt2: q('[data-ref="mt-2"]'),
       mt3: q('[data-ref="mt-3"]'),
+      driverTag: q('[data-ref="driver-tag"]'),
       abilityPill: q('[data-ref="ability-pill"]'),
       abilityText: q('[data-ref="ability-text"]'),
       votingRoot: q('[data-ref="voting-root"]'),
@@ -695,8 +714,11 @@ export class HudController {
       el.style.display = 'block';
       el.textContent = snap.countdownValue > 0 ? String(snap.countdownValue) : tr.hud.go;
       arenaEl.style.display = 'block';
+      const abVeh = p1.vehicleId ?? 'belati_fajar';
+      const drvName = tr.characters[p1.characterId]?.name ?? p1.characterId;
+      const vehName = tr.vehicles[abVeh]?.name ?? abVeh;
       titleEl.textContent = tr.tracks[snap.trackId].name.toUpperCase();
-      subEl.textContent = `${tr.biomes[snap.trackModel.def.biome]} · ${tr.modes[snap.raceMode].name}`;
+      subEl.textContent = `${tr.biomes[snap.trackModel.def.biome]} · ${tr.modes[snap.raceMode].name} · ${drvName} × ${vehName}`;
       hintEl.style.display = 'flex';
       const charge = p1.launchChargeSec ?? 0;
       const pct = Math.min(100, (charge / 2.2) * 100);
