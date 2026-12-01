@@ -10,8 +10,15 @@ import {
 } from '../src/data/characters';
 import { DIMENSIONS } from '../src/data/dimensions';
 import { createInitialLensTiers } from '../src/data/lenses';
-import { TRACKS } from '../src/data/tracks';
+import { getCharacterName, t } from '../src/data/i18n';
+import { TRACK_LIST, TRACKS } from '../src/data/tracks';
 import { computeVehicleStats, VEHICLE_LIST, VEHICLES } from '../src/data/vehicles';
+import {
+  renderCharacterEmblem,
+  renderStatRadarSvg,
+  renderTrackHorizonArt,
+  renderVehicleSilhouette,
+} from '../src/ui/icons';
 import {
   applyBumpImpulses,
   computeDriftChargeRate,
@@ -404,5 +411,41 @@ describe('Vehicle Archetypes, Drift, Seam Graze & 2-Layer Spectrum Lenses', () =
     const normalShift = Math.abs(normalRacer.d + 0.4);
     expect(normalShift).toBeGreaterThan(ramShift * 3);
     expect(ramRacer.calloutKey).toBe('ability_juggernaut_ram');
+  });
+
+  it('provides unique non-cliche English names and bespoke SVG artwork across all drivers, vehicles, and worlds', () => {
+    const enTr = t('en');
+    const idTr = t('id');
+    const seenNames = new Set<string>();
+
+    for (const c of CHARACTER_LIST) {
+      const enName = getCharacterName('en', c.id);
+      const idName = getCharacterName('id', c.id);
+      expect(enName.length).toBeGreaterThan(2);
+      expect(enName).toBe(idName);
+      expect(seenNames.has(enName)).toBe(false);
+      seenNames.add(enName);
+      expect(enTr.characters[c.id].callsign.length).toBeGreaterThan(2);
+      expect(idTr.characters[c.id].title.length).toBeGreaterThan(2);
+
+      const crest = renderCharacterEmblem(c.id, c.primaryColor, c.visorColor);
+      expect(crest).toContain('<svg');
+      expect(crest).toContain('</svg>');
+    }
+    expect(seenNames.size).toBe(10);
+
+    for (const tk of TRACK_LIST) {
+      const art = renderTrackHorizonArt(tk.biome, '#3dd6f5');
+      expect(art).toContain('<svg');
+      expect(art).toContain('world-art-svg');
+    }
+
+    for (const arch of Object.values(VEHICLE_ARCHETYPES)) {
+      const blueprint = renderVehicleSilhouette(arch.id, '#3dd6f5');
+      expect(blueprint).toContain('<svg');
+      const radar = renderStatRadarSvg(arch.stats, '#3dd6f5', '#fff6da', enTr.statLabels);
+      expect(radar).toContain('stat-radar-svg');
+      expect(radar).toContain('<polygon');
+    }
   });
 });
