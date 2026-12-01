@@ -8,6 +8,7 @@ import type {
   RaceConfig,
   TrackId,
   TrimPaletteId,
+  VehicleId,
   VehicleRig,
   WheelPartId,
   WingPartId,
@@ -50,6 +51,10 @@ const menu = new MenuController(menuMount, progress, {
   onShowcaseChanged: (opts) => {
     engine.setShowcaseMode(opts);
   },
+  onUiClick: (kind) => {
+    engine.audio.unlock();
+    engine.audio.playUiClick(kind);
+  },
   onSettingsChanged: () => {
     engine.applySettings(progress.settings);
   },
@@ -83,6 +88,7 @@ if (showcase === 'kart' || showcase === 'track') {
   menu.enterShowroom({
     view: showcase,
     charId: (params.get('char') as CharacterId) || 'odo',
+    vehicleId: (params.get('vehicle') as VehicleId) || progress.vehicleId,
     dimId: (params.get('dim') as DimensionId) || 'base',
     trackId: (params.get('track') as TrackId) || 'lembah_prisma',
     action: (params.get('action') as ShowroomAction) || 'boost',
@@ -94,6 +100,7 @@ if (showcase === 'kart' || showcase === 'track') {
     trackId: (params.get('track') as TrackId) || 'lembah_prisma',
     difficulty: 'normal',
     p1Character: (params.get('char') as CharacterId) || 'ratri',
+    p1Vehicle: (params.get('vehicle') as VehicleId) || progress.vehicleId,
     p2Character: 'kirana',
     rig: urlRig,
     labDimension: (params.get('dim') as DimensionId) || 'base',
