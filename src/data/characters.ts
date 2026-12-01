@@ -111,6 +111,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   ratri: {
     id: 'ratri',
     archetype: 'lesat',
+    defaultVehicle: 'belati_fajar',
     primaryColor: '#E84A5F',
     secondaryColor: '#2A363B',
     visorColor: '#FFF6DA',
@@ -119,6 +120,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   bayu: {
     id: 'bayu',
     archetype: 'kokoh',
+    defaultVehicle: 'benteng_surya',
     primaryColor: '#F4A259',
     secondaryColor: '#364156',
     visorColor: '#56B4E9',
@@ -127,6 +129,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   kirana: {
     id: 'kirana',
     archetype: 'lincah',
+    defaultVehicle: 'sayap_seruling',
     primaryColor: '#3DD6F5',
     secondaryColor: '#1E2A44',
     visorColor: '#F0E442',
@@ -135,6 +138,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   tala: {
     id: 'tala',
     archetype: 'sentak',
+    defaultVehicle: 'roket_kilat',
     primaryColor: '#7CFF6B',
     secondaryColor: '#243B32',
     visorColor: '#FFFFFF',
@@ -143,6 +147,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   gema: {
     id: 'gema',
     archetype: 'dorong',
+    defaultVehicle: 'gema_pulsator',
     primaryColor: '#E69F00',
     secondaryColor: '#25283D',
     visorColor: '#3DD6F5',
@@ -151,10 +156,47 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   odo: {
     id: 'odo',
     archetype: 'lincah',
+    defaultVehicle: 'prisma_monolit',
     primaryColor: '#9B6BFF',
     secondaryColor: '#1B1A33',
     visorColor: '#FFFFFF',
     silhouetteKey: 'crystal',
+  },
+  surya: {
+    id: 'surya',
+    archetype: 'dorong',
+    defaultVehicle: 'kereta_mentari',
+    primaryColor: '#FFB703',
+    secondaryColor: '#2E1E14',
+    visorColor: '#FFF3B0',
+    silhouetteKey: 'suncrest',
+  },
+  nirmala: {
+    id: 'nirmala',
+    archetype: 'lincah',
+    defaultVehicle: 'teratai_es',
+    primaryColor: '#00E5C4',
+    secondaryColor: '#162B34',
+    visorColor: '#E0FFFF',
+    silhouetteKey: 'halo_crown',
+  },
+  raka: {
+    id: 'raka',
+    archetype: 'kokoh',
+    defaultVehicle: 'palu_kaldera',
+    primaryColor: '#FF5436',
+    secondaryColor: '#26181A',
+    visorColor: '#FFD166',
+    silhouetteKey: 'forge_horns',
+  },
+  lintang: {
+    id: 'lintang',
+    archetype: 'lesat',
+    defaultVehicle: 'bintang_orbit',
+    primaryColor: '#B47CFF',
+    secondaryColor: '#151230',
+    visorColor: '#3DD6F5',
+    silhouetteKey: 'astral_cowl',
   },
 };
 
