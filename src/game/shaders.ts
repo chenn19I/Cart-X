@@ -27,9 +27,9 @@ export function createPrismaLitMaterial(
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-        float prismaRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.8);
-        float skyLift = 0.045 * (0.5 + 0.5 * clamp(normal.y, -1.0, 1.0));
-        outgoingLight += uRimColor * (prismaRim * uRimStrength + skyLift);
+        float prismaRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.5);
+        float skyLift = 0.055 * (0.5 + 0.5 * clamp(normal.y, -1.0, 1.0));
+        outgoingLight += uRimColor * (prismaRim * uRimStrength * 1.18 + skyLift);
         #include <opaque_fragment>
         `,
       );
@@ -104,11 +104,13 @@ export function createSkyDomeMaterial(horizonHex: string, topHex: string): THREE
         float disc = smoothstep(0.994, 0.9985, sunDot) * 1.4;
         col += uSunColor * (halo + disc);
 
-        // Subtle spectral prism ribbon across high sky in active Dimensions
-        if (uStarIntensity > 0.35 && dir.y > 0.08 && dir.y < 0.65) {
-          float wave = sin(dir.x * 5.0 + dir.z * 3.5 + uTime * 0.35) * 0.5 + 0.5;
-          float band = smoothstep(0.08, 0.25, dir.y) * (1.0 - smoothstep(0.28, 0.65, dir.y));
-          col += uSunColor * wave * band * (uStarIntensity - 0.3) * 0.16;
+        // Dual-band spectral prism ribbon across high sky
+        if (dir.y > 0.06 && dir.y < 0.72) {
+          float wave1 = sin(dir.x * 5.0 + dir.z * 3.5 + uTime * 0.45) * 0.5 + 0.5;
+          float wave2 = sin(dir.z * 6.5 - dir.x * 4.0 + uTime * 0.3) * 0.5 + 0.5;
+          float band = smoothstep(0.06, 0.24, dir.y) * (1.0 - smoothstep(0.32, 0.72, dir.y));
+          float auroraStr = max(0.04, (uStarIntensity - 0.1) * 0.22);
+          col += uSunColor * (wave1 * 0.7 + wave2 * 0.45) * band * auroraStr;
         }
 
         // Procedural faceted starfield
@@ -433,4 +435,21 @@ export function createWarpTunnelMaterial(): THREE.ShaderMaterial {
       }
     `,
   });
+}
+
+export function createUnderglowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.1, size / 2, size / 2, size * 0.49);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.42)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
