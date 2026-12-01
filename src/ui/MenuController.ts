@@ -1,3 +1,4 @@
+import { RACER_PORTRAIT_ASSETS, UI_ASSETS, WORLD_ART_ASSETS } from '../data/assets';
 import {
   CHARACTER_LIST,
   CHARACTERS,
@@ -35,10 +36,8 @@ import type {
   WingPartId,
 } from '../game/types';
 import {
-  renderCharacterEmblem,
   renderDimensionIcon,
   renderLensIcon,
-  renderTrackHorizonArt,
   renderUiIcon,
   renderVehicleSilhouette,
   renderWarpdriftLogoSvg,
@@ -262,8 +261,7 @@ export class MenuController {
   }
 
   private render(): void {
-    const lang = this.progress.settings.language;
-    const tr = t(lang);
+    const tr = t('en');
     const activeChar = CHARACTERS[this.selectedP1];
     const activeVeh = VEHICLES[this.selectedVehicle] ?? VEHICLES[DEFAULT_VEHICLE_ID];
     document.documentElement.style.setProperty('--char-accent', activeChar.primaryColor);
@@ -308,6 +306,9 @@ export class MenuController {
       this.root.innerHTML = `
         <div class="results-backdrop">
           <div class="results-box cw-frame">
+            <div class="results-hero-banner">
+              <img src="${UI_ASSETS.heroKeyArt}" alt="CrossWorlds Championship" />
+            </div>
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
               <div>
                 <h2 class="display-font" style="font-size:1.75rem;font-weight:900;letter-spacing:0.06em;color:#ffffff;">
@@ -340,7 +341,9 @@ export class MenuController {
                     return `
                       <div class="podium-col p${pIdx + 1}">
                         <div class="display-font" style="font-size:1.15rem;font-weight:900;color:${pIdx === 0 ? '#fdd600' : pIdx === 1 ? '#00ccff' : '#fe8d00'};">#${pIdx + 1}</div>
-                        ${renderCharacterEmblem(pr.characterId, pc.primaryColor, pc.visorColor, pIdx === 0 ? 46 : 38)}
+                        <div class="racer-portrait-frame podium">
+                          <img class="racer-portrait-img" src="${RACER_PORTRAIT_ASSETS[pr.characterId]}" alt="${tr.characters[pr.characterId].name}" />
+                        </div>
                         <div class="display-font" style="font-size:0.95rem;font-weight:900;text-align:center;">${tr.characters[pr.characterId].name}</div>
                         <div class="choice-desc" style="margin:0;text-align:center;">${pv ? tr.vehicles[pv.id].name : ''}</div>
                       </div>
@@ -398,7 +401,7 @@ export class MenuController {
                 <div class="tele-cell">Air Tricks: <b class="mono">${s.telemetry.airTrickCount}×</b></div>
                 <div class="tele-cell">Prism Burst (Gate): <b class="mono">${s.telemetry.gateConversions}×</b></div>
                 <div class="tele-cell">Max Hold Item: <b class="mono">${s.telemetry.itemHoldMaxSec.toFixed(1)}s</b></div>
-                <div class="tele-cell">Item Basi Auto-Pop: <b class="mono">${s.telemetry.staleAutoPops}×</b></div>
+                <div class="tele-cell">${tr.results.stalePopLabel}: <b class="mono">${s.telemetry.staleAutoPops}×</b></div>
               </div>
             </div>
 
@@ -450,7 +453,6 @@ export class MenuController {
               <span>${this.progress.lumen} ${tr.lumen}</span>
             </div>
             <button class="cw-btn cw-btn-yellow" data-act="open-showroom">${renderUiIcon('showroom', 15, '#020320')} ${tr.showroomBtn}</button>
-            <button class="cw-btn" data-act="toggle-lang">${renderUiIcon('globe', 14)} ${lang === 'id' ? 'ID → EN' : 'EN → ID'}</button>
             <button class="cw-btn" data-act="open-controls">${renderUiIcon('controls', 14)} ${tr.controls}</button>
             <button class="cw-btn" data-act="open-a11y">${renderUiIcon('a11y', 14)} ${tr.accessibility}</button>
           </div>
@@ -510,7 +512,9 @@ export class MenuController {
 
             <div class="hero-dossier cw-frame">
               <div class="hero-dossier-head">
-                ${renderCharacterEmblem(activeChar.id, activeChar.primaryColor, activeChar.visorColor, 44)}
+                <div class="racer-portrait-frame hero">
+                  <img class="racer-portrait-img" src="${RACER_PORTRAIT_ASSETS[activeChar.id]}" alt="${tr.characters[activeChar.id].name}" />
+                </div>
                 <div style="min-width:0;flex:1;">
                   <div class="display-font" style="font-size:1.18rem;font-weight:900;line-height:1.1;">
                     ${tr.characters[activeChar.id].name} <span style="color:#fdd600;">×</span> ${tr.vehicles[activeVeh.id].name}
@@ -543,7 +547,7 @@ export class MenuController {
 
         <div class="menu-footer">
           <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift &amp; Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
-          <span class="display-font" style="letter-spacing:0.06em;">CrossWorlds Overdrive v0.8 // Drag Stage to Orbit</span>
+          <span class="display-font" style="letter-spacing:0.06em;">CrossWorlds Definitive v0.9 // Drag Stage to Orbit</span>
         </div>
       </div>
 
@@ -729,8 +733,8 @@ export class MenuController {
             return `
             <button class="world-card ${this.selectedTrack === tk.id ? 'selected' : ''}" data-track="${tk.id}">
               <div class="world-art-wrap">
-                ${renderTrackHorizonArt(tk.biome, artAccent)}
-                <span class="world-biome-chip">${tr.biomes[tk.biome]}</span>
+                <img src="${WORLD_ART_ASSETS[tk.id]}" alt="${tr.tracks[tk.id].name}" class="world-art-img" loading="lazy" />
+                <span class="world-biome-chip" style="border-color:${artAccent};">${tr.biomes[tk.biome]}</span>
               </div>
               <div class="world-card-body">
                 <div class="choice-title">${tr.tracks[tk.id].name}</div>
@@ -789,11 +793,13 @@ export class MenuController {
           ${CHARACTER_LIST.map(
             (c) => `
             <button class="driver-card ${this.selectedP1 === c.id ? 'selected' : ''}" data-p1="${c.id}" style="--driver-col:${c.primaryColor};">
-              ${renderCharacterEmblem(c.id, c.primaryColor, c.visorColor, 38)}
+              <div class="racer-portrait-frame">
+                <img class="racer-portrait-img" src="${RACER_PORTRAIT_ASSETS[c.id]}" alt="${tr.characters[c.id].name}" />
+              </div>
               <div style="min-width:0;flex:1;">
                 <div class="choice-title">
                   <span>${tr.characters[c.id].name}</span>
-                  <span class="biome-tag">${c.archetype}</span>
+                  <span class="biome-tag">${tr.archetypes[c.archetype]}</span>
                 </div>
                 <div class="choice-desc">${tr.characters[c.id].title}</div>
                 <div class="choice-desc" style="color:#fdd600;font-size:0.68rem;">${tr.vehicles[c.defaultVehicle].name}</div>
@@ -810,7 +816,9 @@ export class MenuController {
             ${CHARACTER_LIST.map(
               (c) => `
               <button class="driver-card ${this.selectedP2 === c.id ? 'selected' : ''}" data-p2="${c.id}" style="--driver-col:${c.primaryColor};">
-                ${renderCharacterEmblem(c.id, c.primaryColor, c.visorColor, 28)}
+                <div class="racer-portrait-frame" style="width:36px;height:36px;">
+                  <img class="racer-portrait-img" src="${RACER_PORTRAIT_ASSETS[c.id]}" alt="${tr.characters[c.id].name}" />
+                </div>
                 <div class="choice-title">${tr.characters[c.id].name}</div>
               </button>
             `,
@@ -838,7 +846,7 @@ export class MenuController {
             .map(
               (cls) => `
             <button class="class-filter-btn ${this.vehicleFilter === cls ? 'active' : ''}" data-vfilter="${cls}">
-              ${cls === 'all' ? tr.allClasses : cls.toUpperCase()}
+              ${cls === 'all' ? tr.allClasses : tr.archetypes[cls]}
             </button>
           `,
             )
@@ -854,7 +862,7 @@ export class MenuController {
                 <div style="min-width:0;flex:1;">
                   <div class="choice-title">
                     <span>${tr.vehicles[v.id].name}</span>
-                    <span class="biome-tag">${v.archetype}</span>
+                    <span class="biome-tag">${tr.archetypes[v.archetype]}</span>
                   </div>
                   <div class="vehicle-ability-strip">
                     ${renderUiIcon('ability', 11, '#fdd600')}
@@ -984,7 +992,7 @@ export class MenuController {
 
   private renderA11yModalHtml(): string {
     const s = this.progress.settings;
-    const tr = t(s.language);
+    const tr = t('en');
     return `
       <div class="modal-backdrop" data-act="close-modals">
         <div class="modal-box cw-frame" onclick="event.stopPropagation()">
@@ -1044,7 +1052,7 @@ export class MenuController {
   }
 
   private renderControlsModalHtml(): string {
-    const tr = t(this.progress.settings.language);
+    const tr = t('en');
     const c = tr.controlsModal;
     return `
       <div class="modal-backdrop" data-act="close-modals">
@@ -1216,11 +1224,7 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
       el.addEventListener('click', () => {
         const act = el.dataset.act;
-        if (act === 'toggle-lang') {
-          this.progress.settings.language = this.progress.settings.language === 'id' ? 'en' : 'id';
-          saveProgress(this.progress);
-          this.render();
-        } else if (act === 'open-showroom') {
+        if (act === 'open-showroom') {
           this.viewState = 'showroom';
           this.notifyPreview();
           this.render();
