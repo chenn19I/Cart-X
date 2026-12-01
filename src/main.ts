@@ -51,7 +51,7 @@ const menu = new MenuController(menuMount, progress, {
     engine.setShowcaseMode(opts);
   },
   onSettingsChanged: () => {
-    engine.audio.setVolumes(progress.settings.musicVolume, progress.settings.sfxVolume);
+    engine.applySettings(progress.settings);
   },
   onStartRace: (config) => {
     lastConfig = config;
