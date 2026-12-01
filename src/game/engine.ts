@@ -144,10 +144,10 @@ export class GameEngine {
   private previewGroup = new THREE.Group();
   private vfxTick = 0;
 
-  // Interactive 360 orbit camera state for Showroom & Flyover
-  private orbitYaw = 0.68;
-  private orbitPitch = 0.28;
-  private orbitDist = 5.6;
+  // Interactive 360 orbit camera state for Showroom & Flyover (front-right 3/4 hero angle)
+  private orbitYaw = 2.52;
+  private orbitPitch = 0.19;
+  private orbitDist = 5.2;
   private isDraggingOrbit = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
@@ -248,12 +248,13 @@ export class GameEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.world = new RaceWorld3D();
+    this.world.setupEnvironment(this.renderer);
     this.cam1 = new THREE.PerspectiveCamera(64, w / h, 0.2, 750);
     this.cam2 = new THREE.PerspectiveCamera(56, w / (h * 0.5), 0.2, 750);
     this.previewCam = new THREE.PerspectiveCamera(46, w / h, 0.2, 750);
@@ -268,7 +269,7 @@ export class GameEngine {
     this.composer.setSize(w, h);
 
     this.renderPass = new RenderPass(this.world.scene, this.previewCam);
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.36, 0.86);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.36, 0.95);
     this.speedLinesPass = new ShaderPass(createSpeedLinesVignetteShader());
 
     this.composer.addPass(this.renderPass);
@@ -1677,11 +1678,11 @@ export class GameEngine {
           }
         }
       }
-      const effectiveDist = this.previewGarageFramed && window.innerWidth > 900 ? Math.max(this.orbitDist, 6.2) : this.orbitDist;
-      const cy = Math.sin(this.orbitPitch) * effectiveDist + 1.05;
+      const effectiveDist = this.previewGarageFramed && window.innerWidth > 900 ? Math.max(this.orbitDist, 5.65) : this.orbitDist;
+      const cy = Math.sin(this.orbitPitch) * effectiveDist + 1.02;
       const flatR = Math.cos(this.orbitPitch) * effectiveDist;
-      const shift = this.previewGarageFramed && window.innerWidth > 900 ? 0.48 : 0;
-      const lookY = this.previewGarageFramed ? 0.78 : 0.28;
+      const shift = this.previewGarageFramed && window.innerWidth > 900 ? 0.46 : 0;
+      const lookY = this.previewGarageFramed ? 0.85 : 0.32;
       const targetX = -Math.cos(this.orbitYaw) * shift;
       const targetZ = Math.sin(this.orbitYaw) * shift;
       this.previewCam.position.set(
@@ -1699,9 +1700,9 @@ export class GameEngine {
       const ahead = spline.sampleAtDistance(this.flyoverS + 38);
       const camH = 5.5 + (this.orbitDist - 3.4) * 1.4;
       this.previewCam.position.set(
-        f.pos.x + Math.sin(this.orbitYaw - 0.68) * 10,
+        f.pos.x + Math.sin(this.orbitYaw - 2.52) * 10,
         f.pos.y + camH,
-        f.pos.z + Math.cos(this.orbitYaw - 0.68) * 10,
+        f.pos.z + Math.cos(this.orbitYaw - 2.52) * 10,
       );
       this.previewCam.lookAt(ahead.pos.x, ahead.pos.y + 1.5, ahead.pos.z);
       this.world.updateSunShadowFocus(this._sunFocus.set(ahead.pos.x, ahead.pos.y, ahead.pos.z));
