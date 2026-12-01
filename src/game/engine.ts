@@ -506,6 +506,7 @@ export class GameEngine {
       targetDim: opts.dimId,
       lap2Winner: opts.dimId,
       isPeakBiasLap3: false,
+      isShowroomStage: opts.view === 'kart',
       colorblindMode: this.progress.settings.colorblindMode,
       highContrast: this.progress.settings.highContrast,
       dt: 1.0,
@@ -1676,10 +1677,11 @@ export class GameEngine {
           }
         }
       }
-      const r = this.orbitDist;
-      const cy = Math.sin(this.orbitPitch) * r + 1.05;
-      const flatR = Math.cos(this.orbitPitch) * r;
+      const effectiveDist = this.previewGarageFramed && window.innerWidth > 900 ? Math.max(this.orbitDist, 6.2) : this.orbitDist;
+      const cy = Math.sin(this.orbitPitch) * effectiveDist + 1.05;
+      const flatR = Math.cos(this.orbitPitch) * effectiveDist;
       const shift = this.previewGarageFramed && window.innerWidth > 900 ? 0.48 : 0;
+      const lookY = this.previewGarageFramed ? 0.78 : 0.28;
       const targetX = -Math.cos(this.orbitYaw) * shift;
       const targetZ = Math.sin(this.orbitYaw) * shift;
       this.previewCam.position.set(
@@ -1687,7 +1689,7 @@ export class GameEngine {
         cy,
         targetZ + Math.cos(this.orbitYaw) * flatR,
       );
-      this.previewCam.lookAt(targetX, 0.85, targetZ);
+      this.previewCam.lookAt(targetX, lookY, targetZ);
       this.world.updateSunShadowFocus(this._sunFocus.set(0, 0, 0));
     } else if (this.previewTrackModel) {
       const activeFork: ForkId = this.previewDimId === 'base' ? 'main' : 'forkA';
@@ -1709,6 +1711,7 @@ export class GameEngine {
       targetDim: this.previewDimId,
       lap2Winner: this.previewDimId,
       isPeakBiasLap3: false,
+      isShowroomStage: this.previewView === 'kart',
       colorblindMode: this.progress.settings.colorblindMode,
       highContrast: this.progress.settings.highContrast,
       dt,
