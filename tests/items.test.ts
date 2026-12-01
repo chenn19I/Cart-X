@@ -6,6 +6,7 @@ import {
   applyGateFilter,
   getItemWeights,
   rollItem,
+  stepProjectiles,
   updateItemStaleTimer,
   useHeldItem,
 } from '../src/game/itemSystem';
@@ -146,5 +147,94 @@ describe('Anti-Sandbagging Item System (PRD 7.3 & v0.3 Prism Burst)', () => {
     expect(evt?.type).toBe('projectile');
     expect(projectiles).toHaveLength(1);
     expect(projectiles[0].fork).toBe('forkA');
+  });
+
+  it('enforces anti-sandbagging on petir_dimensi and converts it via Gate Filter', () => {
+    const earlyWeights = getItemWeights({
+      rank: 6,
+      timeGapToLeaderSec: 6,
+      raceElapsedSec: 5,
+      totalRacers: 6,
+    });
+    expect(earlyWeights.petir_dimensi).toBe(0);
+
+    const lateTopWeights = getItemWeights({
+      rank: 2,
+      timeGapToLeaderSec: 2,
+      raceElapsedSec: 25,
+      totalRacers: 6,
+    });
+    expect(lateTopWeights.petir_dimensi).toBe(0);
+
+    const trailingWeights = getItemWeights({
+      rank: 5,
+      timeGapToLeaderSec: 6,
+      raceElapsedSec: 25,
+      totalRacers: 6,
+    });
+    expect(trailingWeights.petir_dimensi).toBeGreaterThan(0);
+
+    const carrier = makeRacer({ heldItem: 'petir_dimensi', fragmen: 2, scoreFragmen: 2 });
+    expect(applyGateFilter(carrier)).toBe(true);
+    expect(carrier.heldItem).toBeNull();
+    expect(carrier.boostStrength).toBeCloseTo(0.38, 3);
+    expect(carrier.fragmen).toBe(5);
+  });
+
+  it('activates cermin_prisma projectile reflection and magnet_fragmen / kabut_spektrum / petir_dimensi effects', () => {
+    const track = new TrackGeometryModel(TRACKS.lembah_prisma);
+    const projectiles: ActiveProjectile[] = [];
+    const nextProjId = { value: 1 };
+
+    const leader = makeRacer({ id: 'leader', rank: 1, s: 200, heldItem: 'cermin_prisma' });
+    const mid = makeRacer({ id: 'mid', rank: 2, s: 180, shieldTimer: 5.0 });
+    const chaser = makeRacer({ id: 'chaser', rank: 5, s: 150, heldItem: 'magnet_fragmen' });
+
+    const evtMirror = useHeldItem(leader, [leader, mid, chaser], track, projectiles, nextProjId);
+    expect(evtMirror?.type).toBe('mirror');
+    expect(leader.mirrorTimer).toBeCloseTo(5.0, 2);
+
+    const evtMagnet = useHeldItem(chaser, [leader, mid, chaser], track, projectiles, nextProjId);
+    expect(evtMagnet?.type).toBe('magnet');
+    expect(chaser.magnetTimer).toBeCloseTo(5.0, 2);
+
+    // Incoming projectile reflects off leader's mirror
+    const incoming: ActiveProjectile = {
+      id: 99,
+      kind: 'peluru_pantul',
+      ownerId: 'chaser',
+      fork: 'main',
+      s: 200,
+      d: 0,
+      height: 0.5,
+      speed: 80,
+      lateralSpeed: 8,
+      bouncesLeft: 2,
+      ttl: 3.0,
+      radius: 1.5,
+      isGiant: false,
+    };
+    projectiles.push(incoming);
+    stepProjectiles(projectiles, [leader, mid, chaser], track, 0.016);
+    expect(leader.mirrorTimer).toBe(0);
+    expect(leader.spinOutTimer).toBe(0);
+    expect(leader.calloutKey).toBe('mirror_reflect');
+    expect(incoming.ownerId).toBe('leader');
+    expect(incoming.speed).toBeCloseTo(100, 1);
+
+    // Chaser uses kabut_spektrum -> hits unshielded leader, blocked by mid's shield
+    chaser.heldItem = 'kabut_spektrum';
+    const evtMist = useHeldItem(chaser, [leader, mid, chaser], track, projectiles, nextProjId);
+    expect(evtMist?.type).toBe('mist');
+    expect(leader.mistTimer).toBeCloseTo(3.0, 2);
+    expect(mid.shieldTimer).toBe(0);
+    expect(mid.mistTimer ?? 0).toBe(0);
+
+    // Chaser uses petir_dimensi -> stuns leader ahead, ignores trailing self
+    chaser.heldItem = 'petir_dimensi';
+    const evtBolt = useHeldItem(chaser, [leader, mid, chaser], track, projectiles, nextProjId);
+    expect(evtBolt?.type).toBe('lightning');
+    expect(leader.spinOutTimer).toBeGreaterThan(0);
+    expect(chaser.spinOutTimer).toBe(0);
   });
 });
