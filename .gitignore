@@ -15,6 +15,21 @@ coverage/
 .env.*
 !.env.example
 
+# Local versioned PRD archive (kept locally in one folder, not tracked in repo)
+docs/prd-versions/
+PRD*.md
+
+# Logs, test reports & temp files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+test-results/
+playwright-report/
+.cache/
+.tmp/
+*.swp
+*.bak
+
 # OS / Editor artifacts
 .DS_Store
 Thumbs.db
