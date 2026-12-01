@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WORLD_ART_ASSETS } from '../data/assets';
 import { DIMENSIONS } from '../data/dimensions';
 import { bakeEmissiveColor, bakeVertexColor, mergeColoredParts, SharedSceneMaterials } from './meshes';
 import {
@@ -23,6 +24,8 @@ import {
 import { ClosedSpline, SplineSample, TrackGeometryModel } from './spline';
 import type { ActiveProjectile, DimensionId, ForkId, HazardInstance, QualityPreset } from './types';
 import { PrismParticlePool } from './vfx';
+
+const billboardLoader = new THREE.TextureLoader();
 
 function transformedWorldPart(
   geo: THREE.BufferGeometry,
@@ -295,6 +298,9 @@ export class RaceWorld3D {
   private persistentGeos: THREE.BufferGeometry[] = [];
   private disposableGeos: THREE.BufferGeometry[] = [];
   private disposableTextures: THREE.Texture[] = [];
+  private billboardTexs: THREE.Texture[] = [];
+  private billboardMats: THREE.Material[] = [];
+  private lastShadowFocus = new THREE.Vector3(1e9, 1e9, 1e9);
 
   private currSky = new THREE.Color(DIMENSIONS.base.palette.sky);
   private currSkyTop = new THREE.Color(DIMENSIONS.base.palette.skyTop);
@@ -324,6 +330,7 @@ export class RaceWorld3D {
     this.disposableTextures.push(
       roadTextures.map,
       roadTextures.roughnessMap,
+      roadTextures.bumpMap,
       checkerTex,
       blobTex,
       underglowTex,
@@ -561,6 +568,8 @@ export class RaceWorld3D {
   }
 
   updateSunShadowFocus(target: THREE.Vector3): void {
+    if (target.distanceToSquared(this.lastShadowFocus) < 12.25) return;
+    this.lastShadowFocus.copy(target);
     const sx = Math.round(target.x);
     const sy = Math.round(target.y);
     const sz = Math.round(target.z);
@@ -592,6 +601,7 @@ export class RaceWorld3D {
     this.showroomHalos = [];
     this.animatedWorldNodes = [];
     this.vfx.clear();
+    this.lastShadowFocus.set(1e9, 1e9, 1e9);
     this.mainMiddleGroup = new THREE.Group();
     this.forkAMiddleGroup = new THREE.Group();
     this.forkBMiddleGroup = new THREE.Group();
@@ -625,6 +635,10 @@ export class RaceWorld3D {
 
     for (const g of this.disposableGeos) g.dispose();
     this.disposableGeos = [];
+    for (const m of this.billboardMats) m.dispose();
+    this.billboardMats = [];
+    for (const tex of this.billboardTexs) tex.dispose();
+    this.billboardTexs = [];
   }
 
   dispose(): void {
@@ -737,7 +751,7 @@ export class RaceWorld3D {
     colStripGeo.translate(0, 4.8, 0.42);
     this.disposableGeos.push(colGeo, colStripGeo);
 
-    const colInst = new THREE.InstancedMesh(colGeo, this.mats.kartPaintMat, 10);
+    const colInst = new THREE.InstancedMesh(colGeo, this.mats.propMat, 10);
     const stripInst = new THREE.InstancedMesh(colStripGeo, this.mats.ledGlowMat, 10);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 10; i++) {
@@ -767,9 +781,21 @@ export class RaceWorld3D {
     this.cloudGroup.visible = true;
     const def = model.def;
 
-    // Smooth vertex-colored vista terrain keeping track valley clear
+    // Smooth vertex-colored vista terrain (compute vertex normals BEFORE converting to non-indexed!)
     const groundGeo = new THREE.PlaneGeometry(1160, 1160, 48, 48);
     groundGeo.rotateX(-Math.PI / 2);
+    const idxPos = groundGeo.getAttribute('position');
+    for (let i = 0; i < idxPos.count; i++) {
+      const gx = idxPos.getX(i);
+      const gz = idxPos.getZ(i);
+      const dist = Math.hypot(gx, gz);
+      let rim = -4.8;
+      if (dist > 235) {
+        const ridge = Math.abs(Math.sin(gx * 0.024 + gz * 0.015)) * 28 + Math.cos(gz * 0.032) * 10;
+        rim = -4.8 + (dist - 235) * 0.22 + ridge;
+      }
+      idxPos.setY(i, rim);
+    }
     groundGeo.computeVertexNormals();
     const nonIdxGround = groundGeo.toNonIndexed();
     groundGeo.dispose();
@@ -780,23 +806,13 @@ export class RaceWorld3D {
     const cPeak = new THREE.Color('#ffffff');
 
     for (let i = 0; i < gPos.count; i++) {
-      const gx = gPos.getX(i);
-      const gz = gPos.getZ(i);
-      const dist = Math.hypot(gx, gz);
-      let rim = -4.8;
-      if (dist > 235) {
-        const ridge = Math.abs(Math.sin(gx * 0.024 + gz * 0.015)) * 28 + Math.cos(gz * 0.032) * 10;
-        rim = -4.8 + (dist - 235) * 0.22 + ridge;
-      }
-      gPos.setY(i, rim);
-
+      const rim = gPos.getY(i);
       const bandCol = rim > 26 ? cPeak : rim > 4 ? cSlope : cFloor;
       gCol[i * 3] = bandCol.r;
       gCol[i * 3 + 1] = bandCol.g;
       gCol[i * 3 + 2] = bandCol.b;
     }
     nonIdxGround.setAttribute('color', new THREE.BufferAttribute(gCol, 3));
-    nonIdxGround.computeVertexNormals();
     this.disposableGeos.push(nonIdxGround);
     const groundMesh = new THREE.Mesh(nonIdxGround, this.mats.groundMat);
     groundMesh.receiveShadow = true;
@@ -946,8 +962,8 @@ export class RaceWorld3D {
       const latOff = box.lateralFraction !== undefined ? box.lateralFraction * (f.width * 0.5) : box.d;
 
       const grp = new THREE.Group();
-      const outerCube = new THREE.Mesh(outerBoxGeo, this.mats.kartPaintMat);
-      outerCube.castShadow = true;
+      const outerCube = new THREE.Mesh(outerBoxGeo, this.mats.propMat);
+      outerCube.castShadow = false;
       const innerCore = new THREE.Mesh(innerBoxCoreGeo, this.mats.ledGlowMat);
       grp.add(outerCube, innerCore);
       this.placeOnFrame(grp, f, latOff, 1.35);
@@ -963,10 +979,12 @@ export class RaceWorld3D {
       this.trackGroup.add(grp);
     }
 
-    // Golden CrossWorld Fragmen Ring Shards
-    const fragRingGeo = transformedWorldPart(new THREE.TorusGeometry(0.74, 0.14, 12, 24), '#fdd600', 0, 0, 0, 0, 0, 0, 1.5);
-    const fragCoreGeo = bakeEmissiveColor(new THREE.OctahedronGeometry(0.32, 0), '#00ccff', 1.9);
-    this.disposableGeos.push(fragRingGeo, fragCoreGeo);
+    // Golden CrossWorld Fragmen Ring Shards (single merged draw call per pickup)
+    const fragCombinedGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.TorusGeometry(0.74, 0.14, 12, 24), '#fdd600', 0, 0, 0, 0, 0, 0, 1.5),
+      transformedWorldPart(new THREE.OctahedronGeometry(0.32, 0), '#00ccff', 0, 0, 0, 0, 0, 0, 1.9),
+    ]);
+    this.disposableGeos.push(fragCombinedGeo);
 
     for (const frag of fragmenPickups) {
       const frac = frag.fraction ?? frag.s / mainLen;
@@ -974,9 +992,7 @@ export class RaceWorld3D {
       const latOff = frag.lateralFraction !== undefined ? frag.lateralFraction * (f.width * 0.5) : frag.d;
 
       const grp = new THREE.Group();
-      const ring = new THREE.Mesh(fragRingGeo, this.mats.ledGlowMat);
-      const core = new THREE.Mesh(fragCoreGeo, this.mats.ledGlowMat);
-      grp.add(ring, core);
+      grp.add(new THREE.Mesh(fragCombinedGeo, this.mats.ledGlowMat));
       this.placeOnFrame(grp, f, latOff, 1.15);
 
       this.fragmenNodes.push({
@@ -1049,7 +1065,7 @@ export class RaceWorld3D {
     if (spots.length === 0) return;
 
     const inst = new THREE.InstancedMesh(pillarGeo, this.mats.propMat, spots.length);
-    inst.castShadow = true;
+    inst.castShadow = false;
     inst.receiveShadow = true;
     spots.forEach((d, idx) => {
       d.updateMatrix();
@@ -1131,7 +1147,7 @@ export class RaceWorld3D {
 
     const pInst = new THREE.InstancedMesh(pylonGeo, this.mats.propMat, matrices.length);
     const bInst = new THREE.InstancedMesh(barGeo, this.mats.ledGlowMat, matrices.length);
-    pInst.castShadow = true;
+    pInst.castShadow = false;
     matrices.forEach((m, idx) => {
       pInst.setMatrixAt(idx, m);
       bInst.setMatrixAt(idx, m);
@@ -1142,7 +1158,8 @@ export class RaceWorld3D {
   }
 
   /**
-   * Builds the Monumental CrossWorlds Golden Travel Ring Start/Finish Gate & Checkered Finish Strip.
+   * Builds the Monumental CrossWorlds Golden Travel Ring Start/Finish Gate, Checkered Finish Strip,
+   * Grandstand Spectator Arches, and Trackside Holographic Jumbotron Billboards.
    */
   private buildPrismaGate(model: TrackGeometryModel): void {
     const gFrame = model.sampleFrame(0, 'main');
@@ -1199,6 +1216,62 @@ export class RaceWorld3D {
     gateGroup.add(lineMesh);
 
     this.trackGroup.add(gateGroup);
+
+    // Tiered Start-Straight Spectator Grandstands (s = 20)
+    const standGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.BoxGeometry(3.8, 2.2, 16), '#0d1a52', 0, 1.1, 0),
+      transformedWorldPart(new THREE.BoxGeometry(2.8, 3.8, 15.6), '#1733a1', 0.6, 2.8, 0),
+      transformedWorldPart(new THREE.BoxGeometry(5.2, 0.45, 16.4), '#1139ff', -0.4, 6.2, 0, 0, 0, -0.14),
+      transformedWorldPart(new THREE.CylinderGeometry(0.18, 0.22, 6.2, 8), '#c4d4ed', 1.5, 3.1, -6.5),
+      transformedWorldPart(new THREE.CylinderGeometry(0.18, 0.22, 6.2, 8), '#c4d4ed', 1.5, 3.1, 6.5),
+    ]);
+    const standGlowGeo = bakeEmissiveColor(new THREE.BoxGeometry(0.24, 0.22, 15.8).translate(-1.95, 2.1, 0), '#00ccff', 1.5);
+    this.disposableGeos.push(standGeo, standGlowGeo);
+    const standFrame = model.sampleFrame(20, 'main');
+    for (const side of [-1, 1]) {
+      const sg = new THREE.Group();
+      sg.add(new THREE.Mesh(standGeo, this.mats.propMat), new THREE.Mesh(standGlowGeo, this.mats.ledGlowMat));
+      this.placeOnFrame(sg, standFrame, side * (standFrame.width * 0.5 + 4.4), 0);
+      if (side < 0) sg.rotateY(Math.PI);
+      this.trackGroup.add(sg);
+    }
+
+    // Trackside Course Jumbotron Billboards at s = 48 showing course key art
+    const frameGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.CylinderGeometry(0.32, 0.42, 6.8, 10), '#112275', 0, 3.4, 0),
+      transformedWorldPart(new THREE.BoxGeometry(9.6, 5.6, 0.45), '#081242', 0, 7.6, 0),
+    ]);
+    const rimGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.BoxGeometry(9.8, 0.18, 0.52), '#00ccff', 0, 10.45, 0, 0, 0, 0, 1.7),
+      transformedWorldPart(new THREE.BoxGeometry(9.8, 0.18, 0.52), '#fdd600', 0, 4.75, 0, 0, 0, 0, 1.7),
+    ]);
+    const screenGeo = new THREE.PlaneGeometry(8.8, 4.95);
+    this.disposableGeos.push(frameGeo, rimGeo, screenGeo);
+
+    const screenMat = new THREE.MeshBasicMaterial({ color: '#1b389e', toneMapped: false });
+    this.billboardMats.push(screenMat);
+    billboardLoader.load(WORLD_ART_ASSETS[model.def.id], (tex) => {
+      if (!this.billboardMats.includes(screenMat)) {
+        tex.dispose();
+        return;
+      }
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.billboardTexs.push(tex);
+      screenMat.color.set('#ffffff');
+      screenMat.map = tex;
+      screenMat.needsUpdate = true;
+    });
+
+    const bFrame = model.sampleFrame(48, 'main');
+    for (const side of [-1, 1]) {
+      const bg = new THREE.Group();
+      const scr = new THREE.Mesh(screenGeo, screenMat);
+      scr.position.set(0, 7.6, 0.26);
+      bg.add(new THREE.Mesh(frameGeo, this.mats.propMat), new THREE.Mesh(rimGeo, this.mats.ledGlowMat), scr);
+      this.placeOnFrame(bg, bFrame, side * (bFrame.width * 0.5 + 6.4), 0);
+      bg.rotateY(side * -0.32);
+      this.trackGroup.add(bg);
+    }
   }
 
   private buildCountdownGantry(model: TrackGeometryModel): void {
