@@ -21,7 +21,11 @@ export type UiIconName =
   | 'split'
   | 'gem'
   | 'gamepad'
-  | 'gate';
+  | 'gate'
+  | 'driver'
+  | 'kart'
+  | 'world'
+  | 'ability';
 
 export function renderDimensionIcon(dimId: DimensionId, color: string, size = 16): string {
   const def = DIMENSIONS[dimId];
@@ -204,6 +208,18 @@ export function renderUiIcon(name: UiIconName, size = 16, color = 'currentColor'
       break;
     case 'gate':
       path = `<polygon points="12,2 21,9 21,21 17,21 17,11 12,7 7,11 7,21 3,21 3,9" fill="${color}"/><polygon points="12,10 15,15 12,20 9,15" fill="#FFF6DA"/>`;
+      break;
+    case 'driver':
+      path = `<circle cx="12" cy="8" r="4" fill="${color}"/><path d="M5 20c0-3.8 3.1-6 7-6s7 2.2 7 6" fill="${color}"/>`;
+      break;
+    case 'kart':
+      path = `<polygon points="3,14 8,9 17,9 21,14 21,17 3,17" fill="${color}"/><circle cx="7" cy="18" r="2.3" fill="#FFF6DA"/><circle cx="17" cy="18" r="2.3" fill="#FFF6DA"/>`;
+      break;
+    case 'world':
+      path = `<polygon points="12,3 22,19 2,19" fill="${color}" opacity="0.88"/><polygon points="16,9 22,19 10,19" fill="#FFF6DA" opacity="0.55"/>`;
+      break;
+    case 'ability':
+      path = `<polygon points="12,2 15,9 22,12 15,15 12,22 9,15 2,12 9,9" fill="${color}"/>`;
       break;
   }
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;vertical-align:middle;">${path}</svg>`;
