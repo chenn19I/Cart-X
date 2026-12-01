@@ -20,6 +20,7 @@ export interface SharedSceneMaterials {
   shadowMat: THREE.MeshBasicMaterial;
   underglowMat: THREE.MeshBasicMaterial;
   fxMat: THREE.MeshBasicMaterial;
+  shieldMat: THREE.MeshBasicMaterial;
   odoMat: THREE.MeshPhongMaterial;
   warpTunnelMat: THREE.ShaderMaterial;
   waterMat: THREE.ShaderMaterial;
@@ -843,7 +844,7 @@ export function createKartVisual(
   const shieldDomeGeo = bakeVertexColor(new THREE.IcosahedronGeometry(1.88, 0), '#3DD6F5');
   const shieldRingGeo = bakeVertexColor(new THREE.TorusGeometry(2.05, 0.06, 4, 12), '#FFF6DA');
   shieldRingGeo.rotateX(Math.PI / 2);
-  shield.add(new THREE.Mesh(shieldDomeGeo, mats.fxMat));
+  shield.add(new THREE.Mesh(shieldDomeGeo, mats.shieldMat));
   shield.add(new THREE.Mesh(shieldRingGeo, mats.seamMat));
   root.add(shield);
 
@@ -854,7 +855,7 @@ export function createKartVisual(
   const mirrorShellGeo = bakeVertexColor(new THREE.OctahedronGeometry(2.08, 1), '#F0E442');
   const mirrorRingGeo = bakeVertexColor(new THREE.TorusGeometry(2.16, 0.07, 4, 10), '#FFFFFF');
   mirrorRingGeo.rotateX(Math.PI / 2);
-  mirrorShell.add(new THREE.Mesh(mirrorShellGeo, mats.fxMat));
+  mirrorShell.add(new THREE.Mesh(mirrorShellGeo, mats.shieldMat));
   mirrorShell.add(new THREE.Mesh(mirrorRingGeo, mats.seamMat));
   root.add(mirrorShell);
 
