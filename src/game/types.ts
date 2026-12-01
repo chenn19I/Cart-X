@@ -23,7 +23,51 @@ export type QualityPreset = 'low' | 'medium' | 'high';
 
 export type ForkId = 'main' | 'forkA' | 'forkB';
 
-export type CharacterId = 'ratri' | 'bayu' | 'kirana' | 'tala' | 'gema' | 'odo';
+export type CharacterId =
+  | 'ratri'
+  | 'bayu'
+  | 'kirana'
+  | 'tala'
+  | 'gema'
+  | 'odo'
+  | 'surya'
+  | 'nirmala'
+  | 'raka'
+  | 'lintang';
+
+export type VehicleId =
+  | 'belati_fajar'
+  | 'benteng_surya'
+  | 'sayap_seruling'
+  | 'roket_kilat'
+  | 'gema_pulsator'
+  | 'prisma_monolit'
+  | 'kereta_mentari'
+  | 'teratai_es'
+  | 'palu_kaldera'
+  | 'bintang_orbit'
+  | 'cakar_terumbu'
+  | 'kilau_gua'
+  | 'panah_langit'
+  | 'badai_pasir'
+  | 'kuantum_nova';
+
+export type VehicleAbilityId =
+  | 'slipstream_surge'
+  | 'juggernaut_ram'
+  | 'zephyr_glide'
+  | 'apex_launch'
+  | 'beat_overdrive'
+  | 'seam_resonance'
+  | 'solar_flare'
+  | 'frost_carve'
+  | 'magma_armor'
+  | 'starlight_top'
+  | 'reef_snap'
+  | 'crystal_siphon'
+  | 'trick_ascend'
+  | 'offroad_nomad'
+  | 'warp_echo';
 
 export type VehicleArchetypeId = 'lesat' | 'sentak' | 'lincah' | 'kokoh' | 'dorong';
 
@@ -141,10 +185,29 @@ export interface VehicleArchetypeDef {
 export interface CharacterDef {
   id: CharacterId;
   archetype: VehicleArchetypeId;
+  defaultVehicle: VehicleId;
   primaryColor: string;
   secondaryColor: string;
   visorColor: string;
-  silhouetteKey: 'scarf' | 'helmet' | 'antenna' | 'rocket' | 'speaker' | 'crystal';
+  silhouetteKey:
+    | 'scarf'
+    | 'helmet'
+    | 'antenna'
+    | 'rocket'
+    | 'speaker'
+    | 'crystal'
+    | 'suncrest'
+    | 'halo_crown'
+    | 'forge_horns'
+    | 'astral_cowl';
+}
+
+export interface VehicleDef {
+  id: VehicleId;
+  archetype: VehicleArchetypeId;
+  stats: VehicleStats;
+  abilityId: VehicleAbilityId;
+  accentColor: string;
 }
 
 export interface LensDef {
@@ -230,6 +293,7 @@ export interface PlayerProgress {
   loadouts: LensLoadout[];
   activeLoadoutIndex: number;
   rig: VehicleRig;
+  vehicleId?: VehicleId;
   bestLaps: Record<string, number>; // key: `${trackId}_${dimensionId}` -> ms
   ghosts: Record<string, GhostSample[]>;
   settings: AccessibilitySettings;
@@ -258,6 +322,8 @@ export interface RacerState {
   id: string;
   name: string;
   characterId: CharacterId;
+  vehicleId?: VehicleId;
+  abilityId?: VehicleAbilityId;
   archetype: VehicleArchetypeId;
   isHuman: boolean;
   humanIndex: number; // 0 = P1, 1 = P2, -1 = AI
@@ -327,6 +393,9 @@ export interface RacerState {
   lapDeltaTimer?: number;
   suspensionDip?: number;
   isBraking?: boolean;
+  abilityGlowTimer?: number;
+  siphonCounter?: number;
+  seamGrazeAccum?: number;
 
   // Visual / HUD callout
   calloutKey: string | null;
@@ -369,7 +438,7 @@ export interface ActiveProjectile {
 }
 
 export interface WorldVfxBurst {
-  kind: 'shockwave' | 'grapple' | 'lightning' | 'prism_burst';
+  kind: 'shockwave' | 'grapple' | 'lightning' | 'prism_burst' | 'sonic_ring' | 'firework';
   x: number;
   y: number;
   z: number;
@@ -415,6 +484,8 @@ export interface RaceConfig {
   difficulty: AiDifficulty;
   p1Character: CharacterId;
   p2Character: CharacterId;
+  p1Vehicle?: VehicleId;
+  p2Vehicle?: VehicleId;
   rig?: VehicleRig;
   labDimension: DimensionId;
   laps: number;
