@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo ============================================
-echo   PROJECT WARPDRIFT v0.4 - PRISMA DATAR
+echo   PROJECT WARPDRIFT v0.5 - PRISMA DATAR
 echo ============================================
 if exist "dist\index.html" (
   echo Starting local server for built bundle on http://localhost:4173 ...
