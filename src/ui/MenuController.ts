@@ -8,7 +8,7 @@ import {
 } from '../data/characters';
 import { ALL_PLAYABLE_DIMENSIONS, DIMENSIONS } from '../data/dimensions';
 import { t } from '../data/i18n';
-import { LENS_UPGRADE_COST, LENSES, LENSES_BY_SLOT } from '../data/lenses';
+import { LENS_UPGRADE_COST, LENSES_BY_SLOT } from '../data/lenses';
 import { GRAND_PRIX_CUPS, TRACK_LIST } from '../data/tracks';
 import { computeVehicleStats, DEFAULT_VEHICLE_ID, VEHICLE_LIST, VEHICLES } from '../data/vehicles';
 import type { RaceFinishSummary, ShowcaseOptions } from '../game/engine';
@@ -30,6 +30,7 @@ import type {
   TrimPaletteId,
   VehicleArchetypeId,
   VehicleId,
+  VehicleStats,
   WheelPartId,
   WingPartId,
 } from '../game/types';
@@ -37,10 +38,10 @@ import {
   renderCharacterEmblem,
   renderDimensionIcon,
   renderLensIcon,
-  renderStatRadarSvg,
   renderTrackHorizonArt,
   renderUiIcon,
   renderVehicleSilhouette,
+  renderWarpdriftLogoSvg,
   UiIconName,
 } from './icons';
 
@@ -53,6 +54,8 @@ export interface MenuCallbacks {
   onRestartRace: () => void;
   onReturnToMenu: () => void;
 }
+
+type ShowroomCategory = 'view' | 'driver' | 'vehicle' | 'parts' | 'dim' | 'action';
 
 const MODE_ICON_MAP: Record<GameMode, UiIconName> = {
   grand_prix: 'trophy',
@@ -80,6 +83,7 @@ export class MenuController {
   private selectedLabDim: DimensionId = 'kawah';
 
   private showroomView: 'kart' | 'track' = 'kart';
+  private showroomCategory: ShowroomCategory = 'vehicle';
   private showroomDim: DimensionId = 'base';
   private showroomAction: ShowroomAction = 'idle';
   private garageAction: ShowroomAction = 'idle';
@@ -132,7 +136,10 @@ export class MenuController {
   }
 
   enterShowroom(opts?: Partial<ShowcaseOptions>): void {
-    if (opts?.view) this.showroomView = opts.view;
+    if (opts?.view) {
+      this.showroomView = opts.view;
+      if (opts.view === 'track') this.showroomCategory = 'view';
+    }
     if (opts?.charId) this.selectedP1 = opts.charId;
     if (opts?.vehicleId) this.selectedVehicle = opts.vehicleId;
     if (opts?.dimId) this.showroomDim = opts.dimId;
@@ -214,6 +221,46 @@ export class MenuController {
     };
   }
 
+  private renderTitleBlock(icon: UiIconName, title: string, watermark: string): string {
+    return `
+      <div class="cw-title-block">
+        <span class="cw-title-bg">${renderUiIcon(icon, 14, '#00ccff')} <span>${title}</span></span>
+        <span class="cw-title-watermark" aria-hidden="true">${watermark}</span>
+      </div>
+    `;
+  }
+
+  private renderArcadeStatBars(stats: VehicleStats, tr: ReturnType<typeof t>): string {
+    const rows: { key: keyof VehicleStats; label: string; val: number }[] = [
+      { key: 'speed', label: tr.statLabels.speed, val: stats.speed },
+      { key: 'accel', label: tr.statLabels.accel, val: stats.accel },
+      { key: 'handling', label: tr.statLabels.handling, val: stats.handling },
+      { key: 'power', label: tr.statLabels.power, val: stats.power },
+      { key: 'boost', label: tr.statLabels.boost, val: stats.boost },
+    ];
+    return `
+      <div class="cw-stat-bars">
+        ${rows
+          .map(
+            (r) => `
+          <div class="cw-stat-row">
+            <span class="cw-stat-label">${r.label}</span>
+            <div class="cw-stat-pips" aria-label="${r.label}: ${r.val}/10">
+              ${Array.from({ length: 10 }, (_, idx) => {
+                const filled = idx < r.val;
+                const peak = filled && idx >= 7;
+                return `<span class="cw-stat-pip ${filled ? 'filled' : ''} ${peak ? 'peak' : ''}"></span>`;
+              }).join('')}
+            </div>
+            <span class="cw-stat-val">${r.val}</span>
+          </div>
+        `,
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
   private render(): void {
     const lang = this.progress.settings.language;
     const tr = t(lang);
@@ -230,13 +277,13 @@ export class MenuController {
     if (this.viewState === 'paused') {
       this.root.innerHTML = `
         <div class="results-backdrop">
-          <div class="modal-box chamfer-card">
-            <h2 class="display-font" style="font-size:1.5rem;font-weight:900;letter-spacing:0.06em;">${tr.pause.title}</h2>
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <button class="btn btn-primary" data-act="resume">${tr.pause.resume}</button>
-              <button class="btn" data-act="restart">${tr.pause.restart}</button>
-              <button class="btn" data-act="open-a11y">${renderUiIcon('a11y', 15)} ${tr.accessibility}</button>
-              <button class="btn" data-act="quit">${tr.pause.quit}</button>
+          <div class="modal-box cw-frame">
+            ${this.renderTitleBlock('flag', tr.pause.title, 'PAUSED')}
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+              <button class="cw-btn cw-btn-cta" data-act="resume">${tr.pause.resume}</button>
+              <button class="cw-btn cw-btn-yellow" data-act="restart">${tr.pause.restart}</button>
+              <button class="cw-btn" data-act="open-a11y">${renderUiIcon('a11y', 15)} ${tr.accessibility}</button>
+              <button class="cw-btn" data-act="quit">${tr.pause.quit}</button>
             </div>
           </div>
           ${this.showAccessibilityModal ? this.renderA11yModalHtml() : ''}
@@ -260,10 +307,10 @@ export class MenuController {
 
       this.root.innerHTML = `
         <div class="results-backdrop">
-          <div class="results-box chamfer-card">
+          <div class="results-box cw-frame">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
               <div>
-                <h2 class="display-font" style="font-size:1.55rem;font-weight:900;letter-spacing:0.06em;">
+                <h2 class="display-font" style="font-size:1.75rem;font-weight:900;letter-spacing:0.06em;color:#ffffff;">
                   ${s.gpTotals ? tr.results.gpTitle : tr.results.title}
                 </h2>
                 <div class="choice-desc">
@@ -271,18 +318,18 @@ export class MenuController {
                 </div>
               </div>
               <div class="pill-badge mono">
-                ${renderUiIcon('lumen', 14, 'var(--accent)')}
+                ${renderUiIcon('lumen', 14, '#fdd600')}
                 <span>+${s.earnedLumen} ${tr.lumen} (${this.progress.lumen})</span>
               </div>
             </div>
 
-            <div style="display:flex;gap:12px;flex-wrap:wrap;">
-              <div class="pill-badge mono">${tr.results.bestLap}: ${bestLapStr} ${s.isNewRecord ? `${renderUiIcon('star', 13, '#f0e442')} ` + tr.results.newRecord : ''}</div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <div class="pill-badge mono">${tr.results.bestLap}: ${bestLapStr} ${s.isNewRecord ? `${renderUiIcon('star', 13, '#fdd600')} ` + tr.results.newRecord : ''}</div>
               <div class="pill-badge mono">F3 Warp Spike: ${s.telemetry.maxWarpFrameMs.toFixed(1)} ms (${warpPass ? 'OK < 33ms' : 'HEAVY'})</div>
             </div>
 
             <div>
-              <div class="section-label">${renderUiIcon('podium', 14)} ${tr.podiumTitle}</div>
+              ${this.renderTitleBlock('podium', tr.podiumTitle, 'PODIUM')}
               <div class="podium-grid">
                 ${[0, 1, 2]
                   .map((pIdx) => {
@@ -292,9 +339,9 @@ export class MenuController {
                     const pv = VEHICLES[pr.vehicleId ?? pc.defaultVehicle];
                     return `
                       <div class="podium-col p${pIdx + 1}">
-                        <div class="mono" style="font-size:0.78rem;font-weight:900;color:${pIdx === 0 ? '#ffd166' : pIdx === 1 ? '#e2e8f0' : '#f4a259'};">#${pIdx + 1}</div>
-                        ${renderCharacterEmblem(pr.characterId, pc.primaryColor, pc.visorColor, pIdx === 0 ? 44 : 36)}
-                        <div class="display-font" style="font-size:0.86rem;font-weight:900;text-align:center;">${tr.characters[pr.characterId].name}</div>
+                        <div class="display-font" style="font-size:1.15rem;font-weight:900;color:${pIdx === 0 ? '#fdd600' : pIdx === 1 ? '#00ccff' : '#fe8d00'};">#${pIdx + 1}</div>
+                        ${renderCharacterEmblem(pr.characterId, pc.primaryColor, pc.visorColor, pIdx === 0 ? 46 : 38)}
+                        <div class="display-font" style="font-size:0.95rem;font-weight:900;text-align:center;">${tr.characters[pr.characterId].name}</div>
                         <div class="choice-desc" style="margin:0;text-align:center;">${pv ? tr.vehicles[pv.id].name : ''}</div>
                       </div>
                     `;
@@ -342,7 +389,7 @@ export class MenuController {
             </table>
 
             <div>
-              <div class="section-label">${tr.results.telemetryTitle}</div>
+              ${this.renderTitleBlock('spark', tr.results.telemetryTitle, 'TELEMETRY')}
               <div class="telemetry-grid">
                 <div class="tele-cell">Mini-Turbo 1: <b class="mono">${
                   s.telemetry.firstMiniTurboSec !== null ? s.telemetry.firstMiniTurboSec.toFixed(1) + 's' : '--'
@@ -355,12 +402,12 @@ export class MenuController {
               </div>
             </div>
 
-            <div style="display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap;">
-              <button class="btn" data-act="back-menu">${tr.results.backToMenu}</button>
-              <button class="btn" data-act="play-again">${tr.results.playAgain}</button>
+            <div style="display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px;">
+              <button class="cw-btn" data-act="back-menu">${tr.results.backToMenu}</button>
+              <button class="cw-btn cw-btn-yellow" data-act="play-again">${tr.results.playAgain}</button>
               ${
                 nextTrackId
-                  ? `<button class="btn btn-primary" data-act="gp-next">${tr.results.nextRacePrefix}: ${tr.tracks[nextTrackId].name}</button>`
+                  ? `<button class="cw-btn cw-btn-cta" data-act="gp-next">${tr.results.nextRacePrefix}: ${tr.tracks[nextTrackId].name}</button>`
                   : ''
               }
             </div>
@@ -372,117 +419,12 @@ export class MenuController {
     }
 
     if (this.viewState === 'showroom') {
-      const dims: DimensionId[] = ['base', ...ALL_PLAYABLE_DIMENSIONS];
-      const actions: ShowroomAction[] = ['idle', 'drift', 'boost', 'glider', 'trick', 'ability'];
-      this.root.innerHTML = `
-        <div class="showroom-shell">
-          <div class="menu-topbar showroom-topbar">
-            <div>
-              <div class="brand-title">${tr.gameTitle}</div>
-              <div class="brand-sub">${tr.showroomHint}</div>
-            </div>
-            <div class="topbar-actions">
-              <button class="btn" data-act="close-showroom">${renderUiIcon('back', 14)} ${tr.showroomBack}</button>
-              <button class="btn btn-primary" data-act="start-race">${tr.play} ${renderUiIcon('play', 14, '#0b0e16')}</button>
-            </div>
-          </div>
-
-          <div class="showroom-dock chamfer-card">
-            <div class="dock-row">
-              <span class="section-label" style="margin:0 8px 0 0;">VIEW</span>
-              <button class="btn ${this.showroomView === 'kart' ? 'btn-active' : ''}" data-showroom-view="kart">${renderUiIcon('showroom', 14)} ${tr.showroomKartView}</button>
-              ${TRACK_LIST.map(
-                (tk) => `
-                <button class="btn ${this.showroomView === 'track' && this.selectedTrack === tk.id ? 'btn-active' : ''}" data-showroom-track="${tk.id}">
-                  ${tr.showroomFlyover}: ${tr.tracks[tk.id].name}
-                </button>
-              `,
-              ).join('')}
-            </div>
-
-            ${
-              this.showroomView === 'kart'
-                ? `<div class="dock-row">
-                    <span class="section-label" style="margin:0 8px 0 0;">DRIVER</span>
-                    ${CHARACTER_LIST.map(
-                      (c) => `
-                      <button class="btn ${this.selectedP1 === c.id ? 'btn-active' : ''}" style="border-left:3px solid ${c.primaryColor};padding:4px 9px;font-size:0.76rem;" data-showroom-char="${c.id}">
-                        ${tr.characters[c.id].name}
-                      </button>
-                    `,
-                    ).join('')}
-                    <span class="section-label" style="margin:0 8px 0 10px;">AKSI</span>
-                    ${actions
-                      .map(
-                        (a) => `
-                      <button class="btn ${this.showroomAction === a ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.75rem;text-transform:uppercase;" data-showroom-action="${a}">
-                        ${a === 'ability' ? tr.showroomAbilityAction : a}
-                      </button>
-                    `,
-                      )
-                      .join('')}
-                  </div>
-                  <div class="dock-row">
-                    <span class="section-label" style="margin:0 8px 0 0;">KART</span>
-                    ${VEHICLE_LIST.map(
-                      (v) => `
-                      <button class="btn ${this.selectedVehicle === v.id ? 'btn-active' : ''}" style="border-left:3px solid ${v.accentColor};padding:4px 8px;font-size:0.73rem;" data-showroom-vehicle="${v.id}">
-                        ${tr.vehicles[v.id].name}
-                      </button>
-                    `,
-                    ).join('')}
-                  </div>
-                  <div class="dock-row">
-                    <span class="section-label" style="margin:0 6px 0 0;">${renderUiIcon('wheel', 13)} ${tr.wheelsLabel}</span>
-                    ${WHEEL_PART_LIST.map(
-                      (w) => `
-                      <button class="btn ${this.progress.rig.wheels === w ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.78rem;" data-rig-wheels="${w}">
-                        ${tr.wheels[w].name}
-                      </button>
-                    `,
-                    ).join('')}
-                    <span class="section-label" style="margin:0 6px 0 10px;">${renderUiIcon('wing', 13)} ${tr.wingLabel}</span>
-                    ${WING_PART_LIST.map(
-                      (w) => `
-                      <button class="btn ${this.progress.rig.wing === w ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.78rem;" data-rig-wing="${w}">
-                        ${tr.wings[w].name}
-                      </button>
-                    `,
-                    ).join('')}
-                    <span class="section-label" style="margin:0 6px 0 10px;">${renderUiIcon('paint', 13)} ${tr.trimLabel}</span>
-                    ${TRIM_PALETTE_LIST.map(
-                      (tm) => `
-                      <button class="btn ${this.progress.rig.trim === tm ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.78rem;" data-rig-trim="${tm}">
-                        <span class="swatch-dot" style="background:${TRIM_PALETTES[tm].swatch}"></span>
-                        ${tr.trims[tm]}
-                      </button>
-                    `,
-                    ).join('')}
-                  </div>`
-                : ''
-            }
-
-            <div class="dock-row">
-              <span class="section-label" style="margin:0 8px 0 0;">DIMENSI</span>
-              ${dims
-                .map(
-                  (d) => `
-                <button class="btn ${this.showroomDim === d ? 'btn-active' : ''}" style="border-left:3px solid ${DIMENSIONS[d].palette.accent};padding:5px 10px;" data-showroom-dim="${d}">
-                  ${renderDimensionIcon(d, DIMENSIONS[d].palette.accent, 13)}
-                  ${tr.dimensions[d].name}
-                </button>
-              `,
-                )
-                .join('')}
-            </div>
-          </div>
-        </div>
-      `;
+      this.root.innerHTML = this.renderShowroomHtml(tr);
       this.bindEvents();
       return;
     }
 
-    // MAIN MENU + MOTORSPORT PRISM ATELIER 4-TAB GARAGE
+    // MAIN GARAGE — CROSSWORLDS OVERDRIVE 4-TAB SHELL
     const activeStats = computeVehicleStats(activeVeh.id, this.progress.rig);
     const activeLoadout = this.progress.loadouts[this.progress.activeLoadoutIndex];
     const recordKey = `${this.selectedTrack}_${this.selectedMode === 'time_attack' ? this.selectedLabDim : 'base'}`;
@@ -493,29 +435,28 @@ export class MenuController {
     this.root.innerHTML = `
       <div class="menu-shell">
         <div class="menu-topbar">
-          <div>
-            <div class="brand-title">${tr.gameTitle}</div>
+          <div class="brand-wrap">
+            ${renderWarpdriftLogoSvg()}
             <div class="brand-sub">${tr.subtitle}</div>
           </div>
           <div class="topbar-actions">
             ${
               getConnectedGamepadCount() > 0
-                ? `<div class="gamepad-badge">${renderUiIcon('gamepad', 14, '#3dd6f5')}<span>${tr.gamepadConnected}</span></div>`
+                ? `<div class="gamepad-badge">${renderUiIcon('gamepad', 14, '#00ccff')}<span>${tr.gamepadConnected}</span></div>`
                 : ''
             }
             <div class="pill-badge mono">
-              ${renderUiIcon('lumen', 14, 'var(--accent)')}
+              ${renderUiIcon('lumen', 14, '#fdd600')}
               <span>${this.progress.lumen} ${tr.lumen}</span>
             </div>
-            <button class="btn btn-active" data-act="open-showroom">${renderUiIcon('showroom', 15)} ${tr.showroomBtn}</button>
-            <button class="btn" data-act="toggle-lang">${renderUiIcon('globe', 15)} ${lang === 'id' ? 'ID → EN' : 'EN → ID'}</button>
-            <button class="btn" data-act="open-controls">${renderUiIcon('controls', 15)} ${tr.controls}</button>
-            <button class="btn" data-act="open-a11y">${renderUiIcon('a11y', 15)} ${tr.accessibility}</button>
+            <button class="cw-btn cw-btn-yellow" data-act="open-showroom">${renderUiIcon('showroom', 15, '#020320')} ${tr.showroomBtn}</button>
+            <button class="cw-btn" data-act="toggle-lang">${renderUiIcon('globe', 14)} ${lang === 'id' ? 'ID → EN' : 'EN → ID'}</button>
+            <button class="cw-btn" data-act="open-controls">${renderUiIcon('controls', 14)} ${tr.controls}</button>
+            <button class="cw-btn" data-act="open-a11y">${renderUiIcon('a11y', 14)} ${tr.accessibility}</button>
           </div>
         </div>
 
         <div class="menu-body">
-          <!-- Left 4-Tab Dock (leaves right 55%+ clear for 3D Kart Showcase) -->
           <div class="menu-dock-left">
             <div class="menu-tabs-4" role="tablist">
               <button class="tab-btn ${this.menuTab === 'race' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'race'}" data-tab="race">
@@ -538,10 +479,10 @@ export class MenuController {
             ${this.menuTab === 'lensa' ? this.renderLensaTabHtml(tr, activeLoadout) : ''}
           </div>
 
-          <!-- Right Hero Dossier: Live Stage Switcher, Character Crest × Machine, Ability Core, Pentagon Radar & Launch CTA -->
+          <!-- Slim Right Hero Column leaving center viewport wide open for the 3D Machine -->
           <div class="hero-right-cta">
-            <div class="garage-stage-dock chamfer-card">
-              <span class="section-label" style="margin:0 4px 0 0;font-size:0.66rem;">${tr.liveStageLabel}</span>
+            <div class="garage-stage-dock cw-frame">
+              <span class="section-label" style="margin:0 4px 0 0;font-size:0.72rem;">${tr.liveStageLabel}</span>
               ${stageActions
                 .map(
                   (act) => `
@@ -551,7 +492,7 @@ export class MenuController {
               `,
                 )
                 .join('')}
-              <span style="width:1px;height:14px;background:rgba(255,255,255,0.18);margin:0 2px;"></span>
+              <span style="width:1px;height:14px;background:rgba(0,204,255,0.35);margin:0 2px;"></span>
               ${stageDims
                 .map(
                   (d) => `
@@ -567,49 +508,42 @@ export class MenuController {
                 .join('')}
             </div>
 
-            <div class="hero-dossier chamfer-card">
+            <div class="hero-dossier cw-frame">
               <div class="hero-dossier-head">
                 ${renderCharacterEmblem(activeChar.id, activeChar.primaryColor, activeChar.visorColor, 44)}
                 <div style="min-width:0;flex:1;">
-                  <div class="display-font" style="font-size:1.08rem;font-weight:900;line-height:1.15;">
-                    ${tr.characters[activeChar.id].name.toUpperCase()} <span style="color:var(--veh-accent);">×</span> ${tr.vehicles[activeVeh.id].name.toUpperCase()}
+                  <div class="display-font" style="font-size:1.18rem;font-weight:900;line-height:1.1;">
+                    ${tr.characters[activeChar.id].name} <span style="color:#fdd600;">×</span> ${tr.vehicles[activeVeh.id].name}
                   </div>
                   <div class="choice-desc" style="margin-top:2px;">
                     ${tr.characters[activeChar.id].callsign} · ${tr.archetypes[activeVeh.archetype]} · 28 PTS
                   </div>
                 </div>
               </div>
-              <div class="ability-card-highlight" style="margin-top:8px;">
-                <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:900;color:#3dd6f5;">
-                  ${renderUiIcon('ability', 13, '#3dd6f5')}
+              <div class="ability-card-highlight">
+                <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:900;color:#fdd600;">
+                  ${renderUiIcon('ability', 13, '#fdd600')}
                   <span>${tr.abilityLabel}: ${tr.vehicles[activeVeh.id].abilityName}</span>
                 </div>
-                <div class="choice-desc" style="color:#e6eef9;margin-top:3px;">${tr.vehicles[activeVeh.id].abilityDesc}</div>
+                <div class="choice-desc" style="color:#ffffff;margin-top:2px;">${tr.vehicles[activeVeh.id].abilityDesc}</div>
               </div>
               <div class="choice-desc" style="margin:6px 0 0;">
                 ${tr.wheels[this.progress.rig.wheels].name} · ${tr.wings[this.progress.rig.wing].name} · ${tr.trims[this.progress.rig.trim]}
               </div>
-              <div class="stat-radar-wrap">
-                ${renderStatRadarSvg(activeStats, activeVeh.accentColor, '#FFF6DA', tr.statLabels)}
-                <div class="stat-chip-row mono">
-                  <div class="stat-chip"><b>${activeStats.speed}</b></div>
-                  <div class="stat-chip"><b>${activeStats.accel}</b></div>
-                  <div class="stat-chip"><b>${activeStats.handling}</b></div>
-                  <div class="stat-chip"><b>${activeStats.power}</b></div>
-                  <div class="stat-chip"><b>${activeStats.boost}</b></div>
-                </div>
-              </div>
+              ${this.renderArcadeStatBars(activeStats, tr)}
             </div>
-            <button class="btn btn-primary btn-launch chamfer-card" data-act="start-race">
+
+            <button class="cw-btn cw-btn-cta btn-launch" data-act="start-race">
+              <span class="cta-chevrons" aria-hidden="true">&gt;&gt;</span>
               <span>${tr.play}</span>
-              ${renderUiIcon('play', 16, '#0b0e16')}
+              <span class="cta-chevrons" aria-hidden="true">&gt;&gt;</span>
             </button>
           </div>
         </div>
 
-        <div class="choice-desc menu-footer" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift & Air Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
-          <span>Chromatic Apex v0.7 · Drag 3D Stage to Orbit</span>
+        <div class="menu-footer">
+          <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift &amp; Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
+          <span class="display-font" style="letter-spacing:0.06em;">CrossWorlds Overdrive v0.8 // Drag Stage to Orbit</span>
         </div>
       </div>
 
@@ -620,10 +554,128 @@ export class MenuController {
     this.bindEvents();
   }
 
+  private renderShowroomHtml(tr: ReturnType<typeof t>): string {
+    const dims: DimensionId[] = ['base', ...ALL_PLAYABLE_DIMENSIONS];
+    const actions: ShowroomAction[] = ['idle', 'drift', 'boost', 'glider', 'trick', 'ability'];
+    const categories: ShowroomCategory[] = ['view', 'driver', 'vehicle', 'parts', 'dim', 'action'];
+
+    let activeChips = '';
+    switch (this.showroomCategory) {
+      case 'view':
+        activeChips = `
+          <button class="cw-btn ${this.showroomView === 'kart' ? 'cw-btn-yellow' : ''}" data-showroom-view="kart">${renderUiIcon('showroom', 13)} ${tr.showroomKartView}</button>
+          ${TRACK_LIST.map(
+            (tk) => `
+            <button class="cw-btn ${this.showroomView === 'track' && this.selectedTrack === tk.id ? 'cw-btn-yellow' : ''}" data-showroom-track="${tk.id}">
+              ${tr.showroomFlyover}: ${tr.tracks[tk.id].name}
+            </button>
+          `,
+          ).join('')}
+        `;
+        break;
+      case 'driver':
+        activeChips = CHARACTER_LIST.map(
+          (c) => `
+          <button class="cw-btn ${this.selectedP1 === c.id ? 'cw-btn-yellow' : ''}" style="border-left:4px solid ${c.primaryColor};padding:5px 11px;font-size:0.82rem;" data-showroom-char="${c.id}">
+            ${tr.characters[c.id].name}
+          </button>
+        `,
+        ).join('');
+        break;
+      case 'vehicle':
+        activeChips = VEHICLE_LIST.map(
+          (v) => `
+          <button class="cw-btn ${this.selectedVehicle === v.id ? 'cw-btn-yellow' : ''}" style="border-left:4px solid ${v.accentColor};padding:5px 10px;font-size:0.78rem;" data-showroom-vehicle="${v.id}">
+            ${tr.vehicles[v.id].name}
+          </button>
+        `,
+        ).join('');
+        break;
+      case 'parts':
+        activeChips = `
+          ${WHEEL_PART_LIST.map(
+            (w) => `
+            <button class="cw-btn ${this.progress.rig.wheels === w ? 'cw-btn-yellow' : ''}" style="padding:5px 10px;font-size:0.78rem;" data-rig-wheels="${w}">
+              ${renderUiIcon('wheel', 12)} ${tr.wheels[w].name}
+            </button>
+          `,
+          ).join('')}
+          ${WING_PART_LIST.map(
+            (w) => `
+            <button class="cw-btn ${this.progress.rig.wing === w ? 'cw-btn-yellow' : ''}" style="padding:5px 10px;font-size:0.78rem;" data-rig-wing="${w}">
+              ${renderUiIcon('wing', 12)} ${tr.wings[w].name}
+            </button>
+          `,
+          ).join('')}
+          ${TRIM_PALETTE_LIST.map(
+            (tm) => `
+            <button class="cw-btn ${this.progress.rig.trim === tm ? 'cw-btn-yellow' : ''}" style="padding:5px 10px;font-size:0.78rem;" data-rig-trim="${tm}">
+              <span class="swatch-dot" style="background:${TRIM_PALETTES[tm].swatch}"></span> ${tr.trims[tm]}
+            </button>
+          `,
+          ).join('')}
+        `;
+        break;
+      case 'dim':
+        activeChips = dims
+          .map(
+            (d) => `
+          <button class="cw-btn ${this.showroomDim === d ? 'cw-btn-yellow' : ''}" style="border-left:4px solid ${DIMENSIONS[d].palette.accent};padding:5px 11px;" data-showroom-dim="${d}">
+            ${renderDimensionIcon(d, DIMENSIONS[d].palette.accent, 13)} ${tr.dimensions[d].name}
+          </button>
+        `,
+          )
+          .join('');
+        break;
+      case 'action':
+        activeChips = actions
+          .map(
+            (a) => `
+          <button class="cw-btn ${this.showroomAction === a ? 'cw-btn-yellow' : ''}" style="padding:5px 12px;font-size:0.82rem;" data-showroom-action="${a}">
+            ${a === 'ability' ? tr.showroomAbilityAction : tr.poses[a]}
+          </button>
+        `,
+          )
+          .join('');
+        break;
+    }
+
+    return `
+      <div class="showroom-shell">
+        <div class="menu-topbar showroom-topbar">
+          <div class="brand-wrap">
+            ${renderWarpdriftLogoSvg()}
+            <div class="brand-sub">${tr.showroomHint}</div>
+          </div>
+          <div class="topbar-actions">
+            <button class="cw-btn" data-act="close-showroom">${renderUiIcon('back', 14)} ${tr.showroomBack}</button>
+            <button class="cw-btn cw-btn-cta" data-act="start-race">${tr.play} ${renderUiIcon('play', 14, '#ffffff')}</button>
+          </div>
+        </div>
+
+        <!-- Minimal single-category dock leaves > 80% of 3D viewport unobstructed -->
+        <div class="showroom-dock cw-frame">
+          <div class="showroom-cats">
+            ${categories
+              .map(
+                (cat) => `
+              <button class="cw-btn ${this.showroomCategory === cat ? 'active' : ''}" style="padding:5px 13px;font-size:0.82rem;" data-showroom-cat="${cat}">
+                ${tr.showroomCats[cat]}
+              </button>
+            `,
+              )
+              .join('')}
+          </div>
+          <div class="showroom-chips">${activeChips}</div>
+        </div>
+      </div>
+    `;
+  }
+
   private renderRaceTabHtml(tr: ReturnType<typeof t>, bestMs: number | undefined): string {
     return `
-      <div class="menu-card chamfer-card">
-        <div class="section-label">${renderUiIcon('flag', 13)} ${tr.selectMode}</div>
+      <div class="menu-card cw-frame">
+        ${this.renderTitleBlock('flag', tr.selectMode, 'MODES')}
         <div class="grid-2">
           ${(['quick_race', 'grand_prix', 'time_attack', 'split_screen', 'fragmen_rush', 'gate_dash'] as GameMode[])
             .map(
@@ -631,7 +683,7 @@ export class MenuController {
             <button class="choice-card ${this.selectedMode === m ? 'selected' : ''}" data-mode="${m}">
               <div class="choice-title">
                 <span>${tr.modes[m].name}</span>
-                ${renderUiIcon(MODE_ICON_MAP[m], 14, 'var(--accent)')}
+                ${renderUiIcon(MODE_ICON_MAP[m], 14, '#00ccff')}
               </div>
               <div class="choice-desc">${tr.modes[m].desc}</div>
             </button>
@@ -641,7 +693,7 @@ export class MenuController {
         </div>
         ${
           this.selectedMode === 'grand_prix'
-            ? `<div class="section-label" style="margin-top:6px;">${renderUiIcon('trophy', 13)} ${tr.selectCup}</div>
+            ? `<div class="section-label" style="margin-top:6px;">${renderUiIcon('trophy', 13, '#fdd600')} ${tr.selectCup}</div>
                <div class="cup-pills">
                  ${(['prism_cup', 'horizon_cup'] as CupId[])
                    .map(
@@ -658,24 +710,24 @@ export class MenuController {
         }
       </div>
 
-      <div class="menu-card chamfer-card">
-        <div class="section-label">${renderUiIcon('world', 13)} ${tr.selectTrack}</div>
+      <div class="menu-card cw-frame">
+        ${this.renderTitleBlock('world', tr.selectTrack, 'COURSES')}
         <div class="grid-2">
           ${TRACK_LIST.map((tk) => {
             const artAccent =
               tk.biome === 'kaldera'
-                ? '#ff5436'
+                ? '#ff5a36'
                 : tk.biome === 'skyline'
-                  ? '#3dd6f5'
+                  ? '#00ccff'
                   : tk.biome === 'cavern'
-                    ? '#cc79a7'
+                    ? '#4ef2b8'
                     : tk.biome === 'reef'
-                      ? '#56b4e9'
+                      ? '#00e5ff'
                       : tk.biome === 'astral'
-                        ? '#f0e442'
-                        : '#f4a259';
+                        ? '#fdd600'
+                        : '#00ccff';
             return `
-            <button class="world-card chamfer-card ${this.selectedTrack === tk.id ? 'selected' : ''}" data-track="${tk.id}">
+            <button class="world-card ${this.selectedTrack === tk.id ? 'selected' : ''}" data-track="${tk.id}">
               <div class="world-art-wrap">
                 ${renderTrackHorizonArt(tk.biome, artAccent)}
                 <span class="world-biome-chip">${tr.biomes[tk.biome]}</span>
@@ -690,19 +742,17 @@ export class MenuController {
         </div>
       </div>
 
-      <div class="menu-card chamfer-card">
-        <div class="section-label">${
-          this.selectedMode === 'time_attack' ? tr.selectLabDim : tr.selectDifficulty
-        }</div>
+      <div class="menu-card cw-frame">
+        ${this.renderTitleBlock('bolt', this.selectedMode === 'time_attack' ? tr.selectLabDim : tr.selectDifficulty, 'CLASS')}
         ${
           this.selectedMode === 'time_attack'
             ? `<div class="grid-2">
                 ${(['base', ...ALL_PLAYABLE_DIMENSIONS] as DimensionId[])
                   .map(
                     (d) => `
-                  <button class="choice-card ${this.selectedLabDim === d ? 'selected' : ''}" data-labdim="${d}" style="border-left:3px solid ${DIMENSIONS[d].palette.accent};">
-                    <div class="choice-title" style="font-size:0.79rem;justify-content:flex-start;">
-                      ${renderDimensionIcon(d, DIMENSIONS[d].palette.accent, 13)}
+                  <button class="choice-card ${this.selectedLabDim === d ? 'selected' : ''}" data-labdim="${d}" style="border-left:4px solid ${DIMENSIONS[d].palette.accent};">
+                    <div class="choice-title" style="font-size:0.84rem;justify-content:flex-start;">
+                      ${renderDimensionIcon(d, DIMENSIONS[d].palette.accent, 14)}
                       <span>${tr.dimensions[d].name}</span>
                     </div>
                   </button>
@@ -733,12 +783,12 @@ export class MenuController {
 
   private renderDriverTabHtml(tr: ReturnType<typeof t>): string {
     return `
-      <div class="menu-card chamfer-card">
-        <div class="section-label">${renderUiIcon('driver', 13)} ${tr.selectCharacter}</div>
+      <div class="menu-card cw-frame">
+        ${this.renderTitleBlock('driver', tr.selectCharacter, 'RACERS')}
         <div class="grid-2">
           ${CHARACTER_LIST.map(
             (c) => `
-            <button class="driver-card chamfer-card ${this.selectedP1 === c.id ? 'selected' : ''}" data-p1="${c.id}" style="--driver-col:${c.primaryColor};">
+            <button class="driver-card ${this.selectedP1 === c.id ? 'selected' : ''}" data-p1="${c.id}" style="--driver-col:${c.primaryColor};">
               ${renderCharacterEmblem(c.id, c.primaryColor, c.visorColor, 38)}
               <div style="min-width:0;flex:1;">
                 <div class="choice-title">
@@ -746,7 +796,7 @@ export class MenuController {
                   <span class="biome-tag">${c.archetype}</span>
                 </div>
                 <div class="choice-desc">${tr.characters[c.id].title}</div>
-                <div class="choice-desc" style="color:${c.visorColor};font-size:0.68rem;">${tr.vehicles[c.defaultVehicle].name}</div>
+                <div class="choice-desc" style="color:#fdd600;font-size:0.68rem;">${tr.vehicles[c.defaultVehicle].name}</div>
               </div>
             </button>
           `,
@@ -759,7 +809,7 @@ export class MenuController {
           <div class="grid-2">
             ${CHARACTER_LIST.map(
               (c) => `
-              <button class="driver-card chamfer-card ${this.selectedP2 === c.id ? 'selected' : ''}" data-p2="${c.id}" style="--driver-col:${c.primaryColor};">
+              <button class="driver-card ${this.selectedP2 === c.id ? 'selected' : ''}" data-p2="${c.id}" style="--driver-col:${c.primaryColor};">
                 ${renderCharacterEmblem(c.id, c.primaryColor, c.visorColor, 28)}
                 <div class="choice-title">${tr.characters[c.id].name}</div>
               </button>
@@ -781,8 +831,8 @@ export class MenuController {
         : VEHICLE_LIST.filter((v) => v.archetype === this.vehicleFilter);
 
     return `
-      <div class="menu-card chamfer-card">
-        <div class="section-label">${renderUiIcon('kart', 13)} ${tr.selectVehicle}</div>
+      <div class="menu-card cw-frame">
+        ${this.renderTitleBlock('kart', tr.selectVehicle, 'MACHINES')}
         <div class="class-filter-pills">
           ${classes
             .map(
@@ -798,7 +848,7 @@ export class MenuController {
           ${filtered
             .map(
               (v) => `
-            <button class="vehicle-card chamfer-card ${this.selectedVehicle === v.id ? 'selected' : ''}" data-veh="${v.id}" style="--veh-col:${v.accentColor};">
+            <button class="vehicle-card ${this.selectedVehicle === v.id ? 'selected' : ''}" data-veh="${v.id}" style="--veh-col:${v.accentColor};">
               <div class="vehicle-card-head">
                 ${renderVehicleSilhouette(v.archetype, v.accentColor, 30)}
                 <div style="min-width:0;flex:1;">
@@ -807,7 +857,7 @@ export class MenuController {
                     <span class="biome-tag">${v.archetype}</span>
                   </div>
                   <div class="vehicle-ability-strip">
-                    ${renderUiIcon('ability', 11, '#3dd6f5')}
+                    ${renderUiIcon('ability', 11, '#fdd600')}
                     <span>${tr.vehicles[v.id].abilityName}</span>
                   </div>
                 </div>
@@ -820,34 +870,34 @@ export class MenuController {
         </div>
       </div>
 
-      <div class="menu-card chamfer-card">
-        <div class="section-label">${renderUiIcon('wheel', 13)} ${tr.rigTitle}</div>
+      <div class="menu-card cw-frame">
+        ${this.renderTitleBlock('wheel', tr.rigTitle, 'PARTS')}
 
-        <div class="choice-desc" style="font-weight:800;color:var(--light);">${tr.wheelsLabel}</div>
+        <div class="choice-desc" style="font-weight:800;color:#ffffff;">${tr.wheelsLabel}</div>
         <div class="grid-3">
           ${WHEEL_PART_LIST.map(
             (w) => `
             <button class="choice-card ${this.progress.rig.wheels === w ? 'selected' : ''}" data-rig-wheels="${w}">
               <div class="choice-title" style="font-size:0.78rem;">${tr.wheels[w].name}</div>
-              <div class="choice-desc mono" style="font-size:0.69rem;">${tr.wheels[w].delta}</div>
+              <div class="choice-desc mono" style="font-size:0.68rem;">${tr.wheels[w].delta}</div>
             </button>
           `,
           ).join('')}
         </div>
 
-        <div class="choice-desc" style="font-weight:800;color:var(--light);margin-top:4px;">${tr.wingLabel}</div>
+        <div class="choice-desc" style="font-weight:800;color:#ffffff;margin-top:4px;">${tr.wingLabel}</div>
         <div class="grid-3">
           ${WING_PART_LIST.map(
             (w) => `
             <button class="choice-card ${this.progress.rig.wing === w ? 'selected' : ''}" data-rig-wing="${w}">
               <div class="choice-title" style="font-size:0.78rem;">${tr.wings[w].name}</div>
-              <div class="choice-desc mono" style="font-size:0.69rem;">${tr.wings[w].delta}</div>
+              <div class="choice-desc mono" style="font-size:0.68rem;">${tr.wings[w].delta}</div>
             </button>
           `,
           ).join('')}
         </div>
 
-        <div class="choice-desc" style="font-weight:800;color:var(--light);margin-top:4px;">${tr.trimLabel}</div>
+        <div class="choice-desc" style="font-weight:800;color:#ffffff;margin-top:4px;">${tr.trimLabel}</div>
         <div class="grid-2">
           ${TRIM_PALETTE_LIST.map(
             (tm) => `
@@ -866,14 +916,14 @@ export class MenuController {
 
   private renderLensaTabHtml(tr: ReturnType<typeof t>, activeLoadout: PlayerProgress['loadouts'][number]): string {
     return `
-      <div class="menu-card chamfer-card">
+      <div class="menu-card cw-frame">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <div class="section-label" style="margin:0;">${tr.lensaTitle}</div>
+          ${this.renderTitleBlock('gem', tr.lensaTitle, 'GADGETS')}
           <div style="display:flex;gap:4px;">
             ${[0, 1, 2, 3, 4]
               .map(
                 (idx) => `
-              <button class="btn ${this.progress.activeLoadoutIndex === idx ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.75rem;" data-loadout="${idx}">
+              <button class="cw-btn ${this.progress.activeLoadoutIndex === idx ? 'cw-btn-yellow' : ''}" style="padding:3px 9px;font-size:0.76rem;" data-loadout="${idx}">
                 #${idx + 1}
               </button>
             `,
@@ -896,7 +946,7 @@ export class MenuController {
                   const tier = this.progress.lensTiers[lens.id];
                   const iconColor = lens.affinityDimension
                     ? DIMENSIONS[lens.affinityDimension].palette.accent
-                    : 'var(--accent)';
+                    : '#00ccff';
                   return `
                   <button class="lens-btn ${isSel ? 'selected' : ''}" data-slot="${slot}" data-lens="${lens.id}">
                     <div style="display:flex;justify-content:space-between;width:100%;font-weight:800;align-items:center;gap:4px;">
@@ -904,7 +954,7 @@ export class MenuController {
                         ${renderLensIcon(lens.id, iconColor, 14)}
                         <span>${tr.lenses[lens.id].name}</span>
                       </span>
-                      <span class="mono" style="color:var(--accent);font-size:0.68rem;">[${tr.tiers[tier]}]</span>
+                      <span class="mono" style="color:#fdd600;font-size:0.68rem;">[${tr.tiers[tier]}]</span>
                     </div>
                     <span style="font-size:0.69rem;color:var(--text-muted);">${tr.lenses[lens.id].desc}</span>
                   </button>
@@ -924,10 +974,10 @@ export class MenuController {
     const tier = this.progress.lensTiers[lensId];
     const cost = LENS_UPGRADE_COST[tier];
     if (cost === null) {
-      return `<span class="mono" style="font-size:0.72rem;color:#f0e442;display:inline-flex;align-items:center;gap:4px;">${renderUiIcon('star', 12, '#f0e442')} ${tr.maxTier}</span>`;
+      return `<span class="mono" style="font-size:0.72rem;color:#fdd600;display:inline-flex;align-items:center;gap:4px;">${renderUiIcon('star', 12, '#fdd600')} ${tr.maxTier}</span>`;
     }
     const canAfford = this.progress.lumen >= cost;
-    return `<button class="btn" style="padding:3px 8px;font-size:0.72rem;opacity:${canAfford ? 1 : 0.45};" data-upgrade="${lensId}">
+    return `<button class="cw-btn" style="padding:3px 9px;font-size:0.72rem;opacity:${canAfford ? 1 : 0.45};" data-upgrade="${lensId}">
       ${tr.upgrade} (${cost})
     </button>`;
   }
@@ -937,10 +987,10 @@ export class MenuController {
     const tr = t(s.language);
     return `
       <div class="modal-backdrop" data-act="close-modals">
-        <div class="modal-box chamfer-card" onclick="event.stopPropagation()">
+        <div class="modal-box cw-frame" onclick="event.stopPropagation()">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <h3 class="display-font" style="font-size:1.15rem;font-weight:900;">${tr.accessibility}</h3>
-            <button class="btn" aria-label="Close" data-act="close-modals">${renderUiIcon('close', 14)}</button>
+            <h3 class="display-font" style="font-size:1.3rem;font-weight:900;">${tr.accessibility}</h3>
+            <button class="cw-btn" aria-label="Close" data-act="close-modals">${renderUiIcon('close', 14)}</button>
           </div>
           <label class="setting-row">
             <span>${tr.colorblindLabel}</span>
@@ -961,7 +1011,7 @@ export class MenuController {
                 .map(
                   (q) => `
                 <button class="choice-card ${(s.qualityPreset ?? 'medium') === q ? 'selected' : ''}" style="text-align:center;padding:6px 8px;" data-quality="${q}">
-                  <div class="choice-title" style="justify-content:center;font-size:0.75rem;">${tr.qualities[q]}</div>
+                  <div class="choice-title" style="justify-content:center;font-size:0.78rem;">${tr.qualities[q]}</div>
                 </button>
               `,
                 )
@@ -998,10 +1048,10 @@ export class MenuController {
     const c = tr.controlsModal;
     return `
       <div class="modal-backdrop" data-act="close-modals">
-        <div class="modal-box chamfer-card" onclick="event.stopPropagation()">
+        <div class="modal-box cw-frame" onclick="event.stopPropagation()">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <h3 class="display-font" style="font-size:1.15rem;font-weight:900;">${tr.controls}</h3>
-            <button class="btn" aria-label="Close" data-act="close-modals">${renderUiIcon('close', 14)}</button>
+            <h3 class="display-font" style="font-size:1.3rem;font-weight:900;">${tr.controls}</h3>
+            <button class="cw-btn" aria-label="Close" data-act="close-modals">${renderUiIcon('close', 14)}</button>
           </div>
           <div style="font-size:0.88rem;line-height:1.7;">
             <p><b>${c.p1Title}</b></p>
@@ -1009,11 +1059,11 @@ export class MenuController {
             <p>• ${c.p1Drift}</p>
             <p>• ${c.p1Item}</p>
             <p>• ${c.p1Vote}</p>
-            <hr style="margin:10px 0;border-color:rgba(255,255,255,0.12);" />
+            <hr style="margin:10px 0;border-color:rgba(0,204,255,0.28);" />
             <p><b>${c.p2Title}</b></p>
             <p>• ${c.p2Line1}</p>
             <p>• ${c.p2Line2}</p>
-            <hr style="margin:10px 0;border-color:rgba(255,255,255,0.12);" />
+            <hr style="margin:10px 0;border-color:rgba(0,204,255,0.28);" />
             <p><b>${c.sysTitle}</b> ${c.sysLine}</p>
           </div>
         </div>
@@ -1212,6 +1262,19 @@ export class MenuController {
             this.buildRaceConfig(nextTrack, this.lastSummary.config.gpScores, nextIdx, cupId),
           );
         }
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-showroom-cat]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const cat = el.dataset.showroomCat as ShowroomCategory;
+        this.showroomCategory = cat;
+        if ((cat === 'driver' || cat === 'vehicle' || cat === 'parts' || cat === 'action') && this.showroomView === 'track') {
+          this.showroomView = 'kart';
+          this.notifyPreview();
+        }
+        this.callbacks.onUiClick?.('tab');
+        this.render();
       });
     });
 
