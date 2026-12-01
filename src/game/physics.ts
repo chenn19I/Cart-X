@@ -9,6 +9,7 @@ import type {
   HazardInstance,
   RacerInput,
   RacerState,
+  VehicleAbilityId,
 } from './types';
 
 export const FIXED_DT = 1 / 60;
@@ -99,7 +100,7 @@ export function getEffectiveMutator(dim: DimensionId, isPeakBiasLap3: boolean): 
 }
 
 export function computeDriftChargeRate(params: {
-  racer: Pick<RacerState, 'driftDir' | 'loadout' | 'lensTiers' | 'activeDimension'>;
+  racer: Pick<RacerState, 'driftDir' | 'loadout' | 'lensTiers' | 'activeDimension' | 'abilityId'>;
   steer: number;
   isSeamGrazing: boolean;
   mutator: DimensionMutator;
@@ -114,9 +115,9 @@ export function computeDriftChargeRate(params: {
     rate *= 0.85;
   }
 
-  // v0.3 Seam Graze mechanic
+  // v0.3 Seam Graze mechanic (+55% with Prisma Monolit Seam Resonance)
   if (isSeamGrazing) {
-    rate *= 1.35;
+    rate *= racer.abilityId === 'seam_resonance' ? 1.55 : 1.35;
   }
 
   // Mutator (Glasir +15%)
@@ -140,6 +141,8 @@ export interface PhysicsStepEvents {
   airTrickTriggered: boolean;
   boostPadHit: boolean;
   hazardHit: boolean;
+  landedFromJump: boolean;
+  abilityTriggered: VehicleAbilityId | null;
   lapCompleted: number | null;
   crossedPrismaGate: boolean;
   fragmenCollected: number;
@@ -184,6 +187,8 @@ export function stepRacerPhysics(params: {
     airTrickTriggered: false,
     boostPadHit: false,
     hazardHit: false,
+    landedFromJump: false,
+    abilityTriggered: null,
     lapCompleted: null,
     crossedPrismaGate: false,
     fragmenCollected: 0,
@@ -192,6 +197,9 @@ export function stepRacerPhysics(params: {
   if (racer.calloutTimer > 0) {
     racer.calloutTimer = Math.max(0, racer.calloutTimer - dt);
     if (racer.calloutTimer === 0) racer.calloutKey = null;
+  }
+  if ((racer.abilityGlowTimer ?? 0) > 0) {
+    racer.abilityGlowTimer = Math.max(0, (racer.abilityGlowTimer ?? 0) - dt);
   }
   if (racer.shieldTimer > 0) {
     racer.shieldTimer = Math.max(0, racer.shieldTimer - dt);
@@ -249,11 +257,13 @@ export function stepRacerPhysics(params: {
     racer.spinOutTimer = Math.max(0, racer.spinOutTimer - dt);
   }
 
-  // Stat scaling
+  // Stat scaling & vehicle passive abilities
+  const ability = racer.abilityId;
   const baseMaxSpeed = 51 + (racer.stats.speed - 4) * 1.55; // 51..57.2 m/s
   const fragmenBonus = Math.min(30, racer.fragmen) * 0.0035; // up to +10.5%
   const offRoad = !racer.isAirborne && !racer.onShortcut && Math.abs(racer.d) > halfWidth;
-  const offRoadMult = offRoad && racer.boostTimer <= 0 ? 0.68 : 1.0;
+  const offRoadPenalty = ability === 'offroad_nomad' ? 0.89 : ability === 'frost_carve' ? 0.84 : 0.68;
+  const offRoadMult = offRoad && racer.boostTimer <= 0 ? offRoadPenalty : 1.0;
 
   if (racer.boostTimer > 0) {
     racer.boostTimer = Math.max(0, racer.boostTimer - dt);
@@ -261,11 +271,22 @@ export function stepRacerPhysics(params: {
   }
 
   const boostMult = 1 + (racer.boostTimer > 0 ? racer.boostStrength * (1 + (racer.stats.boost - 5) * 0.03) : 0);
-  const gliderBonus = racer.isAirborne ? 1 + spectrum.gliderSpeedBonus : 1;
-  const targetMaxSpeed = baseMaxSpeed * (1 + fragmenBonus + rubberBandBonus) * offRoadMult * boostMult * gliderBonus;
+  const gliderBonus = racer.isAirborne
+    ? 1 + spectrum.gliderSpeedBonus + (ability === 'zephyr_glide' ? 0.18 : 0)
+    : 1;
+  if (ability === 'zephyr_glide' && racer.isAirborne) {
+    racer.abilityGlowTimer = Math.max(racer.abilityGlowTimer ?? 0, 0.25);
+  }
+  const starlightMult = ability === 'starlight_top' && racer.fragmen >= 15 ? 1.06 : 1.0;
+  if (starlightMult > 1.0) {
+    racer.abilityGlowTimer = Math.max(racer.abilityGlowTimer ?? 0, 0.25);
+  }
+  const targetMaxSpeed =
+    baseMaxSpeed * (1 + fragmenBonus + rubberBandBonus) * offRoadMult * boostMult * gliderBonus * starlightMult;
 
   // Acceleration / braking
-  const accelRate = 28 + racer.stats.accel * 2.8;
+  const snapBonus = ability === 'reef_snap' && racer.speed < targetMaxSpeed * 0.88 ? 1.25 : 1.0;
+  const accelRate = (28 + racer.stats.accel * 2.8) * snapBonus;
   if (stunned) {
     racer.speed = Math.max(8, racer.speed - 24 * dt);
   } else if (rawThrottle > 0.05) {
@@ -301,8 +322,19 @@ export function stepRacerPhysics(params: {
         if (lvl !== 0) {
           const mt = MINI_TURBO_TABLE[lvl];
           const boostStatScale = 1 + (racer.stats.boost - 5) * 0.035;
-          racer.boostTimer = Math.max(racer.boostTimer, mt.duration * boostStatScale);
-          racer.boostStrength = Math.max(racer.boostStrength, mt.bonus);
+          const beatDurScale = ability === 'beat_overdrive' ? 1.22 : 1.0;
+          const solarBonusDur = ability === 'solar_flare' && lvl === 3 ? 0.45 : 0;
+          const solarBonusStr = ability === 'solar_flare' && lvl === 3 ? 0.06 : 0;
+          racer.boostTimer = Math.max(racer.boostTimer, mt.duration * boostStatScale * beatDurScale + solarBonusDur);
+          racer.boostStrength = Math.max(racer.boostStrength, mt.bonus + solarBonusStr);
+          if (ability === 'solar_flare' && lvl === 3) {
+            events.abilityTriggered = 'solar_flare';
+            racer.abilityGlowTimer = 1.8;
+            racer.calloutKey = 'ability_solar_flare';
+            racer.calloutTimer = 1.6;
+          } else if (ability === 'beat_overdrive') {
+            racer.abilityGlowTimer = Math.max(racer.abilityGlowTimer ?? 0, 1.2);
+          }
           events.achievedMiniTurboLevel = lvl;
         }
         racer.isDrifting = false;
@@ -318,6 +350,18 @@ export function stepRacerPhysics(params: {
           racer.calloutKey = 'seam_graze';
           racer.calloutTimer = 1.1;
         }
+        if (nearEdge && ability === 'seam_resonance') {
+          racer.seamGrazeAccum = (racer.seamGrazeAccum ?? 0) + dt;
+          if (racer.seamGrazeAccum >= 2.0) {
+            racer.seamGrazeAccum -= 2.0;
+            racer.fragmen = Math.min(30, racer.fragmen + 1);
+            racer.scoreFragmen += 1;
+            events.abilityTriggered = 'seam_resonance';
+            racer.abilityGlowTimer = 1.1;
+            racer.calloutKey = 'ability_seam_resonance';
+            racer.calloutTimer = 1.2;
+          }
+        }
 
         const rate = computeDriftChargeRate({
           racer,
@@ -332,16 +376,23 @@ export function stepRacerPhysics(params: {
       }
     }
   } else if (racer.isAirborne && !racer.airTrickUsed && input.driftJustPressed && racer.height > 1.3) {
-    // v0.3 Air Trick (Facet Spin)
+    // v0.3 Air Trick (Facet Spin) + v0.6 Trick Ascend (+3 Fragmen)
+    const trickShards = ability === 'trick_ascend' ? 3 : 2;
     racer.airTrickUsed = true;
     racer.airTrickTimer = 0.55;
-    racer.fragmen = Math.min(30, racer.fragmen + 2);
-    racer.scoreFragmen += 2;
+    racer.fragmen = Math.min(30, racer.fragmen + trickShards);
+    racer.scoreFragmen += trickShards;
     if (spectrum.airTrickBonus > 0) {
       racer.fragmen = Math.min(30, racer.fragmen + 1);
       racer.scoreFragmen += 1;
     }
-    racer.calloutKey = 'air_trick';
+    if (ability === 'trick_ascend') {
+      events.abilityTriggered = 'trick_ascend';
+      racer.abilityGlowTimer = 1.5;
+      racer.calloutKey = 'ability_trick_ascend';
+    } else {
+      racer.calloutKey = 'air_trick';
+    }
     racer.calloutTimer = 1.3;
     events.airTrickTriggered = true;
   }
@@ -351,9 +402,12 @@ export function stepRacerPhysics(params: {
   }
 
   // Turning & Lateral Dynamics
-  const handlingFactor = 0.86 + racer.stats.handling * 0.045;
-  const gripFactor = Math.max(0.55, mutator.gripMult + spectrum.gripOffset);
-  const airTurnScale = racer.isAirborne ? 0.62 * mutator.airControlMult * spectrum.airControlMult : 1.0;
+  const handlingFactor = (0.86 + racer.stats.handling * 0.045) * (ability === 'frost_carve' && racer.isDrifting ? 1.12 : 1.0);
+  const frostSlipFix = ability === 'frost_carve' && mutator.gripMult < 1 ? (1 - mutator.gripMult) * 0.5 : 0;
+  const gripFactor = Math.max(0.55, mutator.gripMult + frostSlipFix + spectrum.gripOffset);
+  const airTurnScale = racer.isAirborne
+    ? 0.62 * mutator.airControlMult * spectrum.airControlMult * (ability === 'zephyr_glide' ? 1.35 : 1.0)
+    : 1.0;
 
   let targetYawRate = 0;
   if (!stunned && !racer.onShortcut) {
@@ -384,8 +438,11 @@ export function stepRacerPhysics(params: {
   }
   racer.headingOffset = Math.max(-maxHeading, Math.min(maxHeading, racer.headingOffset));
 
-  // Wind push (Fatamorgana mutator)
-  const windLateral = mutator.windStrength > 0 ? Math.sin(raceTimeSec * 1.35) * mutator.windStrength : 0;
+  // Wind push (Fatamorgana mutator — Offroad Nomad immune)
+  const windLateral =
+    mutator.windStrength > 0 && ability !== 'offroad_nomad'
+      ? Math.sin(raceTimeSec * 1.35) * mutator.windStrength
+      : 0;
 
   // Advance curvilinear (s, d)
   const prevS = racer.s;
@@ -433,13 +490,15 @@ export function stepRacerPhysics(params: {
 
       if (wasAirborne) {
         racer.suspensionDip = -0.24;
-        // Landing bonus from Air Trick or Pendaratan Mulus Lens
+        events.landedFromJump = true;
+        // Landing bonus from Air Trick, Trick Ascend, or Pendaratan Mulus Lens
         const hasSmoothLanding = racer.loadout.laju === 'pendaratan_mulus';
         if (racer.airTrickUsed || hasSmoothLanding) {
           const tierMult = hasSmoothLanding ? LENS_TIER_MULTIPLIER[racer.lensTiers.pendaratan_mulus] : 1.0;
           const dur = (racer.airTrickUsed ? 0.9 : 0.65) * mutator.airTrickBoostMult * (hasSmoothLanding ? tierMult : 1.0);
+          const trickBaseStr = racer.airTrickUsed && ability === 'trick_ascend' ? 0.3 : 0.24;
           racer.boostTimer = Math.max(racer.boostTimer, dur);
-          racer.boostStrength = Math.max(racer.boostStrength, 0.24 + spectrum.airTrickBonus * 0.25);
+          racer.boostStrength = Math.max(racer.boostStrength, trickBaseStr + spectrum.airTrickBonus * 0.25);
         }
         racer.airTrickUsed = false;
       }
@@ -492,15 +551,22 @@ export function stepRacerPhysics(params: {
   const currFrac = racer.s / trackLen;
   const prevFrac = ((prevS % trackLen) + trackLen) / trackLen;
 
-  // Boost Pads
+  // Boost Pads (+22% duration with Beat Overdrive)
   for (const pad of track.def.boostPads) {
     const padD = pad.lateralFraction * halfWidth;
     const fracDist = Math.abs(currFrac - pad.fraction);
     if (fracDist < 0.012 && Math.abs(racer.d - padD) < 2.8 && racer.height < 1.2) {
       const beatBonus = mutator.beatSyncBoost && (beatPhase < 0.25 || beatPhase > 0.75) ? 0.14 : 0;
-      const dur = 1.05 * mutator.boostPadDurationMult * spectrum.boostPadDurationMult;
+      const dur =
+        1.05 *
+        mutator.boostPadDurationMult *
+        spectrum.boostPadDurationMult *
+        (ability === 'beat_overdrive' ? 1.22 : 1.0);
       if (racer.boostTimer < 0.85) {
         events.boostPadHit = true;
+      }
+      if (ability === 'beat_overdrive') {
+        racer.abilityGlowTimer = Math.max(racer.abilityGlowTimer ?? 0, 1.2);
       }
       racer.boostTimer = Math.max(racer.boostTimer, dur);
       racer.boostStrength = Math.max(racer.boostStrength, 0.30 + beatBonus);
@@ -522,13 +588,14 @@ export function stepRacerPhysics(params: {
     }
   }
 
-  // Fragmen Pickups
+  // Fragmen Pickups (+2.2m base siphon range + burst every 5 Shards for Crystal Siphon)
   const magnetActive = (racer.magnetTimer ?? 0) > 0;
+  const siphonExtra = ability === 'crystal_siphon' ? 2.2 : 0;
   const fragRadius = magnetActive
     ? 18.0
-    : racer.loadout.laju === 'jangkauan_fragmen'
-      ? 2.6 * (1 + LENS_TIER_MULTIPLIER[racer.lensTiers.jangkauan_fragmen])
-      : 2.8;
+    : (racer.loadout.laju === 'jangkauan_fragmen'
+        ? 2.6 * (1 + LENS_TIER_MULTIPLIER[racer.lensTiers.jangkauan_fragmen])
+        : 2.8) + siphonExtra;
   const fragMaxH = magnetActive ? 6.5 : 2.8;
   for (const f of fragmenPickups) {
     if (!f.active) continue;
@@ -540,6 +607,20 @@ export function stepRacerPhysics(params: {
       racer.fragmen = Math.min(30, racer.fragmen + 1);
       racer.scoreFragmen += 1;
       events.fragmenCollected += 1;
+      if (ability === 'crystal_siphon') {
+        const nextCount = (racer.siphonCounter ?? 0) + 1;
+        if (nextCount >= 5) {
+          racer.siphonCounter = nextCount - 5;
+          racer.boostTimer = Math.max(racer.boostTimer, 0.65);
+          racer.boostStrength = Math.max(racer.boostStrength, 0.2);
+          racer.abilityGlowTimer = 1.4;
+          events.abilityTriggered = 'crystal_siphon';
+          racer.calloutKey = 'ability_crystal_siphon';
+          racer.calloutTimer = 1.4;
+        } else {
+          racer.siphonCounter = nextCount;
+        }
+      }
     }
   }
 
@@ -616,12 +697,18 @@ export function updateSlipstream(
       }
     }
     if (drafting) {
-      r.slipstreamCharge += dt;
+      const surgeRate = r.abilityId === 'slipstream_surge' ? 1.45 : 1.0;
+      r.slipstreamCharge += dt * surgeRate;
       if (r.slipstreamCharge >= 1.2) {
         r.slipstreamCharge = 0;
-        r.boostTimer = Math.max(r.boostTimer, 1.4);
-        r.boostStrength = Math.max(r.boostStrength, 0.18);
-        r.calloutKey = 'slipstream';
+        r.boostTimer = Math.max(r.boostTimer, r.abilityId === 'slipstream_surge' ? 1.6 : 1.4);
+        r.boostStrength = Math.max(r.boostStrength, r.abilityId === 'slipstream_surge' ? 0.25 : 0.18);
+        if (r.abilityId === 'slipstream_surge') {
+          r.abilityGlowTimer = 1.6;
+          r.calloutKey = 'ability_slipstream_surge';
+        } else {
+          r.calloutKey = 'slipstream';
+        }
         r.calloutTimer = 1.4;
       }
     } else {
@@ -650,8 +737,21 @@ export function applyBumpImpulses(racers: RacerState[], track: TrackGeometryMode
         const ns = ds / dist;
         const powerA = a.stats.power;
         const powerB = b.stats.power;
-        const ratioA = powerB / (powerA + powerB);
-        const ratioB = powerA / (powerA + powerB);
+        const ramA = a.abilityId === 'juggernaut_ram';
+        const ramB = b.abilityId === 'juggernaut_ram';
+        const ratioA = (powerB / (powerA + powerB)) * (ramA ? 0.35 : 1.0) * (ramB ? 1.6 : 1.0);
+        const ratioB = (powerA / (powerA + powerB)) * (ramB ? 0.35 : 1.0) * (ramA ? 1.6 : 1.0);
+
+        if (ramA) {
+          a.abilityGlowTimer = 1.1;
+          a.calloutKey = 'ability_juggernaut_ram';
+          a.calloutTimer = 1.2;
+        }
+        if (ramB) {
+          b.abilityGlowTimer = 1.1;
+          b.calloutKey = 'ability_juggernaut_ram';
+          b.calloutTimer = 1.2;
+        }
 
         a.d += nx * overlap * ratioA * 1.5;
         b.d -= nx * overlap * ratioB * 1.5;
