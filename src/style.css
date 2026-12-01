@@ -107,7 +107,7 @@ body[data-reduced-motion='true'] * {
   position: relative;
   background:
     var(--cw-dot-mesh),
-    linear-gradient(155deg, rgba(23, 51, 161, 0.90) 0%, rgba(8, 19, 76, 0.94) 55%, rgba(3, 8, 38, 0.96) 100%);
+    linear-gradient(155deg, rgba(23, 51, 161, 0.94) 0%, rgba(8, 19, 76, 0.96) 55%, rgba(3, 8, 38, 0.98) 100%);
   background-size: 8px 8px, 100% 100%;
   border: 2px solid var(--cw-cyan);
   border-radius: 6px;
@@ -116,7 +116,6 @@ body[data-reduced-motion='true'] * {
     inset 0 -2px 0 rgba(0, 204, 255, 0.35),
     0 10px 26px rgba(2, 3, 32, 0.72),
     0 0 18px rgba(0, 204, 255, 0.18);
-  backdrop-filter: blur(8px);
 }
 
 .cw-frame::before,
@@ -377,12 +376,11 @@ body[data-reduced-motion='true'] * {
   padding: 6px 14px;
   background:
     var(--cw-dot-mesh),
-    linear-gradient(90deg, rgba(11, 24, 92, 0.92) 0%, rgba(17, 51, 161, 0.84) 60%, rgba(5, 13, 56, 0.92) 100%);
+    linear-gradient(90deg, rgba(11, 24, 92, 0.95) 0%, rgba(17, 51, 161, 0.92) 60%, rgba(5, 13, 56, 0.96) 100%);
   background-size: 8px 8px, 100% 100%;
   border: 2px solid var(--cw-cyan);
   border-radius: 6px;
   box-shadow: 0 8px 24px rgba(2, 3, 32, 0.65), 0 0 16px rgba(0, 204, 255, 0.22);
-  backdrop-filter: blur(8px);
 }
 
 .brand-wrap {
@@ -627,15 +625,109 @@ body[data-reduced-motion='true'] * {
 
 .world-art-wrap {
   position: relative;
-  height: 46px;
+  height: 70px;
   overflow: hidden;
-  border-bottom: 1.5px solid rgba(0, 204, 255, 0.45);
+  border-bottom: 1.5px solid rgba(0, 204, 255, 0.55);
+  background: #061040;
 }
 
+.world-art-img,
 .world-art-svg {
   width: 100%;
   height: 100%;
+  object-fit: cover;
   display: block;
+  transition: transform 0.25s ease;
+}
+
+.world-card:hover .world-art-img {
+  transform: scale(1.06);
+}
+
+.world-art-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(2, 3, 32, 0.05) 30%, rgba(6, 15, 61, 0.78) 100%);
+  pointer-events: none;
+}
+
+/* Racer Portrait Frames & Avatars */
+.racer-portrait-frame {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border: 2px solid var(--cw-cyan);
+  border-radius: 5px;
+  overflow: hidden;
+  background: #061042;
+  box-shadow: 0 3px 10px rgba(2, 3, 32, 0.7);
+}
+
+.racer-portrait-frame.hero {
+  width: 58px;
+  height: 58px;
+  border-color: var(--cw-gold);
+}
+
+.racer-portrait-frame.podium {
+  width: 60px;
+  height: 60px;
+}
+
+.driver-card.selected .racer-portrait-frame {
+  border-color: var(--cw-gold);
+  box-shadow: 0 0 12px rgba(253, 214, 0, 0.45);
+}
+
+.racer-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hud-driver-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  border: 1.5px solid var(--cw-gold);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.vote-ring-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--cw-gold);
+}
+
+.results-hero-banner {
+  position: relative;
+  width: 100%;
+  height: 92px;
+  border: 1.5px solid var(--cw-cyan);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.results-hero-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  display: block;
+}
+
+.results-hero-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(2, 3, 32, 0.85) 0%, rgba(17, 34, 117, 0.25) 50%, rgba(2, 3, 32, 0.85) 100%);
+  pointer-events: none;
 }
 
 .world-biome-chip {
@@ -1162,7 +1254,7 @@ body[data-reduced-motion='true'] * {
   position: relative;
   background:
     var(--cw-dot-mesh),
-    linear-gradient(135deg, rgba(23, 51, 161, 0.92) 0%, rgba(7, 17, 68, 0.94) 100%);
+    linear-gradient(135deg, rgba(23, 51, 161, 0.95) 0%, rgba(7, 17, 68, 0.96) 100%);
   background-size: 7px 7px, 100% 100%;
   border: 2px solid var(--cw-cyan);
   border-radius: 5px;
@@ -1170,7 +1262,6 @@ body[data-reduced-motion='true'] * {
     3px 3px 0 var(--cw-midnight),
     0 0 18px rgba(0, 204, 255, 0.25);
   transform: skewX(-11deg);
-  backdrop-filter: blur(7px);
 }
 
 .prism-unskew {
