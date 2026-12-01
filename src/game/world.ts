@@ -334,6 +334,15 @@ export class RaceWorld3D {
         transparent: true,
         opacity: 0.72,
       }),
+      shieldMat: new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
       odoMat: createPrismaLitMaterial(
         { color: base.accent, emissive: base.accent, emissiveIntensity: 0.45, shininess: 80 },
         this.rimUniforms,
@@ -543,11 +552,13 @@ export class RaceWorld3D {
     this.cloudGroup.visible = true;
     this.updateSunShadowFocus(_vStart.set(0, 0, 0));
 
-    // Mirror Obsidian Studio Floor for specular reflections
-    const mirrorFloorGeo = new THREE.CircleGeometry(46, 36);
-    mirrorFloorGeo.rotateX(-Math.PI / 2);
-    this.disposableGeos.push(mirrorFloorGeo);
-    const floorMesh = new THREE.Mesh(mirrorFloorGeo, this.mats.waterMat);
+    // Matte Obsidian Faceted Studio Floor
+    const floorGeo = new THREE.CircleGeometry(52, 36);
+    floorGeo.rotateX(-Math.PI / 2);
+    const darkFloor = bakeVertexColor(floorGeo, '#0f1626');
+    floorGeo.dispose();
+    this.disposableGeos.push(darkFloor);
+    const floorMesh = new THREE.Mesh(darkFloor, this.mats.propMat);
     floorMesh.position.y = -0.64;
     floorMesh.receiveShadow = true;
     this.showroomGroup.add(floorMesh);
@@ -609,24 +620,13 @@ export class RaceWorld3D {
       this.showroomGroup.add(hMesh);
     }
 
-    // 3 Translucent Overhead Studio Volumetric Light Cones
-    const coneGeo = bakeVertexColor(new THREE.ConeGeometry(3.2, 10.5, 8, 1, true), '#FFF6DA');
-    this.disposableGeos.push(coneGeo);
-    for (let i = 0; i < 3; i++) {
-      const ang = (i / 3) * Math.PI * 2 + 0.4;
-      const cone = new THREE.Mesh(coneGeo, this.mats.fxMat);
-      cone.position.set(Math.cos(ang) * 2.2, 4.6, Math.sin(ang) * 2.2);
-      cone.rotation.set(Math.sin(ang) * 0.22, 0, -Math.cos(ang) * 0.22);
-      this.showroomGroup.add(cone);
-    }
-
-    // 3-Point Studio Illumination (Warm Key + Cool Cyan Rim + Chromatic Uplight)
-    const fillWarm = new THREE.PointLight('#fff4e2', 32, 32, 1.35);
-    fillWarm.position.set(4.5, 3.6, 5.4);
-    const fillCool = new THREE.PointLight('#3dd6f5', 24, 30, 1.35);
-    fillCool.position.set(-5.2, 2.8, -3.2);
-    const fillEdge = new THREE.PointLight('#ff8f4c', 18, 22, 1.4);
-    fillEdge.position.set(0, 0.8, -4.8);
+    // 3-Point Studio Illumination (Warm Key + Cool Cyan Rim + Chromatic Edge Fill, balanced against bloom)
+    const fillWarm = new THREE.PointLight('#fff4e2', 12, 30, 1.4);
+    fillWarm.position.set(4.8, 3.8, 5.4);
+    const fillCool = new THREE.PointLight('#3dd6f5', 10, 28, 1.4);
+    fillCool.position.set(-5.2, 2.8, -3.4);
+    const fillEdge = new THREE.PointLight('#ff8f4c', 7, 22, 1.4);
+    fillEdge.position.set(0, 1.0, -5.0);
     this.showroomGroup.add(fillWarm, fillCool, fillEdge);
 
     // Semicircle of crystal monoliths + floating bobbing diamond crystals
@@ -1271,14 +1271,16 @@ export class RaceWorld3D {
       this.trackGroup.add(m);
     }
 
-    // 2. Biome Centerpieces
+    // 2. Biome Centerpieces (anchored in open loop basins, clear of x=0 start straight)
     if (biome === 'kaldera' || biome === 'cavern' || biome === 'reef') {
-      const lakeRad = biome === 'reef' ? 290 : 146;
+      const cx = biome === 'cavern' ? 118 : -115;
+      const cz = biome === 'cavern' ? -25 : -15;
+      const lakeRad = biome === 'reef' ? 320 : 190;
       const lakeGeo = new THREE.CircleGeometry(lakeRad, 36);
       lakeGeo.rotateX(-Math.PI / 2);
       this.disposableGeos.push(lakeGeo);
       const lakeMesh = new THREE.Mesh(lakeGeo, this.mats.waterMat);
-      lakeMesh.position.set(16, biome === 'cavern' ? -1.8 : biome === 'reef' ? -1.6 : -1.2, 8);
+      lakeMesh.position.set(cx, biome === 'cavern' ? -1.8 : biome === 'reef' ? -1.6 : -1.2, cz);
       this.trackGroup.add(lakeMesh);
 
       const islandParts =
@@ -1301,7 +1303,7 @@ export class RaceWorld3D {
       const islandGeo = mergeColoredParts(islandParts);
       this.disposableGeos.push(islandGeo);
       const island = new THREE.Mesh(islandGeo, this.mats.propMat);
-      island.position.set(16, 0, 8);
+      island.position.set(cx, 0, cz);
       this.trackGroup.add(island);
       if (biome === 'reef') {
         const beaconGeo = bakeVertexColor(new THREE.OctahedronGeometry(2.8, 0), '#FFF6DA');
@@ -1311,9 +1313,9 @@ export class RaceWorld3D {
         ]);
         this.disposableGeos.push(beaconGeo, beamGeo);
         const beaconGroup = new THREE.Group();
-        beaconGroup.position.set(16, 19.8, 8);
+        beaconGroup.position.set(cx, 19.8, cz);
         beaconGroup.add(new THREE.Mesh(beaconGeo, this.mats.flameMat));
-        beaconGroup.add(new THREE.Mesh(beamGeo, this.mats.fxMat));
+        beaconGroup.add(new THREE.Mesh(beamGeo, this.mats.shieldMat));
         this.trackGroup.add(beaconGroup);
         this.animatedWorldNodes.push({ mesh: beaconGroup, mode: 'spinY', baseY: 19.8, speed: 1.4, phase: 0 });
       } else {
@@ -1325,7 +1327,7 @@ export class RaceWorld3D {
             const ang = (k / 4) * Math.PI * 2;
             const ms = new THREE.Mesh(magmaShardGeo, this.mats.flameMat);
             const sy = 10 + (k % 2) * 3;
-            ms.position.set(16 + Math.cos(ang) * 14, sy, 8 + Math.sin(ang) * 14);
+            ms.position.set(cx + Math.cos(ang) * 14, sy, cz + Math.sin(ang) * 14);
             this.trackGroup.add(ms);
             this.animatedWorldNodes.push({ mesh: ms, mode: 'bob', baseY: sy, speed: 1.9, phase: k * 1.4 });
           }
@@ -1358,24 +1360,24 @@ export class RaceWorld3D {
         this.animatedWorldNodes.push({ mesh: ring, mode: 'spinY', baseY: ring.position.y, speed: 0.9, phase: idx });
       }
     } else if (biome === 'astral') {
-      // Central Ringed Celestial Planetoid inside 3-axis Armillary Spheres
+      // Celestial Planetoid + 3-axis Armillary Spheres floating in eastern sky basin
       const planetGeo = mergeColoredParts([
-        transformedWorldPart(new THREE.IcosahedronGeometry(14, 1), '#352e6e', 0, 0, 0),
-        transformedWorldPart(new THREE.TorusGeometry(23, 1.2, 4, 24), '#F0E442', 0, 0, 0, Math.PI * 0.42, 0.25, 0),
+        transformedWorldPart(new THREE.IcosahedronGeometry(12, 1), '#352e6e', 0, 0, 0),
+        transformedWorldPart(new THREE.TorusGeometry(20, 1.1, 4, 24), '#F0E442', 0, 0, 0, Math.PI * 0.42, 0.25, 0),
       ]);
       this.disposableGeos.push(planetGeo);
       const planet = new THREE.Mesh(planetGeo, this.mats.propMat);
-      planet.position.set(14, 42, 6);
+      planet.position.set(128, 76, -32);
       this.trackGroup.add(planet);
-      this.animatedWorldNodes.push({ mesh: planet, mode: 'spinY', baseY: 42, speed: 0.22, phase: 0 });
+      this.animatedWorldNodes.push({ mesh: planet, mode: 'spinY', baseY: 76, speed: 0.22, phase: 0 });
 
-      const armillaryRadii = [52, 68, 84];
+      const armillaryRadii = [32, 42, 52];
       for (let i = 0; i < armillaryRadii.length; i++) {
-        const ringGeo = new THREE.TorusGeometry(armillaryRadii[i], 0.72, 5, 28);
+        const ringGeo = new THREE.TorusGeometry(armillaryRadii[i], 0.62, 5, 28);
         this.disposableGeos.push(ringGeo);
         const ring = new THREE.Mesh(ringGeo, i === 1 ? this.mats.propMat : this.mats.seamMat);
-        const ry = 34 + i * 8;
-        ring.position.set(14, ry, 6);
+        const ry = 76;
+        ring.position.set(128, ry, -32);
         ring.rotation.set(0.35 + i * 0.42, i * 0.6, 0.25);
         this.trackGroup.add(ring);
         this.animatedWorldNodes.push({ mesh: ring, mode: 'spinXYZ', baseY: ry, speed: 0.28 + i * 0.14, phase: i * 1.1 });
@@ -1711,6 +1713,7 @@ export class RaceWorld3D {
     targetDim: DimensionId;
     lap2Winner: DimensionId;
     isPeakBiasLap3: boolean;
+    isShowroomStage?: boolean;
     colorblindMode: boolean;
     highContrast: boolean;
     dt: number;
@@ -1722,6 +1725,7 @@ export class RaceWorld3D {
       targetDim,
       lap2Winner,
       isPeakBiasLap3,
+      isShowroomStage = false,
       colorblindMode,
       highContrast,
       dt,
@@ -1740,6 +1744,19 @@ export class RaceWorld3D {
     _tAccent.set(colorblindMode ? dimDef.okabeColor : dimDef.palette.accent);
     _tLight.set(dimDef.palette.light);
     let tStar = targetDim === 'base' ? 0.14 : targetDim === 'glasir' || targetDim === 'fatamorgana' ? 0.28 : 0.88;
+
+    if (isShowroomStage) {
+      if (targetDim === 'base') {
+        _tSky.set('#141d30');
+        _tTop.set('#070b14');
+        _tGround.set('#0e1524');
+        tStar = 0.58;
+      } else {
+        _tSky.lerp(_blendTmp.set('#0d1220'), 0.48);
+        _tTop.lerp(_blendTmp.set('#060912'), 0.45);
+        _tGround.lerp(_blendTmp.set('#0f1626'), 0.5);
+      }
+    }
 
     if (isPeakBiasLap3) {
       _tSky.lerp(_blendTmp.set(winDef.palette.sky), 0.45);
