@@ -1,0 +1,1010 @@
+import {
+  CHARACTER_LIST,
+  CHARACTERS,
+  computeEffectiveStats,
+  TRIM_PALETTE_LIST,
+  TRIM_PALETTES,
+  WHEEL_PART_LIST,
+  WING_PART_LIST,
+} from '../data/characters';
+import { ALL_PLAYABLE_DIMENSIONS, DIMENSIONS } from '../data/dimensions';
+import { t } from '../data/i18n';
+import { LENS_UPGRADE_COST, LENSES, LENSES_BY_SLOT } from '../data/lenses';
+import { GRAND_PRIX_ORDER, TRACK_LIST } from '../data/tracks';
+import type { RaceFinishSummary, ShowcaseOptions } from '../game/engine';
+import type { ShowroomAction } from '../game/meshes';
+import { saveProgress, tryUpgradeLens } from '../game/storage';
+import type {
+  AiDifficulty,
+  CharacterId,
+  DimensionId,
+  GameMode,
+  LensId,
+  LensSlot,
+  PlayerProgress,
+  RaceConfig,
+  TrackId,
+  TrimPaletteId,
+  WheelPartId,
+  WingPartId,
+} from '../game/types';
+import { renderDimensionIcon, renderLensIcon, renderUiIcon, UiIconName } from './icons';
+
+export interface MenuCallbacks {
+  onShowcaseChanged: (opts: ShowcaseOptions) => void;
+  onSettingsChanged: () => void;
+  onStartRace: (config: RaceConfig) => void;
+  onResumeRace: () => void;
+  onRestartRace: () => void;
+  onReturnToMenu: () => void;
+}
+
+const MODE_ICON_MAP: Record<GameMode, UiIconName> = {
+  grand_prix: 'trophy',
+  quick_race: 'flag',
+  time_attack: 'timer',
+  split_screen: 'split',
+  fragmen_rush: 'gem',
+};
+
+export class MenuController {
+  private root: HTMLElement;
+  private progress: PlayerProgress;
+  private callbacks: MenuCallbacks;
+
+  private menuTab: 'race' | 'rig' | 'lensa' = 'race';
+  private selectedMode: GameMode = 'quick_race';
+  private selectedTrack: TrackId = 'lembah_prisma';
+  private selectedDifficulty: AiDifficulty = 'normal';
+  private selectedP1: CharacterId = 'ratri';
+  private selectedP2: CharacterId = 'kirana';
+  private selectedLabDim: DimensionId = 'kawah';
+
+  private showroomView: 'kart' | 'track' = 'kart';
+  private showroomDim: DimensionId = 'base';
+  private showroomAction: ShowroomAction = 'idle';
+
+  private showAccessibilityModal = false;
+  private showControlsModal = false;
+  private viewState: 'menu' | 'showroom' | 'hidden' | 'paused' | 'results' = 'menu';
+  private lastSummary: RaceFinishSummary | null = null;
+
+  constructor(root: HTMLElement, progress: PlayerProgress, callbacks: MenuCallbacks) {
+    this.root = root;
+    this.progress = progress;
+    this.callbacks = callbacks;
+    this.applyBodyAccessibilityAttrs();
+    window.addEventListener('keydown', this.handleEscapeModal);
+    this.render();
+  }
+
+  private handleEscapeModal = (e: KeyboardEvent): void => {
+    if (e.code === 'Escape' && (this.showAccessibilityModal || this.showControlsModal)) {
+      this.showAccessibilityModal = false;
+      this.showControlsModal = false;
+      this.render();
+    }
+  };
+
+  applyBodyAccessibilityAttrs(): void {
+    const s = this.progress.settings;
+    document.body.dataset.highContrast = String(s.highContrast);
+    document.body.dataset.colorblind = String(s.colorblindMode);
+    document.body.dataset.reducedMotion = String(s.reducedMotion);
+    document.documentElement.style.setProperty('--hud-scale', String(s.hudScale));
+  }
+
+  showMenu(): void {
+    this.viewState = 'menu';
+    this.lastSummary = null;
+    this.notifyPreview();
+    this.render();
+  }
+
+  enterShowroom(opts?: Partial<ShowcaseOptions>): void {
+    if (opts?.view) this.showroomView = opts.view;
+    if (opts?.charId) this.selectedP1 = opts.charId;
+    if (opts?.dimId) this.showroomDim = opts.dimId;
+    if (opts?.trackId) this.selectedTrack = opts.trackId;
+    if (opts?.action) this.showroomAction = opts.action;
+    if (opts?.rig) {
+      this.progress.rig = { ...opts.rig };
+    }
+    this.viewState = 'showroom';
+    this.notifyPreview();
+    this.render();
+  }
+
+  hideAll(): void {
+    this.viewState = 'hidden';
+    this.render();
+  }
+
+  showPause(): void {
+    this.viewState = 'paused';
+    this.render();
+  }
+
+  showResults(summary: RaceFinishSummary): void {
+    this.viewState = 'results';
+    this.lastSummary = summary;
+    this.render();
+  }
+
+  private notifyPreview(): void {
+    if (this.viewState === 'showroom') {
+      this.callbacks.onShowcaseChanged({
+        view: this.showroomView,
+        charId: this.selectedP1,
+        dimId: this.showroomDim,
+        trackId: this.selectedTrack,
+        action: this.showroomAction,
+        rig: this.progress.rig,
+      });
+    } else {
+      const previewDim: DimensionId = this.selectedMode === 'time_attack' ? this.selectedLabDim : 'base';
+      this.callbacks.onShowcaseChanged({
+        view: 'kart',
+        charId: this.selectedP1,
+        dimId: previewDim,
+        trackId: this.selectedTrack,
+        action: 'idle',
+        rig: this.progress.rig,
+      });
+    }
+  }
+
+  private buildRaceConfig(trackOverride?: TrackId, gpScores?: Record<string, number>, gpRaceIdx = 0): RaceConfig {
+    return {
+      mode: this.selectedMode,
+      trackId: trackOverride ?? (this.selectedMode === 'grand_prix' ? GRAND_PRIX_ORDER[0] : this.selectedTrack),
+      difficulty: this.selectedDifficulty,
+      p1Character: this.selectedP1,
+      p2Character: this.selectedP2,
+      rig: { ...this.progress.rig },
+      labDimension: this.selectedLabDim,
+      laps: 3,
+      gpRaceIndex: gpRaceIdx,
+      gpScores,
+    };
+  }
+
+  private render(): void {
+    const lang = this.progress.settings.language;
+    const tr = t(lang);
+
+    if (this.viewState === 'hidden') {
+      this.root.innerHTML = '';
+      return;
+    }
+
+    if (this.viewState === 'paused') {
+      this.root.innerHTML = `
+        <div class="results-backdrop">
+          <div class="modal-box chamfer-card">
+            <h2 class="display-font" style="font-size:1.5rem;font-weight:900;letter-spacing:0.06em;">${tr.pause.title}</h2>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <button class="btn btn-primary" data-act="resume">${tr.pause.resume}</button>
+              <button class="btn" data-act="restart">${tr.pause.restart}</button>
+              <button class="btn" data-act="open-a11y">${renderUiIcon('a11y', 15)} ${tr.accessibility}</button>
+              <button class="btn" data-act="quit">${tr.pause.quit}</button>
+            </div>
+          </div>
+          ${this.showAccessibilityModal ? this.renderA11yModalHtml() : ''}
+        </div>
+      `;
+      this.bindEvents();
+      return;
+    }
+
+    if (this.viewState === 'results' && this.lastSummary) {
+      const s = this.lastSummary;
+      const gpIdx = s.config.gpRaceIndex ?? 0;
+      const nextTrackId =
+        s.config.mode === 'grand_prix' && gpIdx < GRAND_PRIX_ORDER.length - 1
+          ? GRAND_PRIX_ORDER[gpIdx + 1]
+          : null;
+      const bestLapStr = s.bestLapSec > 0 ? `${s.bestLapSec.toFixed(2)}s` : '--';
+      const warpPass = s.telemetry.maxWarpFrameMs <= 33;
+
+      this.root.innerHTML = `
+        <div class="results-backdrop">
+          <div class="results-box chamfer-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+              <div>
+                <h2 class="display-font" style="font-size:1.55rem;font-weight:900;letter-spacing:0.06em;">
+                  ${s.gpTotals ? tr.results.gpTitle : tr.results.title}
+                </h2>
+                <div class="choice-desc">
+                  ${tr.modes[s.config.mode].name} · ${tr.tracks[s.config.trackId].name}
+                </div>
+              </div>
+              <div class="pill-badge mono">
+                ${renderUiIcon('lumen', 14, 'var(--accent)')}
+                <span>+${s.earnedLumen} ${tr.lumen} (${this.progress.lumen})</span>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <div class="pill-badge mono">${tr.results.bestLap}: ${bestLapStr} ${s.isNewRecord ? '★ ' + tr.results.newRecord : ''}</div>
+              <div class="pill-badge mono">F3 Warp Spike: ${s.telemetry.maxWarpFrameMs.toFixed(1)} ms (${warpPass ? 'OK < 33ms' : 'HEAVY'})</div>
+            </div>
+
+            <table class="standings-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>${tr.results.racer}</th>
+                  <th>${s.config.mode === 'fragmen_rush' ? tr.hud.fragmen : tr.results.timeCol}</th>
+                  ${s.gpTotals ? `<th>${tr.results.gpPoints}</th>` : ''}
+                </tr>
+              </thead>
+              <tbody>
+                ${s.standings
+                  .map((r, i) => {
+                    const gpPts = s.gpTotals?.find((g) => g.characterId === r.characterId)?.points;
+                    return `
+                      <tr class="${r.isHuman ? 'is-human' : ''}">
+                        <td class="mono">${i + 1}</td>
+                        <td>${r.name}</td>
+                        <td class="mono">${
+                          s.config.mode === 'fragmen_rush'
+                            ? `${r.scoreFragmen}`
+                            : `${r.finishTimeSec.toFixed(2)}s`
+                        }</td>
+                        ${s.gpTotals ? `<td class="mono">${gpPts ?? 0} ${tr.results.pointsUnit}</td>` : ''}
+                      </tr>
+                    `;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+
+            <div>
+              <div class="section-label">${tr.results.telemetryTitle}</div>
+              <div class="telemetry-grid">
+                <div class="tele-cell">Mini-Turbo 1: <b class="mono">${
+                  s.telemetry.firstMiniTurboSec !== null ? s.telemetry.firstMiniTurboSec.toFixed(1) + 's' : '--'
+                }</b></div>
+                <div class="tele-cell">Seam Graze: <b class="mono">${s.telemetry.seamGrazeCount}×</b></div>
+                <div class="tele-cell">Air Tricks: <b class="mono">${s.telemetry.airTrickCount}×</b></div>
+                <div class="tele-cell">Prism Burst (Gate): <b class="mono">${s.telemetry.gateConversions}×</b></div>
+                <div class="tele-cell">Max Hold Item: <b class="mono">${s.telemetry.itemHoldMaxSec.toFixed(1)}s</b></div>
+                <div class="tele-cell">Item Basi Auto-Pop: <b class="mono">${s.telemetry.staleAutoPops}×</b></div>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap;">
+              <button class="btn" data-act="back-menu">${tr.results.backToMenu}</button>
+              <button class="btn" data-act="play-again">${tr.results.playAgain}</button>
+              ${
+                nextTrackId
+                  ? `<button class="btn btn-primary" data-act="gp-next">${tr.results.nextRacePrefix}: ${tr.tracks[nextTrackId].name}</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        </div>
+      `;
+      this.bindEvents();
+      return;
+    }
+
+    if (this.viewState === 'showroom') {
+      const dims: DimensionId[] = ['base', ...ALL_PLAYABLE_DIMENSIONS];
+      const actions: ShowroomAction[] = ['idle', 'drift', 'boost', 'glider', 'trick'];
+      this.root.innerHTML = `
+        <div class="showroom-shell">
+          <div class="menu-topbar showroom-topbar">
+            <div>
+              <div class="brand-title">${tr.gameTitle}</div>
+              <div class="brand-sub">${tr.showroomHint}</div>
+            </div>
+            <div class="topbar-actions">
+              <button class="btn" data-act="close-showroom">${renderUiIcon('back', 14)} ${tr.showroomBack}</button>
+              <button class="btn btn-primary" data-act="start-race">${tr.play} ${renderUiIcon('play', 14, '#0b0e16')}</button>
+            </div>
+          </div>
+
+          <div class="showroom-dock chamfer-card">
+            <div class="dock-row">
+              <span class="section-label" style="margin:0 8px 0 0;">VIEW</span>
+              <button class="btn ${this.showroomView === 'kart' ? 'btn-active' : ''}" data-showroom-view="kart">${renderUiIcon('showroom', 14)} ${tr.showroomKartView}</button>
+              ${TRACK_LIST.map(
+                (tk) => `
+                <button class="btn ${this.showroomView === 'track' && this.selectedTrack === tk.id ? 'btn-active' : ''}" data-showroom-track="${tk.id}">
+                  ${tr.showroomFlyover}: ${tr.tracks[tk.id].name}
+                </button>
+              `,
+              ).join('')}
+            </div>
+
+            ${
+              this.showroomView === 'kart'
+                ? `<div class="dock-row">
+                    <span class="section-label" style="margin:0 8px 0 0;">KART</span>
+                    ${CHARACTER_LIST.map(
+                      (c) => `
+                      <button class="btn ${this.selectedP1 === c.id ? 'btn-active' : ''}" style="border-left:3px solid ${c.primaryColor};padding:5px 10px;" data-showroom-char="${c.id}">
+                        ${c.id.toUpperCase()}
+                      </button>
+                    `,
+                    ).join('')}
+                    <span class="section-label" style="margin:0 8px 0 12px;">AKSI</span>
+                    ${actions
+                      .map(
+                        (a) => `
+                      <button class="btn ${this.showroomAction === a ? 'btn-active' : ''}" style="padding:5px 10px;text-transform:uppercase;" data-showroom-action="${a}">
+                        ${a}
+                      </button>
+                    `,
+                      )
+                      .join('')}
+                  </div>
+                  <div class="dock-row">
+                    <span class="section-label" style="margin:0 6px 0 0;">${renderUiIcon('wheel', 13)} ${tr.wheelsLabel}</span>
+                    ${WHEEL_PART_LIST.map(
+                      (w) => `
+                      <button class="btn ${this.progress.rig.wheels === w ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.78rem;" data-rig-wheels="${w}">
+                        ${tr.wheels[w].name}
+                      </button>
+                    `,
+                    ).join('')}
+                    <span class="section-label" style="margin:0 6px 0 10px;">${renderUiIcon('wing', 13)} ${tr.wingLabel}</span>
+                    ${WING_PART_LIST.map(
+                      (w) => `
+                      <button class="btn ${this.progress.rig.wing === w ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.78rem;" data-rig-wing="${w}">
+                        ${tr.wings[w].name}
+                      </button>
+                    `,
+                    ).join('')}
+                    <span class="section-label" style="margin:0 6px 0 10px;">${renderUiIcon('paint', 13)} ${tr.trimLabel}</span>
+                    ${TRIM_PALETTE_LIST.map(
+                      (tm) => `
+                      <button class="btn ${this.progress.rig.trim === tm ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.78rem;" data-rig-trim="${tm}">
+                        <span class="swatch-dot" style="background:${TRIM_PALETTES[tm].swatch}"></span>
+                        ${tr.trims[tm]}
+                      </button>
+                    `,
+                    ).join('')}
+                  </div>`
+                : ''
+            }
+
+            <div class="dock-row">
+              <span class="section-label" style="margin:0 8px 0 0;">DIMENSI</span>
+              ${dims
+                .map(
+                  (d) => `
+                <button class="btn ${this.showroomDim === d ? 'btn-active' : ''}" style="border-left:3px solid ${DIMENSIONS[d].palette.accent};padding:5px 10px;" data-showroom-dim="${d}">
+                  ${renderDimensionIcon(d, DIMENSIONS[d].palette.accent, 13)}
+                  ${tr.dimensions[d].name}
+                </button>
+              `,
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      `;
+      this.bindEvents();
+      return;
+    }
+
+    // MAIN MENU + HERO-CENTRIC TABBED GARAGE
+    const activeChar = CHARACTERS[this.selectedP1];
+    const activeStats = computeEffectiveStats(activeChar.archetype, this.progress.rig);
+    const activeLoadout = this.progress.loadouts[this.progress.activeLoadoutIndex];
+    const recordKey = `${this.selectedTrack}_${this.selectedMode === 'time_attack' ? this.selectedLabDim : 'base'}`;
+    const bestMs = this.progress.bestLaps[recordKey];
+
+    this.root.innerHTML = `
+      <div class="menu-shell">
+        <div class="menu-topbar">
+          <div>
+            <div class="brand-title">${tr.gameTitle}</div>
+            <div class="brand-sub">${tr.subtitle}</div>
+          </div>
+          <div class="topbar-actions">
+            <div class="pill-badge mono">
+              ${renderUiIcon('lumen', 14, 'var(--accent)')}
+              <span>${this.progress.lumen} ${tr.lumen}</span>
+            </div>
+            <button class="btn btn-active" data-act="open-showroom">${renderUiIcon('showroom', 15)} ${tr.showroomBtn}</button>
+            <button class="btn" data-act="toggle-lang">${renderUiIcon('globe', 15)} ${lang === 'id' ? 'ID → EN' : 'EN → ID'}</button>
+            <button class="btn" data-act="open-controls">${renderUiIcon('controls', 15)} ${tr.controls}</button>
+            <button class="btn" data-act="open-a11y">${renderUiIcon('a11y', 15)} ${tr.accessibility}</button>
+          </div>
+        </div>
+
+        <div class="menu-body">
+          <!-- Left Tabbed Dock (leaves right 55%+ clear for 3D Kart Showcase) -->
+          <div class="menu-dock-left">
+            <div class="menu-tabs" role="tablist">
+              <button class="tab-btn ${this.menuTab === 'race' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'race'}" data-tab="race">
+                ${renderUiIcon('flag', 14)} ${tr.tabs.race}
+              </button>
+              <button class="tab-btn ${this.menuTab === 'rig' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'rig'}" data-tab="rig">
+                ${renderUiIcon('wheel', 14)} ${tr.tabs.rig}
+              </button>
+              <button class="tab-btn ${this.menuTab === 'lensa' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'lensa'}" data-tab="lensa">
+                ${renderUiIcon('gem', 14)} ${tr.tabs.lensa}
+              </button>
+            </div>
+
+            ${this.menuTab === 'race' ? this.renderRaceTabHtml(tr, bestMs) : ''}
+            ${this.menuTab === 'rig' ? this.renderRigTabHtml(tr) : ''}
+            ${this.menuTab === 'lensa' ? this.renderLensaTabHtml(tr, activeLoadout) : ''}
+          </div>
+
+          <!-- Right Hero Overlay: Effective Stats & Start CTA -->
+          <div class="hero-right-cta">
+            <div class="turntable-info chamfer-card">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;">
+                <h3 class="display-font" style="font-size:1.3rem;font-weight:900;">${this.selectedP1.toUpperCase()}</h3>
+                <span class="choice-desc">${tr.archetypes[activeChar.archetype]} · 28 PTS</span>
+              </div>
+              <div class="choice-desc" style="margin-bottom:6px;">
+                ${tr.wheels[this.progress.rig.wheels].name} · ${tr.wings[this.progress.rig.wing].name} · ${tr.trims[this.progress.rig.trim]}
+              </div>
+              <div class="stat-bars">
+                ${this.renderStatBar('Lesat', activeStats.speed)}
+                ${this.renderStatBar('Sentak', activeStats.accel)}
+                ${this.renderStatBar('Lincah', activeStats.handling)}
+                ${this.renderStatBar('Kokoh', activeStats.power)}
+                ${this.renderStatBar('Dorong', activeStats.boost)}
+              </div>
+            </div>
+            <button class="btn btn-primary chamfer-card" data-act="start-race">
+              <span>${tr.play}</span>
+              ${renderUiIcon('play', 16, '#0b0e16')}
+            </button>
+          </div>
+        </div>
+
+        <div class="choice-desc menu-footer" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift & Air Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
+          <span>Prisma Datar v0.4 · 60 Hz Kinematic Sim</span>
+        </div>
+      </div>
+
+      ${this.showAccessibilityModal ? this.renderA11yModalHtml() : ''}
+      ${this.showControlsModal ? this.renderControlsModalHtml() : ''}
+    `;
+
+    this.bindEvents();
+  }
+
+  private renderRaceTabHtml(tr: ReturnType<typeof t>, bestMs: number | undefined): string {
+    return `
+      <div class="menu-card chamfer-card">
+        <div class="section-label">${renderUiIcon('flag', 13)} ${tr.selectMode}</div>
+        <div class="grid-2">
+          ${(['quick_race', 'grand_prix', 'time_attack', 'split_screen', 'fragmen_rush'] as GameMode[])
+            .map(
+              (m) => `
+            <button class="choice-card ${this.selectedMode === m ? 'selected' : ''}" data-mode="${m}">
+              <div class="choice-title">
+                <span>${tr.modes[m].name}</span>
+                ${renderUiIcon(MODE_ICON_MAP[m], 14, 'var(--accent)')}
+              </div>
+              <div class="choice-desc">${tr.modes[m].desc}</div>
+            </button>
+          `,
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="menu-card chamfer-card">
+        <div class="section-label">${tr.selectTrack}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${TRACK_LIST.map(
+            (tk) => `
+            <button class="choice-card ${this.selectedTrack === tk.id ? 'selected' : ''}" data-track="${tk.id}">
+              <div class="choice-title">
+                <span>${tr.tracks[tk.id].name}</span>
+                <span class="biome-tag">${tr.biomes[tk.biome]}</span>
+              </div>
+              <div class="choice-desc">${tr.tracks[tk.id].desc}</div>
+            </button>
+          `,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="menu-card chamfer-card">
+        <div class="section-label">${
+          this.selectedMode === 'time_attack' ? tr.selectLabDim : tr.selectDifficulty
+        }</div>
+        ${
+          this.selectedMode === 'time_attack'
+            ? `<div class="grid-2">
+                ${(['base', ...ALL_PLAYABLE_DIMENSIONS] as DimensionId[])
+                  .map(
+                    (d) => `
+                  <button class="choice-card ${this.selectedLabDim === d ? 'selected' : ''}" data-labdim="${d}" style="border-left:3px solid ${DIMENSIONS[d].palette.accent};">
+                    <div class="choice-title" style="font-size:0.79rem;justify-content:flex-start;">
+                      ${renderDimensionIcon(d, DIMENSIONS[d].palette.accent, 13)}
+                      <span>${tr.dimensions[d].name}</span>
+                    </div>
+                  </button>
+                `,
+                  )
+                  .join('')}
+              </div>`
+            : `<div class="grid-2">
+                ${(['santai', 'normal', 'cepat', 'master'] as AiDifficulty[])
+                  .map(
+                    (diff) => `
+                  <button class="choice-card ${this.selectedDifficulty === diff ? 'selected' : ''}" data-diff="${diff}">
+                    <div class="choice-title">${tr.difficulties[diff]}</div>
+                  </button>
+                `,
+                  )
+                  .join('')}
+              </div>`
+        }
+        ${
+          bestMs
+            ? `<div class="choice-desc mono" style="margin-top:4px;">${tr.results.bestLap}: ${(bestMs / 1000).toFixed(2)}s</div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  private renderRigTabHtml(tr: ReturnType<typeof t>): string {
+    return `
+      <div class="menu-card chamfer-card">
+        <div class="section-label">${tr.selectCharacter}</div>
+        <div class="grid-3">
+          ${CHARACTER_LIST.map(
+            (c) => `
+            <button class="choice-card ${this.selectedP1 === c.id ? 'selected' : ''}" data-p1="${c.id}" style="border-left:4px solid ${c.primaryColor};">
+              <div class="choice-title">${c.id.toUpperCase()}</div>
+              <div class="choice-desc">${tr.archetypes[c.archetype]}</div>
+            </button>
+          `,
+          ).join('')}
+        </div>
+        ${
+          this.selectedMode === 'split_screen'
+            ? `
+          <div class="section-label" style="margin-top:6px;">${tr.selectP2Character}</div>
+          <div class="grid-3">
+            ${CHARACTER_LIST.map(
+              (c) => `
+              <button class="choice-card ${this.selectedP2 === c.id ? 'selected' : ''}" data-p2="${c.id}" style="border-left:4px solid ${c.primaryColor};">
+                <div class="choice-title">${c.id.toUpperCase()}</div>
+              </button>
+            `,
+            ).join('')}
+          </div>
+        `
+            : ''
+        }
+      </div>
+
+      <div class="menu-card chamfer-card">
+        <div class="section-label">${renderUiIcon('wheel', 13)} ${tr.rigTitle}</div>
+
+        <div class="choice-desc" style="font-weight:800;color:var(--light);">${tr.wheelsLabel}</div>
+        <div class="grid-3">
+          ${WHEEL_PART_LIST.map(
+            (w) => `
+            <button class="choice-card ${this.progress.rig.wheels === w ? 'selected' : ''}" data-rig-wheels="${w}">
+              <div class="choice-title" style="font-size:0.78rem;">${tr.wheels[w].name}</div>
+              <div class="choice-desc mono" style="font-size:0.69rem;">${tr.wheels[w].delta}</div>
+            </button>
+          `,
+          ).join('')}
+        </div>
+
+        <div class="choice-desc" style="font-weight:800;color:var(--light);margin-top:4px;">${tr.wingLabel}</div>
+        <div class="grid-3">
+          ${WING_PART_LIST.map(
+            (w) => `
+            <button class="choice-card ${this.progress.rig.wing === w ? 'selected' : ''}" data-rig-wing="${w}">
+              <div class="choice-title" style="font-size:0.78rem;">${tr.wings[w].name}</div>
+              <div class="choice-desc mono" style="font-size:0.69rem;">${tr.wings[w].delta}</div>
+            </button>
+          `,
+          ).join('')}
+        </div>
+
+        <div class="choice-desc" style="font-weight:800;color:var(--light);margin-top:4px;">${tr.trimLabel}</div>
+        <div class="grid-2">
+          ${TRIM_PALETTE_LIST.map(
+            (tm) => `
+            <button class="choice-card ${this.progress.rig.trim === tm ? 'selected' : ''}" data-rig-trim="${tm}">
+              <div class="choice-title" style="font-size:0.78rem;justify-content:flex-start;">
+                <span class="swatch-dot" style="background:${TRIM_PALETTES[tm].swatch}"></span>
+                <span>${tr.trims[tm]}</span>
+              </div>
+            </button>
+          `,
+          ).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderLensaTabHtml(tr: ReturnType<typeof t>, activeLoadout: PlayerProgress['loadouts'][number]): string {
+    return `
+      <div class="menu-card chamfer-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div class="section-label" style="margin:0;">${tr.lensaTitle}</div>
+          <div style="display:flex;gap:4px;">
+            ${[0, 1, 2, 3, 4]
+              .map(
+                (idx) => `
+              <button class="btn ${this.progress.activeLoadoutIndex === idx ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.75rem;" data-loadout="${idx}">
+                #${idx + 1}
+              </button>
+            `,
+              )
+              .join('')}
+          </div>
+        </div>
+        ${(['laju', 'tempur', 'spektrum'] as LensSlot[])
+          .map(
+            (slot) => `
+          <div class="lens-slot-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="section-label" style="margin:0;">${tr.lensSlots[slot]}</span>
+              ${this.renderLensUpgradeBtn(activeLoadout[slot], tr)}
+            </div>
+            <div class="lens-options">
+              ${LENSES_BY_SLOT[slot]
+                .map((lens) => {
+                  const isSel = activeLoadout[slot] === lens.id;
+                  const tier = this.progress.lensTiers[lens.id];
+                  const iconColor = lens.affinityDimension
+                    ? DIMENSIONS[lens.affinityDimension].palette.accent
+                    : 'var(--accent)';
+                  return `
+                  <button class="lens-btn ${isSel ? 'selected' : ''}" data-slot="${slot}" data-lens="${lens.id}">
+                    <div style="display:flex;justify-content:space-between;width:100%;font-weight:800;align-items:center;gap:4px;">
+                      <span style="display:inline-flex;align-items:center;gap:5px;">
+                        ${renderLensIcon(lens.id, iconColor, 14)}
+                        <span>${tr.lenses[lens.id].name}</span>
+                      </span>
+                      <span class="mono" style="color:var(--accent);font-size:0.68rem;">[${tr.tiers[tier]}]</span>
+                    </div>
+                    <span style="font-size:0.69rem;color:var(--text-muted);">${tr.lenses[lens.id].desc}</span>
+                  </button>
+                `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `,
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
+  private renderLensUpgradeBtn(lensId: LensId, tr: ReturnType<typeof t>): string {
+    const tier = this.progress.lensTiers[lensId];
+    const cost = LENS_UPGRADE_COST[tier];
+    if (cost === null) {
+      return `<span class="mono" style="font-size:0.72rem;color:#f0e442;">★ ${tr.maxTier}</span>`;
+    }
+    const canAfford = this.progress.lumen >= cost;
+    return `<button class="btn" style="padding:3px 8px;font-size:0.72rem;opacity:${canAfford ? 1 : 0.45};" data-upgrade="${lensId}">
+      ${tr.upgrade} (${cost})
+    </button>`;
+  }
+
+  private renderStatBar(label: string, val: number): string {
+    const pct = Math.min(100, (val / 10) * 100);
+    return `
+      <div class="stat-row">
+        <span>${label}</span>
+        <div class="stat-track"><div class="stat-fill" style="width:${pct}%"></div></div>
+        <span class="mono">${val}</span>
+      </div>
+    `;
+  }
+
+  private renderA11yModalHtml(): string {
+    const s = this.progress.settings;
+    const tr = t(s.language);
+    return `
+      <div class="modal-backdrop" data-act="close-modals">
+        <div class="modal-box chamfer-card" onclick="event.stopPropagation()">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 class="display-font" style="font-size:1.15rem;font-weight:900;">${tr.accessibility}</h3>
+            <button class="btn" aria-label="Close" data-act="close-modals">✕</button>
+          </div>
+          <label class="setting-row">
+            <span>${tr.colorblindLabel}</span>
+            <input type="checkbox" class="toggle-input" data-set="colorblindMode" ${s.colorblindMode ? 'checked' : ''} />
+          </label>
+          <label class="setting-row">
+            <span>${tr.highContrastLabel}</span>
+            <input type="checkbox" class="toggle-input" data-set="highContrast" ${s.highContrast ? 'checked' : ''} />
+          </label>
+          <label class="setting-row">
+            <span>${tr.reducedMotionLabel}</span>
+            <input type="checkbox" class="toggle-input" data-set="reducedMotion" ${s.reducedMotion ? 'checked' : ''} />
+          </label>
+          <label class="setting-row">
+            <span>${tr.autoGasLabel}</span>
+            <input type="checkbox" class="toggle-input" data-set="autoGas" ${s.autoGas ? 'checked' : ''} />
+          </label>
+          <label class="setting-row">
+            <span>${tr.steerAssistLabel}</span>
+            <input type="checkbox" class="toggle-input" data-set="steerAssist" ${s.steerAssist ? 'checked' : ''} />
+          </label>
+          <label class="setting-row">
+            <span>${tr.hudScaleLabel}: <b class="mono">${Math.round(s.hudScale * 100)}%</b></span>
+            <input type="range" class="range-input" min="0.8" max="1.5" step="0.05" value="${s.hudScale}" data-range="hudScale" />
+          </label>
+          <label class="setting-row">
+            <span>${tr.musicVolLabel}: <b class="mono">${Math.round(s.musicVolume * 100)}%</b></span>
+            <input type="range" class="range-input" min="0" max="1" step="0.05" value="${s.musicVolume}" data-range="musicVolume" />
+          </label>
+          <label class="setting-row">
+            <span>${tr.sfxVolLabel}: <b class="mono">${Math.round(s.sfxVolume * 100)}%</b></span>
+            <input type="range" class="range-input" min="0" max="1" step="0.05" value="${s.sfxVolume}" data-range="sfxVolume" />
+          </label>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderControlsModalHtml(): string {
+    const tr = t(this.progress.settings.language);
+    const c = tr.controlsModal;
+    return `
+      <div class="modal-backdrop" data-act="close-modals">
+        <div class="modal-box chamfer-card" onclick="event.stopPropagation()">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 class="display-font" style="font-size:1.15rem;font-weight:900;">${tr.controls}</h3>
+            <button class="btn" aria-label="Close" data-act="close-modals">✕</button>
+          </div>
+          <div style="font-size:0.88rem;line-height:1.7;">
+            <p><b>${c.p1Title}</b></p>
+            <p>• ${c.p1Drive}</p>
+            <p>• ${c.p1Drift}</p>
+            <p>• ${c.p1Item}</p>
+            <p>• ${c.p1Vote}</p>
+            <hr style="margin:10px 0;border-color:rgba(255,255,255,0.12);" />
+            <p><b>${c.p2Title}</b></p>
+            <p>• ${c.p2Line1}</p>
+            <p>• ${c.p2Line2}</p>
+            <hr style="margin:10px 0;border-color:rgba(255,255,255,0.12);" />
+            <p><b>${c.sysTitle}</b> ${c.sysLine}</p>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private bindEvents(): void {
+    this.root.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.menuTab = el.dataset.tab as 'race' | 'rig' | 'lensa';
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedMode = el.dataset.mode as GameMode;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-track]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedTrack = el.dataset.track as TrackId;
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-diff]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedDifficulty = el.dataset.diff as AiDifficulty;
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-labdim]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedLabDim = el.dataset.labdim as DimensionId;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-p1]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedP1 = el.dataset.p1 as CharacterId;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-p2]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedP2 = el.dataset.p2 as CharacterId;
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-rig-wheels]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.progress.rig.wheels = el.dataset.rigWheels as WheelPartId;
+        saveProgress(this.progress);
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-rig-wing]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.progress.rig.wing = el.dataset.rigWing as WingPartId;
+        saveProgress(this.progress);
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-rig-trim]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.progress.rig.trim = el.dataset.rigTrim as TrimPaletteId;
+        saveProgress(this.progress);
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-loadout]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.progress.activeLoadoutIndex = Number(el.dataset.loadout);
+        saveProgress(this.progress);
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-lens]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const slot = el.dataset.slot as LensSlot;
+        const lens = el.dataset.lens as LensId;
+        this.progress.loadouts[this.progress.activeLoadoutIndex][slot] = lens;
+        saveProgress(this.progress);
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-upgrade]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const lens = el.dataset.upgrade as LensId;
+        tryUpgradeLens(this.progress, lens);
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const act = el.dataset.act;
+        if (act === 'toggle-lang') {
+          this.progress.settings.language = this.progress.settings.language === 'id' ? 'en' : 'id';
+          saveProgress(this.progress);
+          this.render();
+        } else if (act === 'open-showroom') {
+          this.viewState = 'showroom';
+          this.notifyPreview();
+          this.render();
+        } else if (act === 'close-showroom') {
+          this.viewState = 'menu';
+          this.notifyPreview();
+          this.render();
+        } else if (act === 'open-a11y') {
+          this.showAccessibilityModal = true;
+          this.render();
+        } else if (act === 'open-controls') {
+          this.showControlsModal = true;
+          this.render();
+        } else if (act === 'close-modals') {
+          this.showAccessibilityModal = false;
+          this.showControlsModal = false;
+          this.render();
+        } else if (act === 'start-race') {
+          this.hideAll();
+          this.callbacks.onStartRace(this.buildRaceConfig());
+        } else if (act === 'resume') {
+          this.hideAll();
+          this.callbacks.onResumeRace();
+        } else if (act === 'restart') {
+          this.hideAll();
+          this.callbacks.onRestartRace();
+        } else if (act === 'quit' || act === 'back-menu') {
+          this.callbacks.onReturnToMenu();
+        } else if (act === 'play-again') {
+          this.hideAll();
+          this.callbacks.onRestartRace();
+        } else if (act === 'gp-next' && this.lastSummary) {
+          const nextIdx = (this.lastSummary.config.gpRaceIndex ?? 0) + 1;
+          const nextTrack = GRAND_PRIX_ORDER[nextIdx] ?? GRAND_PRIX_ORDER[0];
+          this.hideAll();
+          this.callbacks.onStartRace(
+            this.buildRaceConfig(nextTrack, this.lastSummary.config.gpScores, nextIdx),
+          );
+        }
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-showroom-view]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.showroomView = el.dataset.showroomView as 'kart' | 'track';
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-showroom-track]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.showroomView = 'track';
+        this.selectedTrack = el.dataset.showroomTrack as TrackId;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-showroom-char]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedP1 = el.dataset.showroomChar as CharacterId;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-showroom-dim]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.showroomDim = el.dataset.showroomDim as DimensionId;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-showroom-action]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.showroomAction = el.dataset.showroomAction as ShowroomAction;
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLInputElement>('[data-set]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const key = inp.dataset.set as
+          | 'colorblindMode'
+          | 'highContrast'
+          | 'reducedMotion'
+          | 'autoGas'
+          | 'steerAssist';
+        this.progress.settings[key] = inp.checked;
+        saveProgress(this.progress);
+        this.applyBodyAccessibilityAttrs();
+        this.callbacks.onSettingsChanged();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLInputElement>('[data-range]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const key = inp.dataset.range as 'hudScale' | 'musicVolume' | 'sfxVolume';
+        this.progress.settings[key] = Number(inp.value);
+        saveProgress(this.progress);
+        this.applyBodyAccessibilityAttrs();
+        this.callbacks.onSettingsChanged();
+        this.render();
+      });
+    });
+  }
+}
