@@ -188,4 +188,50 @@ describe('Vehicle Archetypes, Drift, Seam Graze & 2-Layer Spectrum Lenses', () =
     expect(inside.driftMult).toBeCloseTo(1.06, 4);
     expect(inside.gripOffset).toBeCloseTo(0.25, 4);
   });
+
+  it('pulls Fragmen pickups from up to 18m when magnetTimer is active', () => {
+    const track = new TrackGeometryModel(TRACKS.lembah_prisma);
+    const settings = createDefaultSettings();
+
+    const noMagnet = makeTestRacer({ s: 50, d: 0, magnetTimer: 0, fragmen: 0, scoreFragmen: 0 });
+    const farFragsNoMag = [{ id: 1, s: 50, d: 14, active: true, respawnTimer: 0 }];
+    stepRacerPhysics({
+      racer: noMagnet,
+      input: { throttle: 0, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: farFragsNoMag,
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    expect(farFragsNoMag[0].active).toBe(true);
+    expect(noMagnet.fragmen).toBe(0);
+
+    const withMagnet = makeTestRacer({ s: 50, d: 0, magnetTimer: 4.0, fragmen: 0, scoreFragmen: 0 });
+    const farFragsMag = [{ id: 2, s: 50, d: 14, active: true, respawnTimer: 0 }];
+    const evt = stepRacerPhysics({
+      racer: withMagnet,
+      input: { throttle: 0, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: farFragsMag,
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    expect(farFragsMag[0].active).toBe(false);
+    expect(evt.fragmenCollected).toBe(1);
+    expect(withMagnet.fragmen).toBe(1);
+  });
 });
