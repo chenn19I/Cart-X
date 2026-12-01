@@ -1,7 +1,6 @@
 import {
   CHARACTER_LIST,
   CHARACTERS,
-  computeEffectiveStats,
   TRIM_PALETTE_LIST,
   TRIM_PALETTES,
   WHEEL_PART_LIST,
@@ -11,6 +10,7 @@ import { ALL_PLAYABLE_DIMENSIONS, DIMENSIONS } from '../data/dimensions';
 import { t } from '../data/i18n';
 import { LENS_UPGRADE_COST, LENSES, LENSES_BY_SLOT } from '../data/lenses';
 import { GRAND_PRIX_CUPS, TRACK_LIST } from '../data/tracks';
+import { computeVehicleStats, DEFAULT_VEHICLE_ID, VEHICLE_LIST, VEHICLES } from '../data/vehicles';
 import type { RaceFinishSummary, ShowcaseOptions } from '../game/engine';
 import { getConnectedGamepadCount } from '../game/gamepad';
 import type { ShowroomAction } from '../game/meshes';
@@ -28,6 +28,8 @@ import type {
   RaceConfig,
   TrackId,
   TrimPaletteId,
+  VehicleArchetypeId,
+  VehicleId,
   WheelPartId,
   WingPartId,
 } from '../game/types';
@@ -35,6 +37,7 @@ import { renderDimensionIcon, renderLensIcon, renderUiIcon, UiIconName } from '.
 
 export interface MenuCallbacks {
   onShowcaseChanged: (opts: ShowcaseOptions) => void;
+  onUiClick?: (kind: 'select' | 'tab' | 'start') => void;
   onSettingsChanged: () => void;
   onStartRace: (config: RaceConfig) => void;
   onResumeRace: () => void;
@@ -56,13 +59,15 @@ export class MenuController {
   private progress: PlayerProgress;
   private callbacks: MenuCallbacks;
 
-  private menuTab: 'race' | 'rig' | 'lensa' = 'race';
+  private menuTab: 'race' | 'driver' | 'vehicle' | 'lensa' = 'race';
   private selectedMode: GameMode = 'quick_race';
   private selectedCup: CupId = 'prism_cup';
   private selectedTrack: TrackId = 'lembah_prisma';
   private selectedDifficulty: AiDifficulty = 'normal';
   private selectedP1: CharacterId = 'ratri';
   private selectedP2: CharacterId = 'kirana';
+  private selectedVehicle: VehicleId = DEFAULT_VEHICLE_ID;
+  private vehicleFilter: VehicleArchetypeId | 'all' = 'all';
   private selectedLabDim: DimensionId = 'kawah';
 
   private showroomView: 'kart' | 'track' = 'kart';
@@ -78,6 +83,7 @@ export class MenuController {
     this.root = root;
     this.progress = progress;
     this.callbacks = callbacks;
+    this.selectedVehicle = progress.vehicleId ?? CHARACTERS[this.selectedP1].defaultVehicle;
     this.applyBodyAccessibilityAttrs();
     window.addEventListener('keydown', this.handleEscapeModal);
     window.addEventListener('gamepadconnected', this.handleGamepadChange);
@@ -117,6 +123,7 @@ export class MenuController {
   enterShowroom(opts?: Partial<ShowcaseOptions>): void {
     if (opts?.view) this.showroomView = opts.view;
     if (opts?.charId) this.selectedP1 = opts.charId;
+    if (opts?.vehicleId) this.selectedVehicle = opts.vehicleId;
     if (opts?.dimId) this.showroomDim = opts.dimId;
     if (opts?.trackId) this.selectedTrack = opts.trackId;
     if (opts?.action) this.showroomAction = opts.action;
@@ -149,6 +156,7 @@ export class MenuController {
       this.callbacks.onShowcaseChanged({
         view: this.showroomView,
         charId: this.selectedP1,
+        vehicleId: this.selectedVehicle,
         dimId: this.showroomDim,
         trackId: this.selectedTrack,
         action: this.showroomAction,
@@ -159,6 +167,7 @@ export class MenuController {
       this.callbacks.onShowcaseChanged({
         view: 'kart',
         charId: this.selectedP1,
+        vehicleId: this.selectedVehicle,
         dimId: previewDim,
         trackId: this.selectedTrack,
         action: 'idle',
@@ -182,6 +191,8 @@ export class MenuController {
       difficulty: this.selectedDifficulty,
       p1Character: this.selectedP1,
       p2Character: this.selectedP2,
+      p1Vehicle: this.selectedVehicle,
+      p2Vehicle: CHARACTERS[this.selectedP2].defaultVehicle,
       rig: { ...this.progress.rig },
       labDimension: this.selectedLabDim,
       laps: 3,
@@ -323,7 +334,7 @@ export class MenuController {
 
     if (this.viewState === 'showroom') {
       const dims: DimensionId[] = ['base', ...ALL_PLAYABLE_DIMENSIONS];
-      const actions: ShowroomAction[] = ['idle', 'drift', 'boost', 'glider', 'trick'];
+      const actions: ShowroomAction[] = ['idle', 'drift', 'boost', 'glider', 'trick', 'ability'];
       this.root.innerHTML = `
         <div class="showroom-shell">
           <div class="menu-topbar showroom-topbar">
@@ -353,24 +364,34 @@ export class MenuController {
             ${
               this.showroomView === 'kart'
                 ? `<div class="dock-row">
-                    <span class="section-label" style="margin:0 8px 0 0;">KART</span>
+                    <span class="section-label" style="margin:0 8px 0 0;">DRIVER</span>
                     ${CHARACTER_LIST.map(
                       (c) => `
-                      <button class="btn ${this.selectedP1 === c.id ? 'btn-active' : ''}" style="border-left:3px solid ${c.primaryColor};padding:5px 10px;" data-showroom-char="${c.id}">
-                        ${c.id.toUpperCase()}
+                      <button class="btn ${this.selectedP1 === c.id ? 'btn-active' : ''}" style="border-left:3px solid ${c.primaryColor};padding:4px 9px;font-size:0.76rem;" data-showroom-char="${c.id}">
+                        ${tr.characters[c.id].name}
                       </button>
                     `,
                     ).join('')}
-                    <span class="section-label" style="margin:0 8px 0 12px;">AKSI</span>
+                    <span class="section-label" style="margin:0 8px 0 10px;">AKSI</span>
                     ${actions
                       .map(
                         (a) => `
-                      <button class="btn ${this.showroomAction === a ? 'btn-active' : ''}" style="padding:5px 10px;text-transform:uppercase;" data-showroom-action="${a}">
-                        ${a}
+                      <button class="btn ${this.showroomAction === a ? 'btn-active' : ''}" style="padding:4px 9px;font-size:0.75rem;text-transform:uppercase;" data-showroom-action="${a}">
+                        ${a === 'ability' ? tr.showroomAbilityAction : a}
                       </button>
                     `,
                       )
                       .join('')}
+                  </div>
+                  <div class="dock-row">
+                    <span class="section-label" style="margin:0 8px 0 0;">KART</span>
+                    ${VEHICLE_LIST.map(
+                      (v) => `
+                      <button class="btn ${this.selectedVehicle === v.id ? 'btn-active' : ''}" style="border-left:3px solid ${v.accentColor};padding:4px 8px;font-size:0.73rem;" data-showroom-vehicle="${v.id}">
+                        ${tr.vehicles[v.id].name}
+                      </button>
+                    `,
+                    ).join('')}
                   </div>
                   <div class="dock-row">
                     <span class="section-label" style="margin:0 6px 0 0;">${renderUiIcon('wheel', 13)} ${tr.wheelsLabel}</span>
@@ -422,9 +443,10 @@ export class MenuController {
       return;
     }
 
-    // MAIN MENU + HERO-CENTRIC TABBED GARAGE
+    // MAIN MENU + HERO-CENTRIC 4-TAB GARAGE
     const activeChar = CHARACTERS[this.selectedP1];
-    const activeStats = computeEffectiveStats(activeChar.archetype, this.progress.rig);
+    const activeVeh = VEHICLES[this.selectedVehicle] ?? VEHICLES[DEFAULT_VEHICLE_ID];
+    const activeStats = computeVehicleStats(activeVeh.id, this.progress.rig);
     const activeLoadout = this.progress.loadouts[this.progress.activeLoadoutIndex];
     const recordKey = `${this.selectedTrack}_${this.selectedMode === 'time_attack' ? this.selectedLabDim : 'base'}`;
     const bestMs = this.progress.bestLaps[recordKey];
@@ -454,33 +476,44 @@ export class MenuController {
         </div>
 
         <div class="menu-body">
-          <!-- Left Tabbed Dock (leaves right 55%+ clear for 3D Kart Showcase) -->
+          <!-- Left 4-Tab Dock (leaves right 55%+ clear for 3D Kart Showcase) -->
           <div class="menu-dock-left">
-            <div class="menu-tabs" role="tablist">
+            <div class="menu-tabs-4" role="tablist">
               <button class="tab-btn ${this.menuTab === 'race' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'race'}" data-tab="race">
-                ${renderUiIcon('flag', 14)} ${tr.tabs.race}
+                ${renderUiIcon('world', 13)} ${tr.tabs.race}
               </button>
-              <button class="tab-btn ${this.menuTab === 'rig' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'rig'}" data-tab="rig">
-                ${renderUiIcon('wheel', 14)} ${tr.tabs.rig}
+              <button class="tab-btn ${this.menuTab === 'driver' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'driver'}" data-tab="driver">
+                ${renderUiIcon('driver', 13)} ${tr.tabs.driver}
+              </button>
+              <button class="tab-btn ${this.menuTab === 'vehicle' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'vehicle'}" data-tab="vehicle">
+                ${renderUiIcon('kart', 13)} ${tr.tabs.vehicle}
               </button>
               <button class="tab-btn ${this.menuTab === 'lensa' ? 'active' : ''}" role="tab" aria-selected="${this.menuTab === 'lensa'}" data-tab="lensa">
-                ${renderUiIcon('gem', 14)} ${tr.tabs.lensa}
+                ${renderUiIcon('gem', 13)} ${tr.tabs.lensa}
               </button>
             </div>
 
             ${this.menuTab === 'race' ? this.renderRaceTabHtml(tr, bestMs) : ''}
-            ${this.menuTab === 'rig' ? this.renderRigTabHtml(tr) : ''}
+            ${this.menuTab === 'driver' ? this.renderDriverTabHtml(tr) : ''}
+            ${this.menuTab === 'vehicle' ? this.renderVehicleTabHtml(tr) : ''}
             ${this.menuTab === 'lensa' ? this.renderLensaTabHtml(tr, activeLoadout) : ''}
           </div>
 
-          <!-- Right Hero Overlay: Effective Stats & Start CTA -->
+          <!-- Right Hero Overlay: Driver × Vehicle, Ability Card, Effective Stats & Start CTA -->
           <div class="hero-right-cta">
             <div class="turntable-info chamfer-card">
-              <div style="display:flex;justify-content:space-between;align-items:baseline;">
-                <h3 class="display-font" style="font-size:1.3rem;font-weight:900;">${this.selectedP1.toUpperCase()}</h3>
-                <span class="choice-desc">${tr.archetypes[activeChar.archetype]} · 28 PTS</span>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+                <h3 class="display-font" style="font-size:1.18rem;font-weight:900;">${tr.characters[activeChar.id].name.toUpperCase()} × ${tr.vehicles[activeVeh.id].name.toUpperCase()}</h3>
+                <span class="choice-desc">${tr.archetypes[activeVeh.archetype]} · 28 PTS</span>
               </div>
-              <div class="choice-desc" style="margin-bottom:6px;">
+              <div class="ability-card-highlight">
+                <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:900;color:#3dd6f5;">
+                  ${renderUiIcon('ability', 13, '#3dd6f5')}
+                  <span>${tr.abilityLabel}: ${tr.vehicles[activeVeh.id].abilityName}</span>
+                </div>
+                <div class="choice-desc" style="color:#e6eef9;margin-top:3px;">${tr.vehicles[activeVeh.id].abilityDesc}</div>
+              </div>
+              <div class="choice-desc" style="margin:6px 0 4px;">
                 ${tr.wheels[this.progress.rig.wheels].name} · ${tr.wings[this.progress.rig.wing].name} · ${tr.trims[this.progress.rig.trim]}
               </div>
               <div class="stat-bars">
@@ -500,7 +533,7 @@ export class MenuController {
 
         <div class="choice-desc menu-footer" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift & Air Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
-          <span>Prisma Datar v0.5 · 60 Hz Kinematic Sim</span>
+          <span>Prisma Overdrive v0.6 · 60 Hz Kinematic Sim</span>
         </div>
       </div>
 
@@ -607,16 +640,19 @@ export class MenuController {
     `;
   }
 
-  private renderRigTabHtml(tr: ReturnType<typeof t>): string {
+  private renderDriverTabHtml(tr: ReturnType<typeof t>): string {
     return `
       <div class="menu-card chamfer-card">
-        <div class="section-label">${tr.selectCharacter}</div>
-        <div class="grid-3">
+        <div class="section-label">${renderUiIcon('driver', 13)} ${tr.selectCharacter}</div>
+        <div class="grid-2">
           ${CHARACTER_LIST.map(
             (c) => `
             <button class="choice-card ${this.selectedP1 === c.id ? 'selected' : ''}" data-p1="${c.id}" style="border-left:4px solid ${c.primaryColor};">
-              <div class="choice-title">${c.id.toUpperCase()}</div>
-              <div class="choice-desc">${tr.archetypes[c.archetype]}</div>
+              <div class="choice-title">
+                <span>${tr.characters[c.id].name}</span>
+                <span class="biome-tag">${c.silhouetteKey}</span>
+              </div>
+              <div class="choice-desc">${tr.characters[c.id].title} · ${tr.archetypes[c.archetype]}</div>
             </button>
           `,
           ).join('')}
@@ -625,11 +661,11 @@ export class MenuController {
           this.selectedMode === 'split_screen'
             ? `
           <div class="section-label" style="margin-top:6px;">${tr.selectP2Character}</div>
-          <div class="grid-3">
+          <div class="grid-2">
             ${CHARACTER_LIST.map(
               (c) => `
               <button class="choice-card ${this.selectedP2 === c.id ? 'selected' : ''}" data-p2="${c.id}" style="border-left:4px solid ${c.primaryColor};">
-                <div class="choice-title">${c.id.toUpperCase()}</div>
+                <div class="choice-title">${tr.characters[c.id].name}</div>
               </button>
             `,
             ).join('')}
@@ -637,6 +673,47 @@ export class MenuController {
         `
             : ''
         }
+      </div>
+    `;
+  }
+
+  private renderVehicleTabHtml(tr: ReturnType<typeof t>): string {
+    const classes: (VehicleArchetypeId | 'all')[] = ['all', 'lesat', 'sentak', 'lincah', 'kokoh', 'dorong'];
+    const filtered =
+      this.vehicleFilter === 'all'
+        ? VEHICLE_LIST
+        : VEHICLE_LIST.filter((v) => v.archetype === this.vehicleFilter);
+
+    return `
+      <div class="menu-card chamfer-card">
+        <div class="section-label">${renderUiIcon('kart', 13)} ${tr.selectVehicle}</div>
+        <div class="class-filter-pills">
+          ${classes
+            .map(
+              (cls) => `
+            <button class="class-filter-btn ${this.vehicleFilter === cls ? 'active' : ''}" data-vfilter="${cls}">
+              ${cls === 'all' ? tr.allClasses : cls.toUpperCase()}
+            </button>
+          `,
+            )
+            .join('')}
+        </div>
+        <div class="grid-2">
+          ${filtered
+            .map(
+              (v) => `
+            <button class="choice-card ${this.selectedVehicle === v.id ? 'selected' : ''}" data-veh="${v.id}" style="border-left:4px solid ${v.accentColor};">
+              <div class="choice-title">
+                <span>${tr.vehicles[v.id].name}</span>
+                <span class="biome-tag">${v.archetype}</span>
+              </div>
+              <div class="choice-desc" style="color:#3dd6f5;font-weight:700;">★ ${tr.vehicles[v.id].abilityName}</div>
+              <div class="choice-desc">${tr.vehicles[v.id].abilityDesc}</div>
+            </button>
+          `,
+            )
+            .join('')}
+        </div>
       </div>
 
       <div class="menu-card chamfer-card">
@@ -854,7 +931,8 @@ export class MenuController {
   private bindEvents(): void {
     this.root.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) => {
       el.addEventListener('click', () => {
-        this.menuTab = el.dataset.tab as 'race' | 'rig' | 'lensa';
+        this.menuTab = el.dataset.tab as 'race' | 'driver' | 'vehicle' | 'lensa';
+        this.callbacks.onUiClick?.('tab');
         this.render();
       });
     });
@@ -862,6 +940,7 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedMode = el.dataset.mode as GameMode;
+        this.callbacks.onUiClick?.('select');
         this.notifyPreview();
         this.render();
       });
@@ -871,6 +950,7 @@ export class MenuController {
       el.addEventListener('click', () => {
         this.selectedCup = el.dataset.cup as CupId;
         this.selectedTrack = GRAND_PRIX_CUPS[this.selectedCup][0];
+        this.callbacks.onUiClick?.('select');
         this.notifyPreview();
         this.render();
       });
@@ -879,6 +959,7 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-track]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedTrack = el.dataset.track as TrackId;
+        this.callbacks.onUiClick?.('select');
         this.render();
       });
     });
@@ -886,6 +967,7 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-diff]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedDifficulty = el.dataset.diff as AiDifficulty;
+        this.callbacks.onUiClick?.('select');
         this.render();
       });
     });
@@ -893,6 +975,7 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-labdim]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedLabDim = el.dataset.labdim as DimensionId;
+        this.callbacks.onUiClick?.('select');
         this.notifyPreview();
         this.render();
       });
@@ -901,6 +984,26 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-p1]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedP1 = el.dataset.p1 as CharacterId;
+        this.callbacks.onUiClick?.('select');
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-vfilter]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.vehicleFilter = el.dataset.vfilter as VehicleArchetypeId | 'all';
+        this.callbacks.onUiClick?.('tab');
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-veh]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedVehicle = el.dataset.veh as VehicleId;
+        this.progress.vehicleId = this.selectedVehicle;
+        saveProgress(this.progress);
+        this.callbacks.onUiClick?.('select');
         this.notifyPreview();
         this.render();
       });
@@ -909,6 +1012,7 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-p2]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedP2 = el.dataset.p2 as CharacterId;
+        this.callbacks.onUiClick?.('select');
         this.render();
       });
     });
@@ -1038,6 +1142,18 @@ export class MenuController {
     this.root.querySelectorAll<HTMLElement>('[data-showroom-char]').forEach((el) => {
       el.addEventListener('click', () => {
         this.selectedP1 = el.dataset.showroomChar as CharacterId;
+        this.callbacks.onUiClick?.('select');
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-showroom-vehicle]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedVehicle = el.dataset.showroomVehicle as VehicleId;
+        this.progress.vehicleId = this.selectedVehicle;
+        saveProgress(this.progress);
+        this.callbacks.onUiClick?.('select');
         this.notifyPreview();
         this.render();
       });
