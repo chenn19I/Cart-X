@@ -8,12 +8,14 @@ import {
   createPrismaLitMaterial,
   createSkyDomeMaterial,
   createSoftBlobShadowTexture,
+  createUnderglowTexture,
   createWarpTunnelMaterial,
   createWaterMirrorMaterial,
   SharedRimUniforms,
 } from './shaders';
 import { ClosedSpline, SplineSample, TrackGeometryModel } from './spline';
 import type { ActiveProjectile, DimensionId, ForkId, HazardInstance, QualityPreset } from './types';
+import { PrismParticlePool } from './vfx';
 
 function transformedWorldPart(
   geo: THREE.BufferGeometry,
@@ -46,10 +48,11 @@ function createRoadSegmentGeometry(
   const roadCol: number[] = [];
   const seamPos: number[] = [];
 
-  const cRoad = new THREE.Color(roadHex);
-  const cCenter = new THREE.Color(roadHex).multiplyScalar(0.84);
-  const cCurb = new THREE.Color(curbHex);
-  const cWall = new THREE.Color('#202633');
+    const cRoad = new THREE.Color(roadHex);
+    const cCenter = new THREE.Color(roadHex).multiplyScalar(0.84);
+    const cCurb = new THREE.Color(curbHex);
+    const cCurbAlt = new THREE.Color('#283244');
+    const cWall = new THREE.Color('#202633');
   const cUnderside = new THREE.Color('#131720');
   const cDash = new THREE.Color('#f4f7fc');
 
@@ -115,10 +118,11 @@ function createRoadSegmentGeometry(
     const cr0 = pt(s0, cw0, 0.34);
     const cl1 = pt(s1, -cw1, 0.34);
     const cr1 = pt(s1, cw1, 0.34);
-    pushTri(roadPos, roadCol, cl0.x, cl0.y, cl0.z, l0.x, l0.y, l0.z, cl1.x, cl1.y, cl1.z, cCurb);
-    pushTri(roadPos, roadCol, l0.x, l0.y, l0.z, l1.x, l1.y, l1.z, cl1.x, cl1.y, cl1.z, cCurb);
-    pushTri(roadPos, roadCol, r0.x, r0.y, r0.z, cr0.x, cr0.y, cr0.z, r1.x, r1.y, r1.z, cCurb);
-    pushTri(roadPos, roadCol, cr0.x, cr0.y, cr0.z, cr1.x, cr1.y, cr1.z, r1.x, r1.y, r1.z, cCurb);
+    const curbCol = i % 2 === 0 ? cCurb : cCurbAlt;
+    pushTri(roadPos, roadCol, cl0.x, cl0.y, cl0.z, l0.x, l0.y, l0.z, cl1.x, cl1.y, cl1.z, curbCol);
+    pushTri(roadPos, roadCol, l0.x, l0.y, l0.z, l1.x, l1.y, l1.z, cl1.x, cl1.y, cl1.z, curbCol);
+    pushTri(roadPos, roadCol, r0.x, r0.y, r0.z, cr0.x, cr0.y, cr0.z, r1.x, r1.y, r1.z, curbCol);
+    pushTri(roadPos, roadCol, cr0.x, cr0.y, cr0.z, cr1.x, cr1.y, cr1.z, r1.x, r1.y, r1.z, curbCol);
 
     const bl0 = pt(s0, -cw0 + 0.4, -1.5);
     const br0 = pt(s0, cw0 - 0.4, -1.5);
@@ -185,10 +189,18 @@ interface ItemBoxVisualNode {
 }
 
 interface TransientVfx {
-  kind: 'shockwave' | 'grapple' | 'lightning' | 'prism_burst';
+  kind: 'shockwave' | 'grapple' | 'lightning' | 'prism_burst' | 'sonic_ring';
   mesh: THREE.Mesh;
   age: number;
   duration: number;
+}
+
+interface AnimatedWorldNode {
+  mesh: THREE.Object3D;
+  mode: 'spinY' | 'spinXYZ' | 'bob' | 'pulse';
+  baseY: number;
+  speed: number;
+  phase: number;
 }
 
 // Pre-allocated scratch objects for zero-GC updates
@@ -204,6 +216,7 @@ const _vX = new THREE.Vector3();
 const _vY = new THREE.Vector3();
 const _vZ = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
+const _vFwdRef = new THREE.Vector3(0, 0, 1);
 const _vStart = new THREE.Vector3();
 const _vEnd = new THREE.Vector3();
 const _vDelta = new THREE.Vector3();
@@ -216,6 +229,7 @@ export class RaceWorld3D {
   readonly sunLight: THREE.DirectionalLight;
   readonly hemiLight: THREE.HemisphereLight;
   readonly warpTunnelMesh: THREE.Mesh;
+  readonly vfx: PrismParticlePool;
 
   private trackGroup = new THREE.Group();
   private showroomGroup = new THREE.Group();
@@ -231,6 +245,7 @@ export class RaceWorld3D {
   private gateCrystal: THREE.Mesh | null = null;
   private gateDashGroup: THREE.Group | null = null;
   private gateDashCore: THREE.Mesh | null = null;
+  private animatedWorldNodes: AnimatedWorldNode[] = [];
   private countdownRedBulbs: THREE.Mesh[] = [];
   private countdownGreenBulbs: THREE.Mesh[] = [];
 
@@ -268,11 +283,12 @@ export class RaceWorld3D {
     };
 
     const blobTex = createSoftBlobShadowTexture();
-    this.disposableTextures.push(blobTex);
+    const underglowTex = createUnderglowTexture();
+    this.disposableTextures.push(blobTex, underglowTex);
 
     this.mats = {
       skyMat: createSkyDomeMaterial(base.sky, base.skyTop),
-      roadMat: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, flatShading: true }),
+      roadMat: createPrismaLitMaterial({ color: '#ffffff', vertexColors: true, shininess: 18 }, this.rimUniforms),
       groundMat: new THREE.MeshLambertMaterial({ color: base.ground, vertexColors: true, flatShading: true }),
       seamMat: new THREE.MeshBasicMaterial({ color: base.accent, toneMapped: false }),
       propMat: createPrismaLitMaterial({ color: '#ffffff', vertexColors: true, shininess: 24 }, this.rimUniforms),
@@ -283,6 +299,15 @@ export class RaceWorld3D {
         map: blobTex,
         transparent: true,
         depthWrite: false,
+      }),
+      underglowMat: new THREE.MeshBasicMaterial({
+        map: underglowTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
       }),
       fxMat: new THREE.MeshBasicMaterial({
         color: '#ffffff',
@@ -349,6 +374,9 @@ export class RaceWorld3D {
 
     this.scene.add(this.trackGroup);
     this.scene.add(this.showroomGroup);
+
+    this.vfx = new PrismParticlePool();
+    this.scene.add(this.vfx.mesh);
   }
 
   getMaterialCount(): number {
@@ -414,12 +442,15 @@ export class RaceWorld3D {
   applyQualityPreset(preset: QualityPreset): void {
     this.sunLight.castShadow = preset !== 'low';
     this.ambientParticles.visible = preset !== 'low';
+    this.vfx.mesh.visible = preset !== 'low';
   }
 
   clearTrack(): void {
     this.trackGroup.clear();
     this.showroomGroup.clear();
     this.showroomHalos = [];
+    this.animatedWorldNodes = [];
+    this.vfx.clear();
     this.mainMiddleGroup = new THREE.Group();
     this.forkAMiddleGroup = new THREE.Group();
     this.forkBMiddleGroup = new THREE.Group();
@@ -958,6 +989,14 @@ export class RaceWorld3D {
     this.gatePillar.position.set(0, 92, 0);
     gateGroup.add(this.gatePillar);
 
+    // Shimmering Energy Portal Curtain under Gate Arch
+    const portalGeo = bakeVertexColor(new THREE.PlaneGeometry(19.6, 13.8), '#3DD6F5');
+    this.disposableGeos.push(portalGeo);
+    const portalMesh = new THREE.Mesh(portalGeo, this.mats.fxMat);
+    portalMesh.position.set(0, 7.6, 0);
+    gateGroup.add(portalMesh);
+    this.animatedWorldNodes.push({ mesh: portalMesh, mode: 'pulse', baseY: 7.6, speed: 2.8, phase: 0 });
+
     // Checkered Start Line Strip
     const startParts: THREE.BufferGeometry[] = [];
     for (let c = 0; c < 12; c++) {
@@ -1158,14 +1197,41 @@ export class RaceWorld3D {
       const island = new THREE.Mesh(islandGeo, this.mats.propMat);
       island.position.set(16, 0, 8);
       this.trackGroup.add(island);
+      if (biome === 'reef') {
+        const beaconGeo = bakeVertexColor(new THREE.OctahedronGeometry(2.8, 0), '#FFF6DA');
+        this.disposableGeos.push(beaconGeo);
+        const beacon = new THREE.Mesh(beaconGeo, this.mats.flameMat);
+        beacon.position.set(16, 19.8, 8);
+        this.trackGroup.add(beacon);
+        this.animatedWorldNodes.push({ mesh: beacon, mode: 'spinY', baseY: 19.8, speed: 1.8, phase: 0 });
+      } else {
+        this.animatedWorldNodes.push({ mesh: island, mode: 'spinY', baseY: 0, speed: 0.35, phase: 0 });
+      }
+    } else if (biome === 'nusantara') {
+      // Floating glowing Nusantara Sky-Lanterns around canyon valley
+      const lanternGeo = mergeColoredParts([
+        transformedWorldPart(new THREE.CylinderGeometry(1.4, 1.0, 2.4, 6), '#F4A259', 0, 0, 0),
+        transformedWorldPart(new THREE.OctahedronGeometry(0.9, 0), '#FFF6DA', 0, -0.4, 0),
+      ]);
+      this.disposableGeos.push(lanternGeo);
+      for (let i = 0; i < 14; i++) {
+        const f = model.mainSpline.sampleAtDistance((i / 14) * model.mainSpline.totalLength);
+        const side = i % 2 === 0 ? 1 : -1;
+        const m = new THREE.Mesh(lanternGeo, this.mats.flameMat);
+        const ly = f.pos.y + 11 + (i % 3) * 4;
+        m.position.set(f.pos.x + f.right.x * side * 22, ly, f.pos.z + f.right.z * side * 22);
+        this.trackGroup.add(m);
+        this.animatedWorldNodes.push({ mesh: m, mode: 'bob', baseY: ly, speed: 1.4, phase: i * 0.9 });
+      }
     } else if (biome === 'skyline') {
       const skyRingGeo = new THREE.TorusGeometry(24, 0.48, 4, 18);
       this.disposableGeos.push(skyRingGeo);
-      for (const frac of [0.15, 0.56, 0.84]) {
+      for (const [idx, frac] of [0.15, 0.56, 0.84].entries()) {
         const f = model.mainSpline.sampleAtDistance(frac * model.mainSpline.totalLength);
         const ring = new THREE.Mesh(skyRingGeo, this.mats.seamMat);
         this.placeOnFrame(ring, f, 0, 4.5);
         this.trackGroup.add(ring);
+        this.animatedWorldNodes.push({ mesh: ring, mode: 'spinY', baseY: ring.position.y, speed: 0.9, phase: idx });
       }
     } else if (biome === 'astral') {
       const armillaryRadii = [52, 68, 84];
@@ -1173,9 +1239,11 @@ export class RaceWorld3D {
         const ringGeo = new THREE.TorusGeometry(armillaryRadii[i], 0.72, 5, 28);
         this.disposableGeos.push(ringGeo);
         const ring = new THREE.Mesh(ringGeo, i === 1 ? this.mats.propMat : this.mats.seamMat);
-        ring.position.set(14, 34 + i * 8, 6);
+        const ry = 34 + i * 8;
+        ring.position.set(14, ry, 6);
         ring.rotation.set(0.35 + i * 0.42, i * 0.6, 0.25);
         this.trackGroup.add(ring);
+        this.animatedWorldNodes.push({ mesh: ring, mode: 'spinXYZ', baseY: ry, speed: 0.28 + i * 0.14, phase: i * 1.1 });
       }
     }
 
@@ -1438,6 +1506,44 @@ export class RaceWorld3D {
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
     this.transientVfx.push({ kind: 'prism_burst', mesh, age: 0, duration: 0.48 });
+    this.vfx.emitBurst(x, y + 0.8, z, colorHex, 16, 14, 8, 1.15, 0.55, 14);
+  }
+
+  spawnSonicRingVfx(
+    x: number,
+    y: number,
+    z: number,
+    fwdX: number,
+    fwdY: number,
+    fwdZ: number,
+    colorHex = '#3DD6F5',
+  ): void {
+    const geo = bakeVertexColor(new THREE.TorusGeometry(1.6, 0.14, 5, 18), colorHex);
+    const mesh = new THREE.Mesh(geo, this.mats.fxMat);
+    mesh.position.set(x, y + 0.85, z);
+    _vDelta.set(fwdX, fwdY, fwdZ).normalize();
+    mesh.quaternion.setFromUnitVectors(_vFwdRef, _vDelta);
+    this.scene.add(mesh);
+    this.transientVfx.push({ kind: 'sonic_ring', mesh, age: 0, duration: 0.42 });
+  }
+
+  spawnVictoryFireworks(x: number, y: number, z: number): void {
+    const palette = ['#F0E442', '#3DD6F5', '#7CFF6B', '#FF6B35', '#CC79A7'];
+    for (let i = 0; i < 4; i++) {
+      const col = palette[i % palette.length];
+      this.vfx.emitBurst(
+        x + (Math.random() - 0.5) * 14,
+        y + 6 + Math.random() * 6,
+        z + (Math.random() - 0.5) * 14,
+        col,
+        18,
+        16,
+        10,
+        1.4,
+        1.1,
+        11,
+      );
+    }
   }
 
   setGateDashTarget(model: TrackGeometryModel | null, s: number | null, fork: ForkId = 'main'): void {
@@ -1589,6 +1695,22 @@ export class RaceWorld3D {
     for (let i = 0; i < this.showroomHalos.length; i++) {
       this.showroomHalos[i].rotation.z += dt * (i === 0 ? 0.35 : -0.25);
     }
+    for (let i = 0; i < this.animatedWorldNodes.length; i++) {
+      const node = this.animatedWorldNodes[i];
+      if (node.mode === 'spinY') {
+        node.mesh.rotation.y += dt * node.speed;
+      } else if (node.mode === 'spinXYZ') {
+        node.mesh.rotation.x += dt * node.speed * 0.6;
+        node.mesh.rotation.y += dt * node.speed;
+      } else if (node.mode === 'bob') {
+        node.mesh.position.y = node.baseY + Math.sin(timeSec * node.speed + node.phase) * 1.4;
+        node.mesh.rotation.y += dt * 0.65;
+      } else if (node.mode === 'pulse') {
+        const s = 0.92 + Math.sin(timeSec * node.speed + node.phase) * 0.08;
+        node.mesh.scale.set(s, 1, 1);
+      }
+    }
+    this.vfx.update(dt);
   }
 
   private buildProjectileVisual(p: ActiveProjectile): THREE.Group {
@@ -1751,6 +1873,9 @@ export class RaceWorld3D {
       } else if (v.kind === 'prism_burst') {
         const s = 0.8 + p * 4.2;
         v.mesh.scale.set(s, s * (1 - p * 0.3), s);
+      } else if (v.kind === 'sonic_ring') {
+        const s = 1.0 + p * 3.8;
+        v.mesh.scale.set(s, s, Math.max(0.15, 1.0 - p * 0.85));
       } else {
         const shrink = Math.max(0.05, 1 - p);
         v.mesh.scale.set(shrink, 1, shrink);
