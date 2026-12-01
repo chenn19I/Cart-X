@@ -22,14 +22,18 @@ export function getItemWeights(params: ItemRollParams): Record<ItemId, number> {
   const gapFactor = Math.max(0, Math.min(1, timeGapToLeaderSec / 8.0));
 
   const weights: Record<ItemId, number> = {
-    perisai: rank === 1 ? 35 : rank <= 3 ? 22 : 10,
-    ranjau: rank === 1 ? 30 : rank <= 3 ? 20 : 8,
-    sprint: rank === 1 ? 15 : 22 + gapFactor * 24,
-    peluru_pantul: rank === 1 ? 14 : 24,
-    pelacak: rank === 1 ? 0 : rank <= 3 ? 16 : 22 + gapFactor * 12,
-    jangkar_gravitasi: rank === 1 ? 6 : 14 + gapFactor * 8,
-    gelombang_kejut: allowStrong ? 8 + gapFactor * 24 : 0,
-    kait_tarik: allowStrong ? 10 + gapFactor * 26 : 0,
+    perisai: rank === 1 ? 30 : rank <= 3 ? 20 : 8,
+    ranjau: rank === 1 ? 26 : rank <= 3 ? 18 : 7,
+    cermin_prisma: rank === 1 ? 18 : rank <= 3 ? 16 : 8,
+    magnet_fragmen: rank === 1 ? 10 : rank <= 4 ? 14 : 12,
+    sprint: rank === 1 ? 14 : 20 + gapFactor * 22,
+    peluru_pantul: rank === 1 ? 12 : 22,
+    pelacak: rank === 1 ? 0 : rank <= 3 ? 15 : 20 + gapFactor * 12,
+    jangkar_gravitasi: rank === 1 ? 5 : 13 + gapFactor * 8,
+    kabut_spektrum: rank === 1 ? 0 : rank <= 4 ? 13 : 9,
+    gelombang_kejut: allowStrong ? 8 + gapFactor * 22 : 0,
+    kait_tarik: allowStrong ? 10 + gapFactor * 24 : 0,
+    petir_dimensi: allowStrong ? 6 + gapFactor * 18 : 0,
   };
   return weights;
 }
@@ -156,10 +160,20 @@ export function applyStunToRacer(racer: RacerState, baseStunSec: number): 'block
 }
 
 export interface ItemUseEvent {
-  type: 'shield' | 'sprint' | 'shockwave' | 'grapple' | 'projectile';
+  type:
+    | 'shield'
+    | 'sprint'
+    | 'shockwave'
+    | 'grapple'
+    | 'projectile'
+    | 'mirror'
+    | 'magnet'
+    | 'mist'
+    | 'lightning';
   racerId: string;
   item: ItemId;
   targetId?: string;
+  affectedIds?: string[];
 }
 
 export function useHeldItem(
@@ -310,6 +324,58 @@ export function useHeldItem(
       });
       return { type: 'projectile', racerId: racer.id, item };
     }
+    case 'cermin_prisma': {
+      racer.mirrorTimer = 5.0;
+      return { type: 'mirror', racerId: racer.id, item };
+    }
+    case 'magnet_fragmen': {
+      racer.magnetTimer = 5.0;
+      racer.calloutKey = 'magnet_on';
+      racer.calloutTimer = 1.8;
+      return { type: 'magnet', racerId: racer.id, item };
+    }
+    case 'kabut_spektrum': {
+      const affectedIds: string[] = [];
+      for (const other of allRacers) {
+        if (other.id === racer.id || other.finished || other.rank >= racer.rank) continue;
+        if (other.shieldTimer > 0) {
+          other.shieldTimer = 0;
+          other.calloutKey = 'shield_block';
+          other.calloutTimer = 1.6;
+        } else if ((other.mirrorTimer ?? 0) > 0) {
+          other.mirrorTimer = 0;
+          other.calloutKey = 'mirror_reflect';
+          other.calloutTimer = 1.6;
+        } else {
+          other.mistTimer = 3.0;
+          other.calloutKey = 'mist_hit';
+          other.calloutTimer = 1.6;
+          affectedIds.push(other.id);
+        }
+      }
+      return { type: 'mist', racerId: racer.id, item, affectedIds };
+    }
+    case 'petir_dimensi': {
+      const affectedIds: string[] = [];
+      for (const other of allRacers) {
+        if (other.id === racer.id || other.finished || other.rank >= racer.rank) continue;
+        if ((other.mirrorTimer ?? 0) > 0) {
+          other.mirrorTimer = 0;
+          other.calloutKey = 'mirror_reflect';
+          other.calloutTimer = 1.6;
+        } else if (other.shieldTimer > 0) {
+          other.shieldTimer = 0;
+          other.calloutKey = 'shield_block';
+          other.calloutTimer = 1.6;
+        } else {
+          applyStunToRacer(other, 1.35);
+          other.calloutKey = 'lightning_hit';
+          other.calloutTimer = 1.6;
+          affectedIds.push(other.id);
+        }
+      }
+      return { type: 'lightning', racerId: racer.id, item, affectedIds };
+    }
   }
 }
 
@@ -383,6 +449,20 @@ export function stepProjectiles(
         }
       } else if (dist <= p.radius + 1.0 && Math.abs(r.height - p.height) < 2.4) {
         if (p.kind === 'ranjau' && r.height > 1.3) continue; // Jumped over mine!
+        if ((p.kind === 'pelacak' || p.kind === 'peluru_pantul') && (r.mirrorTimer ?? 0) > 0) {
+          // Prism Mirror reflects projectile back at +25% speed!
+          r.mirrorTimer = 0;
+          r.calloutKey = 'mirror_reflect';
+          r.calloutTimer = 1.6;
+          p.ownerId = r.id;
+          p.fork = r.activeFork;
+          p.speed = Math.abs(p.speed) * 1.25;
+          p.ttl = Math.max(p.ttl, 4.0);
+          if (p.kind === 'peluru_pantul') {
+            p.lateralSpeed = -p.lateralSpeed;
+          }
+          continue;
+        }
         applyStunToRacer(r, p.isGiant ? 1.65 : 1.25);
         projectiles.splice(i, 1);
         break;
