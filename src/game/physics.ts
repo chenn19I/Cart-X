@@ -196,6 +196,19 @@ export function stepRacerPhysics(params: {
   if (racer.shieldTimer > 0) {
     racer.shieldTimer = Math.max(0, racer.shieldTimer - dt);
   }
+  if ((racer.mirrorTimer ?? 0) > 0) {
+    racer.mirrorTimer = Math.max(0, racer.mirrorTimer! - dt);
+  }
+  if ((racer.magnetTimer ?? 0) > 0) {
+    racer.magnetTimer = Math.max(0, racer.magnetTimer! - dt);
+  }
+  if ((racer.mistTimer ?? 0) > 0) {
+    racer.mistTimer = Math.max(0, racer.mistTimer! - dt);
+  }
+  if ((racer.lapDeltaTimer ?? 0) > 0) {
+    racer.lapDeltaTimer = Math.max(0, racer.lapDeltaTimer! - dt);
+  }
+  racer.suspensionDip = (racer.suspensionDip ?? 0) * Math.max(0, 1 - 11 * dt);
 
   const spectrum = getSpectrumEffects(racer);
   const spline = track.getSpline(racer.activeFork);
@@ -267,6 +280,7 @@ export function stepRacerPhysics(params: {
   } else {
     racer.speed = Math.max(0, racer.speed - 14 * dt);
   }
+  racer.isBraking = input.brake > 0.1 && racer.speed > 4 && !stunned;
 
   // Drift Initiation, Charging & Release (PRD 7.1)
   const wasSeamGrazing = racer.isSeamGrazing;
@@ -279,6 +293,7 @@ export function stepRacerPhysics(params: {
       racer.driftChargeSec = 0;
       racer.driftLevel = 0;
       racer.vy = Math.max(racer.vy, 3.2); // crisp initiation hop
+      racer.suspensionDip = 0.14;
     } else if (racer.isDrifting) {
       if (!input.driftHeld || racer.speed < baseMaxSpeed * 0.22) {
         // Release Mini-Turbo!
@@ -417,6 +432,7 @@ export function stepRacerPhysics(params: {
       racer.isAirborne = false;
 
       if (wasAirborne) {
+        racer.suspensionDip = -0.24;
         // Landing bonus from Air Trick or Pendaratan Mulus Lens
         const hasSmoothLanding = racer.loadout.laju === 'pendaratan_mulus';
         if (racer.airTrickUsed || hasSmoothLanding) {
@@ -446,8 +462,13 @@ export function stepRacerPhysics(params: {
     racer.s -= trackLen;
     if (!racer.finished) {
       const lapDur = raceTimeSec - racer.lapStartSec;
-      if (lapDur > 4 && (racer.bestLapSec === 0 || lapDur < racer.bestLapSec)) {
-        racer.bestLapSec = lapDur;
+      if (lapDur > 4) {
+        const prevBest = racer.bestLapSec;
+        racer.lastLapDeltaSec = prevBest > 0 ? lapDur - prevBest : null;
+        racer.lapDeltaTimer = prevBest > 0 ? 2.8 : 0;
+        if (prevBest === 0 || lapDur < prevBest) {
+          racer.bestLapSec = lapDur;
+        }
       }
       racer.lapStartSec = raceTimeSec;
       events.lapCompleted = racer.lap;
@@ -502,15 +523,18 @@ export function stepRacerPhysics(params: {
   }
 
   // Fragmen Pickups
-  const fragRadius =
-    racer.loadout.laju === 'jangkauan_fragmen'
+  const magnetActive = (racer.magnetTimer ?? 0) > 0;
+  const fragRadius = magnetActive
+    ? 18.0
+    : racer.loadout.laju === 'jangkauan_fragmen'
       ? 2.6 * (1 + LENS_TIER_MULTIPLIER[racer.lensTiers.jangkauan_fragmen])
       : 2.8;
+  const fragMaxH = magnetActive ? 6.5 : 2.8;
   for (const f of fragmenPickups) {
     if (!f.active) continue;
     const ds = Math.abs(signedDistanceDiff(racer.s, f.s, trackLen));
     const dd = Math.abs(racer.d - f.d);
-    if (Math.hypot(ds, dd) < fragRadius && racer.height < 2.8) {
+    if (Math.hypot(ds, dd) < fragRadius && racer.height < fragMaxH) {
       f.active = false;
       f.respawnTimer = 6.0;
       racer.fragmen = Math.min(30, racer.fragmen + 1);
