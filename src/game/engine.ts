@@ -127,6 +127,11 @@ export class GameEngine {
   private renderPass: RenderPass;
   private bloomPass: UnrealBloomPass;
   private speedLinesPass: ShaderPass;
+  private adaptiveScale = 1.0;
+  private appliedDpr = 1.0;
+  private emaFrameMs = 16.6;
+  private scaleAdjustTimer = 0;
+  private sortedRacers: RacerState[] = [];
 
   private cam1: THREE.PerspectiveCamera;
   private cam2: THREE.PerspectiveCamera;
@@ -259,17 +264,22 @@ export class GameEngine {
     this.cam2 = new THREE.PerspectiveCamera(56, w / (h * 0.5), 0.2, 750);
     this.previewCam = new THREE.PerspectiveCamera(46, w / h, 0.2, 750);
 
-    // Post-processing EffectComposer with MSAA HalfFloat render target
+    // Post-processing EffectComposer with lighter 2x MSAA & half-res Bloom
     const rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
-      samples: 4,
+      samples: 2,
     });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(w, h);
 
     this.renderPass = new RenderPass(this.world.scene, this.previewCam);
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.36, 0.95);
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5))),
+      0.26,
+      0.34,
+      0.95,
+    );
     this.speedLinesPass = new ShaderPass(createSpeedLinesVignetteShader());
 
     this.composer.addPass(this.renderPass);
@@ -301,16 +311,25 @@ export class GameEngine {
 
   applySettings(settings: AccessibilitySettings): void {
     this.progress.settings = { ...settings };
+    this.adaptiveScale = 1.0;
     this.audio.setVolumes(settings.musicVolume, settings.sfxVolume);
     this.world.applyQualityPreset(settings.qualityPreset);
     this.applyQualityRuntime();
   }
 
+  private getTargetDpr(): number {
+    const preset = this.progress.settings.qualityPreset ?? 'medium';
+    const isSplit = this.modeState !== 'menu' && this.config?.mode === 'split_screen';
+    const maxDpr = preset === 'low' ? 0.8 : preset === 'medium' ? 1.0 : 1.45;
+    const rawCap = isSplit ? Math.min(preset === 'high' ? 1.15 : 0.95, maxDpr) : Math.min(window.devicePixelRatio || 1, maxDpr);
+    return Number((rawCap * (preset === 'low' ? 1.0 : this.adaptiveScale)).toFixed(2));
+  }
+
   private applyQualityRuntime(): void {
     const preset = this.progress.settings.qualityPreset ?? 'medium';
     const isSplit = this.modeState !== 'menu' && this.config?.mode === 'split_screen';
-    const maxDpr = preset === 'low' ? 0.85 : preset === 'medium' ? 1.25 : 1.75;
-    const dpr = isSplit ? Math.min(preset === 'high' ? 1.25 : 1.0, maxDpr) : Math.min(window.devicePixelRatio || 1, maxDpr);
+    const dpr = this.getTargetDpr();
+    this.appliedDpr = dpr;
     this.renderer.setPixelRatio(dpr);
     this.composer.setPixelRatio(dpr);
     this.renderer.shadowMap.enabled = !isSplit && preset !== 'low';
@@ -364,6 +383,7 @@ export class GameEngine {
     const h = window.innerHeight;
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
+    this.bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
     this.previewCam.aspect = w / h;
     this.previewCam.updateProjectionMatrix();
     if (this.config?.mode === 'split_screen') {
@@ -845,6 +865,7 @@ export class GameEngine {
       gateConversions: 0,
     };
 
+    this.adaptiveScale = 1.0;
     this.renderPass.camera = this.cam1;
     this.applyQualityRuntime();
 
@@ -1131,8 +1152,28 @@ export class GameEngine {
 
       const frameElapsed = performance.now() - frameStart;
       this.telemetry.frameMs = frameElapsed;
+      this.emaFrameMs = this.emaFrameMs * 0.9 + frameElapsed * 0.1;
       if (p1.warpTunnelTimer > 0) {
         this.telemetry.maxWarpFrameMs = Math.max(this.telemetry.maxWarpFrameMs, frameElapsed);
+      }
+
+      this.scaleAdjustTimer += rawDt;
+      if (this.scaleAdjustTimer >= 0.6 && this.progress.settings.qualityPreset !== 'low') {
+        this.scaleAdjustTimer = 0;
+        const prevScale = this.adaptiveScale;
+        if (this.emaFrameMs > 21) {
+          this.adaptiveScale = Math.max(0.72, Number((this.adaptiveScale - 0.08).toFixed(2)));
+        } else if (this.emaFrameMs < 12.5) {
+          this.adaptiveScale = Math.min(1.0, Number((this.adaptiveScale + 0.06).toFixed(2)));
+        }
+        if (this.adaptiveScale !== prevScale) {
+          const nextDpr = this.getTargetDpr();
+          if (Math.abs(nextDpr - this.appliedDpr) >= 0.05) {
+            this.appliedDpr = nextDpr;
+            this.renderer.setPixelRatio(nextDpr);
+            this.composer.setPixelRatio(nextDpr);
+          }
+        }
       }
 
       this.fpsAccum += rawDt;
@@ -1200,7 +1241,11 @@ export class GameEngine {
       }
     }
 
-    const sorted = [...this.racers].sort((a, b) => {
+    this.sortedRacers.length = 0;
+    for (let i = 0; i < this.racers.length; i++) {
+      this.sortedRacers.push(this.racers[i]);
+    }
+    this.sortedRacers.sort((a, b) => {
       if (isRush) return b.scoreFragmen - a.scoreFragmen || b.totalProgress - a.totalProgress;
       if (isGateDash) return (b.gateDashScore ?? 0) - (a.gateDashScore ?? 0) || b.totalProgress - a.totalProgress;
       if (a.finished && b.finished) return a.finishTimeSec - b.finishTimeSec;
@@ -1208,10 +1253,10 @@ export class GameEngine {
       if (b.finished) return 1;
       return b.totalProgress - a.totalProgress;
     });
-    sorted.forEach((r, idx) => {
-      r.rank = idx + 1;
-    });
-    const leader = sorted[0];
+    for (let idx = 0; idx < this.sortedRacers.length; idx++) {
+      this.sortedRacers[idx].rank = idx + 1;
+    }
+    const leader = this.sortedRacers[0];
 
     if (!isTimeAttack && !isRush && !isGateDash && !this.voteTriggered && leader.lap === 1 && leader.s >= trackLen * 0.68) {
       this.voteTriggered = true;
@@ -1720,17 +1765,22 @@ export class GameEngine {
       cameraPos: this.previewCam.position,
     });
 
-    this.bloomPass.enabled =
-      !this.progress.settings.reducedMotion && this.progress.settings.qualityPreset !== 'low';
-    const spU = this.speedLinesPass.uniforms;
-    spU.uTime.value = this.totalTimeSec;
-    spU.uBoostIntensity.value = this.previewView === 'kart' && this.previewAction === 'boost' ? 0.65 : 0;
-    spU.uAccentColor.value.set(dimDef.palette.light);
-    spU.uReducedMotion.value = this.progress.settings.reducedMotion ? 1.0 : 0.0;
+    const isLow = (this.progress.settings.qualityPreset ?? 'medium') === 'low';
+    this.bloomPass.enabled = !this.progress.settings.reducedMotion && !isLow;
+    const boostVal = this.previewView === 'kart' && this.previewAction === 'boost' ? 0.65 : 0;
 
     this.renderPass.camera = this.previewCam;
     this.renderer.setScissorTest(false);
-    this.composer.render();
+    if (isLow || (!this.bloomPass.enabled && boostVal < 0.05)) {
+      this.renderer.render(this.world.scene, this.previewCam);
+    } else {
+      const spU = this.speedLinesPass.uniforms;
+      spU.uTime.value = this.totalTimeSec;
+      spU.uBoostIntensity.value = boostVal;
+      spU.uAccentColor.value.set(dimDef.palette.light);
+      spU.uReducedMotion.value = this.progress.settings.reducedMotion ? 1.0 : 0.0;
+      this.composer.render();
+    }
   }
 
   private updateCamera(cam: THREE.PerspectiveCamera, camPos: THREE.Vector3, racer: RacerState, blend: number): void {
@@ -1840,18 +1890,22 @@ export class GameEngine {
       this.world.updateSunShadowFocus(this._sunFocus.set(p1.worldX, p1.worldY, p1.worldZ));
       positionTunnelForCam(this.cam1, p1);
 
-      this.bloomPass.enabled =
-        !this.progress.settings.reducedMotion && this.progress.settings.qualityPreset !== 'low';
+      const isLow = (this.progress.settings.qualityPreset ?? 'medium') === 'low';
+      this.bloomPass.enabled = !this.progress.settings.reducedMotion && !isLow;
       const boostInt = p1.boostTimer > 0 ? 0.85 : p1.isSeamGrazing ? 0.45 : Math.max(0, ((p1.speed - 44) / 30) * 0.25);
-      const spU = this.speedLinesPass.uniforms;
-      spU.uTime.value = this.totalTimeSec;
-      spU.uBoostIntensity.value = boostInt;
-      spU.uAccentColor.value.set(DIMENSIONS[p1.activeDimension].palette.light);
-      spU.uReducedMotion.value = this.progress.settings.reducedMotion ? 1.0 : 0.0;
 
       this.renderPass.camera = this.cam1;
       this.renderer.setScissorTest(false);
-      this.composer.render();
+      if (isLow || (!this.bloomPass.enabled && boostInt < 0.05)) {
+        this.renderer.render(this.world.scene, this.cam1);
+      } else {
+        const spU = this.speedLinesPass.uniforms;
+        spU.uTime.value = this.totalTimeSec;
+        spU.uBoostIntensity.value = boostInt;
+        spU.uAccentColor.value.set(DIMENSIONS[p1.activeDimension].palette.light);
+        spU.uReducedMotion.value = this.progress.settings.reducedMotion ? 1.0 : 0.0;
+        this.composer.render();
+      }
     }
   }
 
