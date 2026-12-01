@@ -1,0 +1,641 @@
+import { DIMENSIONS } from '../data/dimensions';
+import { LENS_TIER_MULTIPLIER } from '../data/lenses';
+import { applyStunToRacer } from './itemSystem';
+import { signedDistanceDiff, TrackGeometryModel } from './spline';
+import type {
+  AccessibilitySettings,
+  DimensionId,
+  DimensionMutator,
+  HazardInstance,
+  RacerInput,
+  RacerState,
+} from './types';
+
+export const FIXED_DT = 1 / 60;
+
+export const DRIFT_THRESHOLDS = {
+  lv1: 0.8,
+  lv2: 1.6,
+  lv3: 2.6,
+} as const;
+
+export const MINI_TURBO_TABLE = {
+  1: { bonus: 0.2, duration: 0.6 },
+  2: { bonus: 0.28, duration: 1.0 },
+  3: { bonus: 0.35, duration: 1.5 },
+} as const;
+
+export interface SpectrumEffectSummary {
+  driftMult: number;
+  boostPadDurationMult: number;
+  jumpMult: number;
+  airControlMult: number;
+  airTrickBonus: number;
+  gliderSpeedBonus: number;
+  gripOffset: number;
+  kawahHazardImmunity: boolean;
+}
+
+/**
+ * v0.3 2-Layer Spectrum Lens model:
+ * - Universal small passive always active on all laps/dimensions
+ * - Strong resonance bonus when activeDimension matches lens affinity
+ */
+export function getSpectrumEffects(
+  racer: Pick<RacerState, 'loadout' | 'lensTiers' | 'activeDimension'>,
+): SpectrumEffectSummary {
+  const specId = racer.loadout.spektrum;
+  const tierMult = LENS_TIER_MULTIPLIER[racer.lensTiers[specId]];
+  const dim = racer.activeDimension;
+
+  const res: SpectrumEffectSummary = {
+    driftMult: 1.0,
+    boostPadDurationMult: 1.0,
+    jumpMult: 1.0,
+    airControlMult: 1.0,
+    airTrickBonus: 0,
+    gliderSpeedBonus: 0,
+    gripOffset: 0,
+    kawahHazardImmunity: false,
+  };
+
+  switch (specId) {
+    case 'afinitas_glasir':
+      res.driftMult += 0.06 * tierMult;
+      if (dim === 'glasir') res.gripOffset += 0.25;
+      break;
+    case 'afinitas_kawah':
+      res.boostPadDurationMult += 0.08 * tierMult;
+      if (dim === 'kawah') res.kawahHazardImmunity = true;
+      break;
+    case 'afinitas_lumut':
+      res.jumpMult += 0.08 * tierMult;
+      if (dim === 'lumut') res.airTrickBonus += 0.35 * tierMult;
+      break;
+    case 'afinitas_hampa':
+      res.airControlMult += 0.12 * tierMult;
+      if (dim === 'hampa') res.gliderSpeedBonus += 0.2 * tierMult;
+      break;
+  }
+
+  return res;
+}
+
+export function getEffectiveMutator(dim: DimensionId, isPeakBiasLap3: boolean): DimensionMutator {
+  const base = DIMENSIONS[dim].mutator;
+  if (!isPeakBiasLap3) return base;
+  // Lap 3 Bias Puncak blends 60% of dimension mutator energy with overdrive boost pads
+  return {
+    boostPadDurationMult: Math.max(1.15, base.boostPadDurationMult),
+    gripMult: 1 + (base.gripMult - 1) * 0.5,
+    driftChargeMult: Math.max(1.08, base.driftChargeMult),
+    jumpHeightMult: Math.max(1.05, base.jumpHeightMult),
+    airTrickBoostMult: Math.max(1.15, base.airTrickBoostMult),
+    gravityMult: 1 + (base.gravityMult - 1) * 0.6,
+    airControlMult: Math.max(1.1, base.airControlMult),
+    windStrength: base.windStrength * 0.6,
+    beatSyncBoost: base.beatSyncBoost,
+  };
+}
+
+export function computeDriftChargeRate(params: {
+  racer: Pick<RacerState, 'driftDir' | 'loadout' | 'lensTiers' | 'activeDimension'>;
+  steer: number;
+  isSeamGrazing: boolean;
+  mutator: DimensionMutator;
+}): number {
+  const { racer, steer, isSeamGrazing, mutator } = params;
+  let rate = 1.0;
+
+  // Steering into the drift tightens arc and charges faster
+  if (steer * racer.driftDir > 0.2) {
+    rate *= 1.25;
+  } else if (steer * racer.driftDir < -0.2) {
+    rate *= 0.85;
+  }
+
+  // v0.3 Seam Graze mechanic
+  if (isSeamGrazing) {
+    rate *= 1.35;
+  }
+
+  // Mutator (Glasir +15%)
+  rate *= mutator.driftChargeMult;
+
+  // Lens Laju: Pengisi Cepat
+  if (racer.loadout.laju === 'pengisi_cepat') {
+    const tierMult = LENS_TIER_MULTIPLIER[racer.lensTiers.pengisi_cepat];
+    rate *= 1 + 0.25 * tierMult;
+  }
+
+  // Spectrum passive
+  rate *= getSpectrumEffects(racer).driftMult;
+
+  return rate;
+}
+
+export interface PhysicsStepEvents {
+  achievedMiniTurboLevel: 0 | 1 | 2 | 3;
+  seamGrazeTriggered: boolean;
+  airTrickTriggered: boolean;
+  boostPadHit: boolean;
+  hazardHit: boolean;
+  lapCompleted: number | null;
+  crossedPrismaGate: boolean;
+  fragmenCollected: number;
+}
+
+export function stepRacerPhysics(params: {
+  racer: RacerState;
+  input: RacerInput;
+  track: TrackGeometryModel;
+  settings: AccessibilitySettings;
+  mutator: DimensionMutator;
+  beatPhase: number; // 0..1 musical beat phase for Sirkuit
+  raceTimeSec: number;
+  rubberBandBonus: number; // 0..0.08 for trailing AI only
+  hazards: HazardInstance[];
+  fragmenPickups: { id: number; s: number; d: number; active: boolean; respawnTimer: number }[];
+  itemBoxes: { id: number; s: number; d: number; active: boolean; respawnTimer: number }[];
+  totalLaps: number;
+  dt: number;
+  onPickupItemBox?: (racer: RacerState) => void;
+}): PhysicsStepEvents {
+  const {
+    racer,
+    input,
+    track,
+    settings,
+    mutator,
+    beatPhase,
+    raceTimeSec,
+    rubberBandBonus,
+    hazards,
+    fragmenPickups,
+    itemBoxes,
+    totalLaps,
+    dt,
+    onPickupItemBox,
+  } = params;
+
+  const events: PhysicsStepEvents = {
+    achievedMiniTurboLevel: 0,
+    seamGrazeTriggered: false,
+    airTrickTriggered: false,
+    boostPadHit: false,
+    hazardHit: false,
+    lapCompleted: null,
+    crossedPrismaGate: false,
+    fragmenCollected: 0,
+  };
+
+  if (racer.calloutTimer > 0) {
+    racer.calloutTimer = Math.max(0, racer.calloutTimer - dt);
+    if (racer.calloutTimer === 0) racer.calloutKey = null;
+  }
+  if (racer.shieldTimer > 0) {
+    racer.shieldTimer = Math.max(0, racer.shieldTimer - dt);
+  }
+
+  const spectrum = getSpectrumEffects(racer);
+  const spline = track.getSpline(racer.activeFork);
+  const trackLen = spline.totalLength;
+  const frame = spline.sampleAtDistance(racer.s);
+  const halfWidth = frame.width * 0.5;
+
+  // Check Lap-3 Prism Shortcut entry / tracking
+  const sc = track.def.shortcut;
+  const scStartS = sc.startFraction * trackLen;
+  const scEndS = sc.endFraction * trackLen;
+  const scSideSign = sc.lateralOffset >= 0 ? 1 : -1;
+  if (racer.lap >= 3 && !racer.onShortcut && !racer.finished) {
+    const nearMouth = Math.abs(racer.s - scStartS) < 12;
+    const onInnerEdge = racer.d * scSideSign > halfWidth * 0.25 && Math.abs(racer.d) <= halfWidth + 2;
+    if (nearMouth && onInnerEdge) {
+      racer.onShortcut = true;
+      racer.boostTimer = Math.max(racer.boostTimer, 1.0);
+      racer.boostStrength = Math.max(racer.boostStrength, 0.25);
+    }
+  }
+
+  // Controls + Assists
+  const rawThrottle = racer.isHuman && settings.autoGas ? Math.max(input.throttle, 1.0) : input.throttle;
+  let steerInput = input.steer;
+  if (racer.isHuman && settings.steerAssist && !racer.onShortcut) {
+    // Gentle steer assist pulling inward when dangerously close to off-road boundary
+    if (Math.abs(racer.d) > halfWidth * 0.85) {
+      const pullIn = -Math.sign(racer.d) * 0.35;
+      steerInput = Math.max(-1, Math.min(1, steerInput + pullIn));
+    }
+  }
+  racer.steerVisual += (steerInput - racer.steerVisual) * Math.min(1, 12 * dt);
+
+  // Spin out recovery
+  const stunned = racer.spinOutTimer > 0;
+  if (racer.spinOutTimer > 0) {
+    racer.spinOutTimer = Math.max(0, racer.spinOutTimer - dt);
+  }
+
+  // Stat scaling
+  const baseMaxSpeed = 51 + (racer.stats.speed - 4) * 1.55; // 51..57.2 m/s
+  const fragmenBonus = Math.min(30, racer.fragmen) * 0.0035; // up to +10.5%
+  const offRoad = !racer.isAirborne && !racer.onShortcut && Math.abs(racer.d) > halfWidth;
+  const offRoadMult = offRoad && racer.boostTimer <= 0 ? 0.68 : 1.0;
+
+  if (racer.boostTimer > 0) {
+    racer.boostTimer = Math.max(0, racer.boostTimer - dt);
+    if (racer.boostTimer === 0) racer.boostStrength = 0;
+  }
+
+  const boostMult = 1 + (racer.boostTimer > 0 ? racer.boostStrength * (1 + (racer.stats.boost - 5) * 0.03) : 0);
+  const gliderBonus = racer.isAirborne ? 1 + spectrum.gliderSpeedBonus : 1;
+  const targetMaxSpeed = baseMaxSpeed * (1 + fragmenBonus + rubberBandBonus) * offRoadMult * boostMult * gliderBonus;
+
+  // Acceleration / braking
+  const accelRate = 28 + racer.stats.accel * 2.8;
+  if (stunned) {
+    racer.speed = Math.max(8, racer.speed - 24 * dt);
+  } else if (rawThrottle > 0.05) {
+    if (racer.speed < targetMaxSpeed) {
+      const boostKick = racer.boostTimer > 0 ? 2.2 : 1.0;
+      racer.speed = Math.min(targetMaxSpeed, racer.speed + accelRate * rawThrottle * boostKick * dt);
+    } else {
+      racer.speed += (targetMaxSpeed - racer.speed) * Math.min(1, 3.2 * dt);
+    }
+  } else if (input.brake > 0.05) {
+    racer.speed = Math.max(0, racer.speed - 44 * input.brake * dt);
+  } else {
+    racer.speed = Math.max(0, racer.speed - 14 * dt);
+  }
+
+  // Drift Initiation, Charging & Release (PRD 7.1)
+  const wasSeamGrazing = racer.isSeamGrazing;
+  racer.isSeamGrazing = false;
+
+  if (!racer.isAirborne && !stunned) {
+    if (!racer.isDrifting && input.driftHeld && Math.abs(steerInput) > 0.22 && racer.speed > baseMaxSpeed * 0.36) {
+      racer.isDrifting = true;
+      racer.driftDir = steerInput > 0 ? 1 : -1;
+      racer.driftChargeSec = 0;
+      racer.driftLevel = 0;
+      racer.vy = Math.max(racer.vy, 3.2); // crisp initiation hop
+    } else if (racer.isDrifting) {
+      if (!input.driftHeld || racer.speed < baseMaxSpeed * 0.22) {
+        // Release Mini-Turbo!
+        const lvl = racer.driftLevel;
+        if (lvl !== 0) {
+          const mt = MINI_TURBO_TABLE[lvl];
+          const boostStatScale = 1 + (racer.stats.boost - 5) * 0.035;
+          racer.boostTimer = Math.max(racer.boostTimer, mt.duration * boostStatScale);
+          racer.boostStrength = Math.max(racer.boostStrength, mt.bonus);
+          events.achievedMiniTurboLevel = lvl;
+        }
+        racer.isDrifting = false;
+        racer.driftDir = 0;
+        racer.driftChargeSec = 0;
+        racer.driftLevel = 0;
+      } else {
+        // Check Seam Graze (within 2.4m of road Warp Seam edge)
+        const nearEdge = Math.abs(racer.d) >= halfWidth - 2.4 && Math.abs(racer.d) <= halfWidth + 0.6;
+        racer.isSeamGrazing = nearEdge;
+        if (nearEdge && !wasSeamGrazing) {
+          events.seamGrazeTriggered = true;
+          racer.calloutKey = 'seam_graze';
+          racer.calloutTimer = 1.1;
+        }
+
+        const rate = computeDriftChargeRate({
+          racer,
+          steer: steerInput,
+          isSeamGrazing: nearEdge,
+          mutator,
+        });
+        racer.driftChargeSec += dt * rate;
+        if (racer.driftChargeSec >= DRIFT_THRESHOLDS.lv3) racer.driftLevel = 3;
+        else if (racer.driftChargeSec >= DRIFT_THRESHOLDS.lv2) racer.driftLevel = 2;
+        else if (racer.driftChargeSec >= DRIFT_THRESHOLDS.lv1) racer.driftLevel = 1;
+      }
+    }
+  } else if (racer.isAirborne && !racer.airTrickUsed && input.driftJustPressed && racer.height > 1.3) {
+    // v0.3 Air Trick (Facet Spin)
+    racer.airTrickUsed = true;
+    racer.airTrickTimer = 0.55;
+    racer.fragmen = Math.min(30, racer.fragmen + 2);
+    racer.scoreFragmen += 2;
+    if (spectrum.airTrickBonus > 0) {
+      racer.fragmen = Math.min(30, racer.fragmen + 1);
+      racer.scoreFragmen += 1;
+    }
+    racer.calloutKey = 'air_trick';
+    racer.calloutTimer = 1.3;
+    events.airTrickTriggered = true;
+  }
+
+  if (racer.airTrickTimer > 0) {
+    racer.airTrickTimer = Math.max(0, racer.airTrickTimer - dt);
+  }
+
+  // Turning & Lateral Dynamics
+  const handlingFactor = 0.86 + racer.stats.handling * 0.045;
+  const gripFactor = Math.max(0.55, mutator.gripMult + spectrum.gripOffset);
+  const airTurnScale = racer.isAirborne ? 0.62 * mutator.airControlMult * spectrum.airControlMult : 1.0;
+
+  let targetYawRate = 0;
+  if (!stunned && !racer.onShortcut) {
+    if (racer.isDrifting) {
+      const driftSteerBias = racer.driftDir * 0.52 + steerInput * 0.36;
+      targetYawRate = driftSteerBias * 1.48 * handlingFactor;
+    } else {
+      targetYawRate = steerInput * 1.25 * handlingFactor * airTurnScale;
+    }
+  }
+
+  // Note: spline curvature (+ = left turn, - = right turn). Positive headingOffset turns right (increases d)
+  // Wait: let's verify! R is RIGHT (+X when T=-Z). So positive d is RIGHT.
+  // If steerInput > 0 (Steer RIGHT), headingOffset should move toward POSITIVE, increasing d via sin(headingOffset).
+  // When curve turns LEFT (curvature > 0), a straight-moving car drifts RIGHT (+d), so headingOffset increases relative to tangent by +curvature * v_s!
+  // Let's verify: if tangent rotates left by dTheta = +curvature * ds, a car holding fixed world yaw sees tangent move left, so headingOffset (carYaw - tangentYaw) becomes MORE RIGHT (+dTheta)!
+  const maxHeading = 0.72;
+  const forwardComp = Math.cos(racer.headingOffset);
+  const vsEstimate = racer.speed * forwardComp;
+  const roadFollowAssist = racer.isHuman && settings.steerAssist ? 0.35 : 0.0;
+
+  racer.headingOffset += targetYawRate * dt;
+  // Track curvature naturally turns headingOffset unless compensated, damped gently by tire grip
+  racer.headingOffset += frame.curvature * vsEstimate * (0.28 / gripFactor) * dt;
+  // Lateral grip self-aligns heading slightly when not steering
+  if (Math.abs(steerInput) < 0.08 && !racer.isDrifting) {
+    racer.headingOffset *= Math.max(0, 1 - (2.8 + roadFollowAssist * 2.0) * gripFactor * dt);
+  }
+  racer.headingOffset = Math.max(-maxHeading, Math.min(maxHeading, racer.headingOffset));
+
+  // Wind push (Fatamorgana mutator)
+  const windLateral = mutator.windStrength > 0 ? Math.sin(raceTimeSec * 1.35) * mutator.windStrength : 0;
+
+  // Advance curvilinear (s, d)
+  const prevS = racer.s;
+  const ds = racer.speed * Math.cos(racer.headingOffset) * dt;
+  const dd = (racer.speed * Math.sin(racer.headingOffset) + windLateral) * dt;
+
+  if (racer.onShortcut) {
+    // Guide smoothly along Lap 3 shortcut chord toward scEndS
+    racer.s += Math.max(ds, racer.speed * 0.96 * dt);
+    const scTotal = Math.max(10, scEndS - scStartS);
+    const u = Math.max(0, Math.min(1, (racer.s - scStartS) / scTotal));
+    const targetD = scSideSign * halfWidth * 0.34;
+    racer.d += (targetD - racer.d) * Math.min(1, 5 * dt);
+    racer.height = Math.sin(Math.PI * u) * 4.5;
+    racer.vy = 0;
+    if (racer.s >= scEndS) {
+      racer.onShortcut = false;
+      racer.height = 0;
+    }
+  } else {
+    racer.s += ds;
+    racer.d += dd;
+  }
+
+  // Soft outer guard barrier so karts stay inside playable canyon
+  const maxD = halfWidth + 5.2;
+  if (Math.abs(racer.d) > maxD) {
+    racer.d = Math.sign(racer.d) * maxD;
+    racer.headingOffset *= -0.25;
+    racer.speed *= 0.94;
+  }
+
+  // Vertical / Ramp / Glider Physics
+  if (!racer.onShortcut) {
+    const gravity = 24.0 * mutator.gravityMult;
+    const gliderLift = racer.isAirborne && racer.vy < 0 ? (racer.activeDimension === 'hampa' ? 11.5 : 8.5) : 0;
+    racer.vy -= (gravity - gliderLift) * dt;
+    racer.height += racer.vy * dt;
+
+    if (racer.height <= 0) {
+      const wasAirborne = racer.isAirborne;
+      racer.height = 0;
+      racer.vy = 0;
+      racer.isAirborne = false;
+
+      if (wasAirborne) {
+        // Landing bonus from Air Trick or Pendaratan Mulus Lens
+        const hasSmoothLanding = racer.loadout.laju === 'pendaratan_mulus';
+        if (racer.airTrickUsed || hasSmoothLanding) {
+          const tierMult = hasSmoothLanding ? LENS_TIER_MULTIPLIER[racer.lensTiers.pendaratan_mulus] : 1.0;
+          const dur = (racer.airTrickUsed ? 0.9 : 0.65) * mutator.airTrickBoostMult * (hasSmoothLanding ? tierMult : 1.0);
+          racer.boostTimer = Math.max(racer.boostTimer, dur);
+          racer.boostStrength = Math.max(racer.boostStrength, 0.24 + spectrum.airTrickBonus * 0.25);
+        }
+        racer.airTrickUsed = false;
+      }
+    } else if (racer.height > 0.35) {
+      racer.isAirborne = true;
+    }
+
+    // Smooth Glider Wing transition (<= 0.5s PRD target)
+    const targetGlider = racer.isAirborne && racer.height > 1.1 ? 1.0 : 0.0;
+    const blendRate = dt / 0.35;
+    if (racer.gliderBlend < targetGlider) {
+      racer.gliderBlend = Math.min(1, racer.gliderBlend + blendRate);
+    } else {
+      racer.gliderBlend = Math.max(0, racer.gliderBlend - blendRate * 1.4);
+    }
+  }
+
+  // Lap Wrap & Gate Crossing
+  if (racer.s >= trackLen) {
+    racer.s -= trackLen;
+    if (!racer.finished) {
+      const lapDur = raceTimeSec - racer.lapStartSec;
+      if (lapDur > 4 && (racer.bestLapSec === 0 || lapDur < racer.bestLapSec)) {
+        racer.bestLapSec = lapDur;
+      }
+      racer.lapStartSec = raceTimeSec;
+      events.lapCompleted = racer.lap;
+      if (racer.lap === 1) {
+        events.crossedPrismaGate = true;
+      }
+      if (racer.lap >= totalLaps) {
+        racer.finished = true;
+        racer.finishTimeSec = raceTimeSec;
+      } else {
+        racer.lap += 1;
+      }
+    }
+  } else if (racer.s < 0) {
+    racer.s += trackLen;
+  }
+
+  racer.totalProgress = (racer.finished ? totalLaps + 1 : racer.lap) * trackLen + racer.s;
+
+  // Feature Checks (Boost Pads, Ramps, Fragmen, Item Boxes, Hazards)
+  const currFrac = racer.s / trackLen;
+  const prevFrac = ((prevS % trackLen) + trackLen) / trackLen;
+
+  // Boost Pads
+  for (const pad of track.def.boostPads) {
+    const padD = pad.lateralFraction * halfWidth;
+    const fracDist = Math.abs(currFrac - pad.fraction);
+    if (fracDist < 0.012 && Math.abs(racer.d - padD) < 2.8 && racer.height < 1.2) {
+      const beatBonus = mutator.beatSyncBoost && (beatPhase < 0.25 || beatPhase > 0.75) ? 0.14 : 0;
+      const dur = 1.05 * mutator.boostPadDurationMult * spectrum.boostPadDurationMult;
+      if (racer.boostTimer < 0.85) {
+        events.boostPadHit = true;
+      }
+      racer.boostTimer = Math.max(racer.boostTimer, dur);
+      racer.boostStrength = Math.max(racer.boostStrength, 0.30 + beatBonus);
+    }
+  }
+
+  // Ramps
+  for (const ramp of track.def.ramps) {
+    const rampD = ramp.lateralFraction * halfWidth;
+    const crossedRamp = prevFrac <= ramp.fraction && currFrac >= ramp.fraction;
+    if (crossedRamp && Math.abs(racer.d - rampD) < halfWidth * 0.65 && !racer.isAirborne) {
+      const jumpMult = mutator.jumpHeightMult * spectrum.jumpMult;
+      racer.vy = 15.5 * jumpMult;
+      racer.height = Math.max(racer.height, 0.5);
+      racer.isAirborne = true;
+      racer.airTrickUsed = false;
+      racer.boostTimer = Math.max(racer.boostTimer, 0.85);
+      racer.boostStrength = Math.max(racer.boostStrength, 0.22);
+    }
+  }
+
+  // Fragmen Pickups
+  const fragRadius =
+    racer.loadout.laju === 'jangkauan_fragmen'
+      ? 2.6 * (1 + LENS_TIER_MULTIPLIER[racer.lensTiers.jangkauan_fragmen])
+      : 2.8;
+  for (const f of fragmenPickups) {
+    if (!f.active) continue;
+    const ds = Math.abs(signedDistanceDiff(racer.s, f.s, trackLen));
+    const dd = Math.abs(racer.d - f.d);
+    if (Math.hypot(ds, dd) < fragRadius && racer.height < 2.8) {
+      f.active = false;
+      f.respawnTimer = 6.0;
+      racer.fragmen = Math.min(30, racer.fragmen + 1);
+      racer.scoreFragmen += 1;
+      events.fragmenCollected += 1;
+    }
+  }
+
+  // Item Boxes
+  for (const box of itemBoxes) {
+    if (!box.active) continue;
+    const ds = Math.abs(signedDistanceDiff(racer.s, box.s, trackLen));
+    const dd = Math.abs(racer.d - box.d);
+    if (Math.hypot(ds, dd) < 2.6 && racer.height < 2.8) {
+      box.active = false;
+      box.respawnTimer = 4.5;
+      if (onPickupItemBox) onPickupItemBox(racer);
+    }
+  }
+
+  // Dimension Hazards (active in Lap 2 and Dimension Lab or residual in Lap 3)
+  if (racer.activeDimension !== 'base' || racer.lap >= 3) {
+    for (const h of hazards) {
+      if (!h.active) continue;
+      const ds = Math.abs(signedDistanceDiff(racer.s, h.s, trackLen));
+      const dd = Math.abs(racer.d - h.d);
+      if (Math.hypot(ds, dd) < 2.6 && racer.height < 1.5) {
+        if (racer.activeDimension === 'lumut') {
+          // Lumut spore trampoline bounces racer high instead of stunning!
+          racer.vy = Math.max(racer.vy, 18.5);
+          racer.height = 0.6;
+          racer.isAirborne = true;
+          racer.airTrickUsed = false;
+        } else if (spectrum.kawahHazardImmunity && racer.kawahImmuneUsedLap < racer.lap) {
+          racer.kawahImmuneUsedLap = racer.lap;
+          racer.calloutKey = 'kawah_immune';
+          racer.calloutTimer = 2.0;
+        } else {
+          const outcome = applyStunToRacer(racer, 1.05);
+          if (outcome === 'stunned') events.hazardHit = true;
+        }
+      }
+    }
+  }
+
+  // Update world position & yaw from final curvilinear coordinates
+  const finalFrame = track.sampleFrame(racer.s, racer.activeFork);
+  racer.worldX = finalFrame.pos.x + finalFrame.right.x * racer.d + finalFrame.up.x * racer.height;
+  racer.worldY = finalFrame.pos.y + finalFrame.right.y * racer.d + finalFrame.up.y * racer.height;
+  racer.worldZ = finalFrame.pos.z + finalFrame.right.z * racer.d + finalFrame.up.z * racer.height;
+  const tangentYaw = Math.atan2(-finalFrame.tangent.x, -finalFrame.tangent.z);
+  racer.worldYaw = tangentYaw - racer.headingOffset;
+  racer.wheelSpin += racer.speed * dt * 1.4;
+
+  return events;
+}
+
+/**
+ * Update Slipstream Drafting across all racers
+ */
+export function updateSlipstream(
+  racers: RacerState[],
+  track: TrackGeometryModel,
+  dt: number,
+): void {
+  const trackLen = track.mainSpline.totalLength;
+  for (const r of racers) {
+    if (r.finished || r.spinOutTimer > 0) {
+      r.slipstreamCharge = 0;
+      continue;
+    }
+    let drafting = false;
+    for (const leader of racers) {
+      if (leader.id === r.id) continue;
+      const distAhead = leader.s - r.s >= 0 ? leader.s - r.s : leader.s - r.s + trackLen;
+      if (distAhead >= 4 && distAhead <= 24 && Math.abs(leader.d - r.d) < 2.8 && Math.abs(leader.height - r.height) < 2.2) {
+        drafting = true;
+        break;
+      }
+    }
+    if (drafting) {
+      r.slipstreamCharge += dt;
+      if (r.slipstreamCharge >= 1.2) {
+        r.slipstreamCharge = 0;
+        r.boostTimer = Math.max(r.boostTimer, 1.4);
+        r.boostStrength = Math.max(r.boostStrength, 0.18);
+        r.calloutKey = 'slipstream';
+        r.calloutTimer = 1.4;
+      }
+    } else {
+      r.slipstreamCharge = Math.max(0, r.slipstreamCharge - dt * 1.5);
+    }
+  }
+}
+
+/**
+ * PRD 9: Soft bump impulse between karts (never full rigidbody chaos)
+ */
+export function applyBumpImpulses(racers: RacerState[], track: TrackGeometryModel): void {
+  const trackLen = track.mainSpline.totalLength;
+  const minDist = 2.3;
+  for (let i = 0; i < racers.length; i++) {
+    for (let j = i + 1; j < racers.length; j++) {
+      const a = racers[i];
+      const b = racers[j];
+      if (Math.abs(a.height - b.height) > 1.8) continue;
+      const ds = signedDistanceDiff(a.s, b.s, trackLen);
+      const dd = a.d - b.d;
+      const dist = Math.hypot(ds, dd);
+      if (dist > 0.001 && dist < minDist) {
+        const overlap = (minDist - dist) * 0.5;
+        const nx = dd / dist;
+        const ns = ds / dist;
+        const powerA = a.stats.power;
+        const powerB = b.stats.power;
+        const ratioA = powerB / (powerA + powerB);
+        const ratioB = powerA / (powerA + powerB);
+
+        a.d += nx * overlap * ratioA * 1.5;
+        b.d -= nx * overlap * ratioB * 1.5;
+        a.s += ns * overlap * ratioA * 0.5;
+        b.s -= ns * overlap * ratioB * 0.5;
+        a.headingOffset += nx * 0.03 * ratioA;
+        b.headingOffset -= nx * 0.03 * ratioB;
+      }
+    }
+  }
+}
