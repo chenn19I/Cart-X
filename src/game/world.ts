@@ -13,7 +13,7 @@ import {
   SharedRimUniforms,
 } from './shaders';
 import { ClosedSpline, SplineSample, TrackGeometryModel } from './spline';
-import type { ActiveProjectile, DimensionId, ForkId, HazardInstance } from './types';
+import type { ActiveProjectile, DimensionId, ForkId, HazardInstance, QualityPreset } from './types';
 
 function transformedWorldPart(
   geo: THREE.BufferGeometry,
@@ -185,7 +185,7 @@ interface ItemBoxVisualNode {
 }
 
 interface TransientVfx {
-  kind: 'shockwave' | 'grapple';
+  kind: 'shockwave' | 'grapple' | 'lightning' | 'prism_burst';
   mesh: THREE.Mesh;
   age: number;
   duration: number;
@@ -229,6 +229,8 @@ export class RaceWorld3D {
   private showroomHalos: THREE.Mesh[] = [];
   private gatePillar: THREE.Mesh | null = null;
   private gateCrystal: THREE.Mesh | null = null;
+  private gateDashGroup: THREE.Group | null = null;
+  private gateDashCore: THREE.Mesh | null = null;
   private countdownRedBulbs: THREE.Mesh[] = [];
   private countdownGreenBulbs: THREE.Mesh[] = [];
 
@@ -409,6 +411,11 @@ export class RaceWorld3D {
     this.sunLight.position.set(sx + 65, sy + 105, sz - 80);
   }
 
+  applyQualityPreset(preset: QualityPreset): void {
+    this.sunLight.castShadow = preset !== 'low';
+    this.ambientParticles.visible = preset !== 'low';
+  }
+
   clearTrack(): void {
     this.trackGroup.clear();
     this.showroomGroup.clear();
@@ -424,6 +431,8 @@ export class RaceWorld3D {
     this.countdownGreenBulbs = [];
     this.gatePillar = null;
     this.gateCrystal = null;
+    this.gateDashGroup = null;
+    this.gateDashCore = null;
     this.currentTrackModel = null;
 
     for (const grp of this.projectileMeshes.values()) {
@@ -675,8 +684,9 @@ export class RaceWorld3D {
     this.shortcutGroup.visible = false;
     this.trackGroup.add(this.shortcutGroup);
 
-    // Start/Finish Prisma Gate + 3D Countdown Lights
+    // Start/Finish Prisma Gate + Ahead Countdown Light Gantry
     this.buildPrismaGate(model);
+    this.buildCountdownGantry(model);
 
     // Fork-Aligned Boost Pads with Metallic Edge Rails
     const padGeo = new THREE.PlaneGeometry(5.2, 9.2);
@@ -942,32 +952,6 @@ export class RaceWorld3D {
     this.gateCrystal.position.set(0, 12.4, 0);
     gateGroup.add(this.gateCrystal);
 
-    // 3D Countdown Light Gantry Pods (3 pods, Red/Amber & Green HDR bulbs toggled via visibility)
-    const socketGeo = bakeVertexColor(new THREE.BoxGeometry(1.15, 1.15, 0.9), '#111622');
-    const redBulbGeo = bakeVertexColor(new THREE.OctahedronGeometry(0.46, 0), '#FF3B30');
-    const greenBulbGeo = bakeVertexColor(new THREE.OctahedronGeometry(0.48, 0), '#4CD964');
-    this.disposableGeos.push(socketGeo, redBulbGeo, greenBulbGeo);
-
-    for (let i = 0; i < 3; i++) {
-      const lx = (i - 1) * 2.2;
-      const ly = 14.3;
-      const sock = new THREE.Mesh(socketGeo, this.mats.propMat);
-      sock.position.set(lx, ly, 0.4);
-      gateGroup.add(sock);
-
-      const red = new THREE.Mesh(redBulbGeo, this.mats.flameMat);
-      red.position.set(lx, ly, 0.86);
-      red.visible = false;
-      gateGroup.add(red);
-      this.countdownRedBulbs.push(red);
-
-      const green = new THREE.Mesh(greenBulbGeo, this.mats.flameMat);
-      green.position.set(lx, ly, 0.86);
-      green.visible = false;
-      gateGroup.add(green);
-      this.countdownGreenBulbs.push(green);
-    }
-
     const pillarGeo = new THREE.CylinderGeometry(0.85, 2.2, 150, 6, 1, true);
     this.disposableGeos.push(pillarGeo);
     this.gatePillar = new THREE.Mesh(pillarGeo, this.mats.seamMat);
@@ -1010,6 +994,64 @@ export class RaceWorld3D {
     this.trackGroup.add(gateGroup);
   }
 
+  private buildCountdownGantry(model: TrackGeometryModel): void {
+    // Dedicated Countdown Start Gantry at s = 36 facing oncoming racers on s = 7..28
+    const cFrame = model.sampleFrame(36, 'main');
+    const gantryGroup = new THREE.Group();
+    this.placeOnFrame(gantryGroup, cFrame, 0, 0);
+
+    const gantryGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.BoxGeometry(1.0, 9.4, 1.2), '#1d2433', -10.8, 4.7, 0),
+      transformedWorldPart(new THREE.BoxGeometry(1.0, 9.4, 1.2), '#1d2433', 10.8, 4.7, 0),
+      transformedWorldPart(new THREE.BoxGeometry(22.6, 0.95, 1.3), '#273146', 0, 8.9, 0),
+    ]);
+    const socketGeo = bakeVertexColor(new THREE.BoxGeometry(1.45, 1.45, 0.95), '#111622');
+    const redBulbGeo = bakeVertexColor(new THREE.OctahedronGeometry(0.62, 0), '#FF3B30');
+    const greenBulbGeo = bakeVertexColor(new THREE.OctahedronGeometry(0.65, 0), '#4CD964');
+    this.disposableGeos.push(gantryGeo, socketGeo, redBulbGeo, greenBulbGeo);
+
+    const gMesh = new THREE.Mesh(gantryGeo, this.mats.propMat);
+    gMesh.castShadow = true;
+    gantryGroup.add(gMesh);
+
+    for (let i = 0; i < 3; i++) {
+      const lx = (i - 1) * 2.55;
+      const ly = 7.35;
+      const sock = new THREE.Mesh(socketGeo, this.mats.propMat);
+      sock.position.set(lx, ly, 0.42);
+      gantryGroup.add(sock);
+
+      const red = new THREE.Mesh(redBulbGeo, this.mats.flameMat);
+      red.position.set(lx, ly, 0.96);
+      red.visible = false;
+      gantryGroup.add(red);
+      this.countdownRedBulbs.push(red);
+
+      const green = new THREE.Mesh(greenBulbGeo, this.mats.flameMat);
+      green.position.set(lx, ly, 0.96);
+      green.visible = false;
+      gantryGroup.add(green);
+      this.countdownGreenBulbs.push(green);
+    }
+    this.trackGroup.add(gantryGroup);
+
+    // Painted Starting Grid Slots matching s = 28 - idx * 4.2, d = ±3.2
+    const slotGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.PlaneGeometry(2.6, 0.24), '#F0F6FF', 0, 0.11, -1.6, -Math.PI / 2, 0, 0),
+      transformedWorldPart(new THREE.PlaneGeometry(0.24, 2.2), '#3DD6F5', -1.2, 0.11, -0.5, -Math.PI / 2, 0, 0),
+      transformedWorldPart(new THREE.PlaneGeometry(0.24, 2.2), '#3DD6F5', 1.2, 0.11, -0.5, -Math.PI / 2, 0, 0),
+    ]);
+    this.disposableGeos.push(slotGeo);
+    for (let idx = 0; idx < 6; idx++) {
+      const slotS = 28 - idx * 4.2;
+      const slotD = (idx % 2 === 0 ? -1 : 1) * 3.2;
+      const sFrame = model.sampleFrame(slotS, 'main');
+      const m = new THREE.Mesh(slotGeo, this.mats.propMat);
+      this.placeOnFrame(m, sFrame, slotD, 0);
+      this.trackGroup.add(m);
+    }
+  }
+
   setCountdownLights(phase: 'countdown' | 'racing' | 'paused' | 'menu', countdownValue: number, raceTimeSec = 0): void {
     const showGreen = phase === 'countdown' ? countdownValue <= 0 : phase === 'racing' && raceTimeSec < 1.8;
     const redCount =
@@ -1024,29 +1066,56 @@ export class RaceWorld3D {
   private buildBiomeLandmarks(model: TrackGeometryModel): void {
     const biome = model.def.biome;
 
-    // 1. Overpass Road Arches (Nusantara Candi Bentar, Kaldera Obsidian Mirror, Skyline Sky-Pylons)
-    const archGeo =
-      biome === 'nusantara'
-        ? mergeColoredParts([
+    // 1. Overpass Road Arches (Distinct per biome)
+    const archParts: THREE.BufferGeometry[] = (() => {
+      switch (biome) {
+        case 'nusantara':
+          return [
             transformedWorldPart(new THREE.BoxGeometry(2.6, 14, 3.2), '#4c5261', -12.2, 7, 0),
             transformedWorldPart(new THREE.BoxGeometry(2.6, 14, 3.2), '#4c5261', 12.2, 7, 0),
             transformedWorldPart(new THREE.ConeGeometry(2.8, 5.5, 4), '#d8cfc0', -12.2, 16.5, 0, 0, Math.PI / 4, 0),
             transformedWorldPart(new THREE.ConeGeometry(2.8, 5.5, 4), '#d8cfc0', 12.2, 16.5, 0, 0, Math.PI / 4, 0),
             transformedWorldPart(new THREE.BoxGeometry(26, 1.3, 1.4), '#757d91', 0, 14.5, 0),
             transformedWorldPart(new THREE.OctahedronGeometry(1.3, 0), '#FFF6DA', 0, 12.8, 0),
-          ])
-        : biome === 'kaldera'
-          ? mergeColoredParts([
-              transformedWorldPart(new THREE.BoxGeometry(2.2, 15, 2.4), '#232533', -11.4, 7.2, 0, 0, 0, -0.18),
-              transformedWorldPart(new THREE.BoxGeometry(2.2, 15, 2.4), '#232533', 11.4, 7.2, 0, 0, 0, 0.18),
-              transformedWorldPart(new THREE.OctahedronGeometry(2.2, 0), '#ffffff', 0, 15.8, 0),
-            ])
-          : mergeColoredParts([
-              transformedWorldPart(new THREE.BoxGeometry(1.7, 19, 2.2), '#1e273a', -11.8, 9.2, 0, 0, 0, 0.12),
-              transformedWorldPart(new THREE.BoxGeometry(1.7, 19, 2.2), '#1e273a', 11.8, 9.2, 0, 0, 0, -0.12),
-              transformedWorldPart(new THREE.BoxGeometry(22.4, 1.0, 1.6), '#344666', 0, 17.5, 0),
-              transformedWorldPart(new THREE.OctahedronGeometry(1.7, 0), '#3DD6F5', 0, 19.6, 0),
-            ]);
+          ];
+        case 'kaldera':
+          return [
+            transformedWorldPart(new THREE.BoxGeometry(2.2, 15, 2.4), '#232533', -11.4, 7.2, 0, 0, 0, -0.18),
+            transformedWorldPart(new THREE.BoxGeometry(2.2, 15, 2.4), '#232533', 11.4, 7.2, 0, 0, 0, 0.18),
+            transformedWorldPart(new THREE.OctahedronGeometry(2.2, 0), '#ffffff', 0, 15.8, 0),
+          ];
+        case 'cavern':
+          return [
+            transformedWorldPart(new THREE.ConeGeometry(2.8, 16, 5), '#2b243f', -11.6, 7.8, 0, 0, 0, -0.16),
+            transformedWorldPart(new THREE.ConeGeometry(2.8, 16, 5), '#2b243f', 11.6, 7.8, 0, 0, 0, 0.16),
+            transformedWorldPart(new THREE.BoxGeometry(21, 1.6, 2.2), '#372e52', 0, 14.8, 0),
+            transformedWorldPart(new THREE.OctahedronGeometry(2.1, 0), '#3DD6F5', 0, 12.8, 0),
+          ];
+        case 'reef':
+          return [
+            transformedWorldPart(new THREE.CylinderGeometry(1.1, 1.8, 15, 6), '#f0e2ca', -11.8, 7.5, 0, 0, 0, 0.14),
+            transformedWorldPart(new THREE.CylinderGeometry(1.1, 1.8, 15, 6), '#f0e2ca', 11.8, 7.5, 0, 0, 0, -0.14),
+            transformedWorldPart(new THREE.ConeGeometry(2.2, 5.2, 5), '#E69F00', -10.8, 15.8, 0, 0, 0, -0.25),
+            transformedWorldPart(new THREE.ConeGeometry(2.2, 5.2, 5), '#E69F00', 10.8, 15.8, 0, 0, 0, 0.25),
+            transformedWorldPart(new THREE.BoxGeometry(21, 0.9, 1.6), '#56B4E9', 0, 15.4, 0),
+          ];
+        case 'astral':
+          return [
+            transformedWorldPart(new THREE.CylinderGeometry(0.9, 1.3, 18, 6), '#1f2648', -11.6, 9, 0, 0, 0, 0.08),
+            transformedWorldPart(new THREE.CylinderGeometry(0.9, 1.3, 18, 6), '#1f2648', 11.6, 9, 0, 0, 0, -0.08),
+            transformedWorldPart(new THREE.TorusGeometry(6.8, 0.42, 4, 18), '#F0E442', 0, 16.2, 0),
+            transformedWorldPart(new THREE.OctahedronGeometry(1.8, 0), '#FFFFFF', 0, 16.2, 0),
+          ];
+        default: // skyline
+          return [
+            transformedWorldPart(new THREE.BoxGeometry(1.7, 19, 2.2), '#1e273a', -11.8, 9.2, 0, 0, 0, 0.12),
+            transformedWorldPart(new THREE.BoxGeometry(1.7, 19, 2.2), '#1e273a', 11.8, 9.2, 0, 0, 0, -0.12),
+            transformedWorldPart(new THREE.BoxGeometry(22.4, 1.0, 1.6), '#344666', 0, 17.5, 0),
+            transformedWorldPart(new THREE.OctahedronGeometry(1.7, 0), '#3DD6F5', 0, 19.6, 0),
+          ];
+      }
+    })();
+    const archGeo = mergeColoredParts(archParts);
     this.disposableGeos.push(archGeo);
 
     for (const frac of [0.18, 0.42, 0.67, 0.88]) {
@@ -1057,19 +1126,34 @@ export class RaceWorld3D {
       this.trackGroup.add(m);
     }
 
-    // 2. Biome Centerpieces (Mirror Lake & Shrine for Kaldera, Holographic Sky-Rings for Skyline)
-    if (biome === 'kaldera') {
-      const lakeGeo = new THREE.CircleGeometry(142, 32);
+    // 2. Biome Centerpieces
+    if (biome === 'kaldera' || biome === 'cavern' || biome === 'reef') {
+      const lakeRad = biome === 'reef' ? 290 : 146;
+      const lakeGeo = new THREE.CircleGeometry(lakeRad, 36);
       lakeGeo.rotateX(-Math.PI / 2);
       this.disposableGeos.push(lakeGeo);
       const lakeMesh = new THREE.Mesh(lakeGeo, this.mats.waterMat);
-      lakeMesh.position.set(16, -1.2, 8);
+      lakeMesh.position.set(16, biome === 'cavern' ? -1.8 : biome === 'reef' ? -1.6 : -1.2, 8);
       this.trackGroup.add(lakeMesh);
 
-      const islandGeo = mergeColoredParts([
-        transformedWorldPart(new THREE.CylinderGeometry(9, 13, 4, 6), '#292c3c', 0, 0, 0),
-        transformedWorldPart(new THREE.OctahedronGeometry(4.5, 0), '#ffffff', 0, 9.5, 0),
-      ]);
+      const islandParts =
+        biome === 'cavern'
+          ? [
+              transformedWorldPart(new THREE.CylinderGeometry(8, 12, 4, 6), '#261f3a', 0, 0, 0),
+              transformedWorldPart(new THREE.ConeGeometry(4.2, 16, 5), '#3DD6F5', 0, 9.5, 0),
+              transformedWorldPart(new THREE.ConeGeometry(2.6, 11, 5), '#CC79A7', 4.5, 6.2, 2.2, 0, 0, -0.22),
+            ]
+          : biome === 'reef'
+            ? [
+                transformedWorldPart(new THREE.CylinderGeometry(10, 14, 3.6, 7), '#eadbc3', 0, 0, 0),
+                transformedWorldPart(new THREE.ConeGeometry(3.2, 15, 6), '#E69F00', 0, 8.5, 0),
+                transformedWorldPart(new THREE.OctahedronGeometry(2.4, 0), '#56B4E9', 0, 18.2, 0),
+              ]
+            : [
+                transformedWorldPart(new THREE.CylinderGeometry(9, 13, 4, 6), '#292c3c', 0, 0, 0),
+                transformedWorldPart(new THREE.OctahedronGeometry(4.5, 0), '#ffffff', 0, 9.5, 0),
+              ];
+      const islandGeo = mergeColoredParts(islandParts);
       this.disposableGeos.push(islandGeo);
       const island = new THREE.Mesh(islandGeo, this.mats.propMat);
       island.position.set(16, 0, 8);
@@ -1083,27 +1167,60 @@ export class RaceWorld3D {
         this.placeOnFrame(ring, f, 0, 4.5);
         this.trackGroup.add(ring);
       }
+    } else if (biome === 'astral') {
+      const armillaryRadii = [52, 68, 84];
+      for (let i = 0; i < armillaryRadii.length; i++) {
+        const ringGeo = new THREE.TorusGeometry(armillaryRadii[i], 0.72, 5, 28);
+        this.disposableGeos.push(ringGeo);
+        const ring = new THREE.Mesh(ringGeo, i === 1 ? this.mats.propMat : this.mats.seamMat);
+        ring.position.set(14, 34 + i * 8, 6);
+        ring.rotation.set(0.35 + i * 0.42, i * 0.6, 0.25);
+        this.trackGroup.add(ring);
+      }
     }
 
-    // 3. Primary Landmarks (Nusantara Candi Towers / Kaldera Volcanic Spires / Skyline Prism Towers)
-    const propGeo =
-      biome === 'nusantara'
-        ? mergeColoredParts([
+    // 3. Primary Landmarks
+    const propParts: THREE.BufferGeometry[] = (() => {
+      switch (biome) {
+        case 'nusantara':
+          return [
             transformedWorldPart(new THREE.BoxGeometry(5.6, 4.2, 5.6), '#585c66', 0, 2.1, 0),
             transformedWorldPart(new THREE.BoxGeometry(3.8, 6.2, 3.8), '#7c8291', 0, 7.0, 0),
             transformedWorldPart(new THREE.ConeGeometry(2.5, 7.8, 4), '#dfd7c6', 0, 13.8, 0, 0, Math.PI / 4, 0),
-          ])
-        : biome === 'kaldera'
-          ? mergeColoredParts([
-              transformedWorldPart(new THREE.ConeGeometry(4.4, 17, 5), '#353242', 0, 8.5, 0),
-              transformedWorldPart(new THREE.OctahedronGeometry(2.6, 0), '#b0c2d9', 0, 19.2, 0),
-            ])
-          : mergeColoredParts([
-              transformedWorldPart(new THREE.BoxGeometry(5.4, 24, 5.4), '#1f283d', 0, 12, 0),
-              transformedWorldPart(new THREE.BoxGeometry(0.45, 22, 5.7), '#FFF6DA', 0, 12, 0),
-              transformedWorldPart(new THREE.BoxGeometry(5.7, 22, 0.45), '#FFF6DA', 0, 12, 0),
-              transformedWorldPart(new THREE.ConeGeometry(3.4, 9.5, 4), '#8cb4e8', 0, 28.5, 0, 0, Math.PI / 4, 0),
-            ]);
+          ];
+        case 'kaldera':
+          return [
+            transformedWorldPart(new THREE.ConeGeometry(4.4, 17, 5), '#353242', 0, 8.5, 0),
+            transformedWorldPart(new THREE.OctahedronGeometry(2.6, 0), '#b0c2d9', 0, 19.2, 0),
+          ];
+        case 'cavern':
+          return [
+            transformedWorldPart(new THREE.ConeGeometry(3.6, 19, 5), '#463370', 0, 9.5, 0),
+            transformedWorldPart(new THREE.ConeGeometry(2.2, 13, 5), '#3DD6F5', 2.8, 6.5, 1.8, 0, 0, -0.28),
+            transformedWorldPart(new THREE.ConeGeometry(1.9, 10, 5), '#CC79A7', -2.4, 5.0, -1.6, 0, 0, 0.30),
+          ];
+        case 'reef':
+          return [
+            transformedWorldPart(new THREE.CylinderGeometry(1.4, 3.2, 6, 6), '#e5d4b7', 0, 3.0, 0),
+            transformedWorldPart(new THREE.ConeGeometry(2.6, 13, 5), '#E69F00', 0, 10.5, 0),
+            transformedWorldPart(new THREE.ConeGeometry(1.8, 8.5, 5), '#56B4E9', 2.6, 8.0, 0.8, 0, 0, -0.35),
+          ];
+        case 'astral':
+          return [
+            transformedWorldPart(new THREE.CylinderGeometry(4.2, 5.0, 9, 8), '#232b4f', 0, 4.5, 0),
+            transformedWorldPart(new THREE.SphereGeometry(4.1, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5), '#3c4a7d', 0, 9.0, 0),
+            transformedWorldPart(new THREE.CylinderGeometry(0.65, 0.85, 8, 6), '#F0E442', 1.8, 12.2, 0, 0, 0, -0.65),
+          ];
+        default: // skyline
+          return [
+            transformedWorldPart(new THREE.BoxGeometry(5.4, 24, 5.4), '#1f283d', 0, 12, 0),
+            transformedWorldPart(new THREE.BoxGeometry(0.45, 22, 5.7), '#FFF6DA', 0, 12, 0),
+            transformedWorldPart(new THREE.BoxGeometry(5.7, 22, 0.45), '#FFF6DA', 0, 12, 0),
+            transformedWorldPart(new THREE.ConeGeometry(3.4, 9.5, 4), '#8cb4e8', 0, 28.5, 0, 0, Math.PI / 4, 0),
+          ];
+      }
+    })();
+    const propGeo = mergeColoredParts(propParts);
     this.disposableGeos.push(propGeo);
 
     const isClearOfTracks = (px: number, pz: number, clearance: number): boolean => {
@@ -1148,24 +1265,44 @@ export class RaceWorld3D {
       this.trackGroup.add(monoInst);
     }
 
-    // 4. Secondary Biome Props (Tropical Trees / Hex Basalt / Floating Sky Islands)
-    const secondaryGeo =
-      biome === 'nusantara'
-        ? mergeColoredParts([
+    // 4. Secondary Biome Props
+    const secParts: THREE.BufferGeometry[] = (() => {
+      switch (biome) {
+        case 'nusantara':
+          return [
             transformedWorldPart(new THREE.CylinderGeometry(0.45, 0.68, 4.2, 5), '#5a4332', 0, 2.1, 0),
             transformedWorldPart(new THREE.ConeGeometry(3.1, 5.4, 6), '#387549', 0, 5.8, 0),
             transformedWorldPart(new THREE.ConeGeometry(2.2, 4.4, 6), '#529c60', 0, 8.6, 0),
-          ])
-        : biome === 'kaldera'
-          ? mergeColoredParts([
-              transformedWorldPart(new THREE.CylinderGeometry(1.6, 1.9, 10, 6), '#232634', 0, 5, 0),
-              transformedWorldPart(new THREE.CylinderGeometry(1.2, 1.4, 14, 6), '#34394d', 2.2, 7, 1.4),
-            ])
-          : mergeColoredParts([
-              transformedWorldPart(new THREE.ConeGeometry(5.6, 8.5, 6), '#3b465e', 0, -4.2, 0, Math.PI, 0, 0),
-              transformedWorldPart(new THREE.CylinderGeometry(5.6, 5.6, 0.9, 6), '#c4d2e6', 0, 0.45, 0),
-              transformedWorldPart(new THREE.OctahedronGeometry(1.6, 0), '#3DD6F5', 0, 3.2, 0),
-            ]);
+          ];
+        case 'kaldera':
+          return [
+            transformedWorldPart(new THREE.CylinderGeometry(1.6, 1.9, 10, 6), '#232634', 0, 5, 0),
+            transformedWorldPart(new THREE.CylinderGeometry(1.2, 1.4, 14, 6), '#34394d', 2.2, 7, 1.4),
+          ];
+        case 'cavern':
+          return [
+            transformedWorldPart(new THREE.CylinderGeometry(0.55, 0.8, 4.8, 5), '#2b243f', 0, 2.4, 0),
+            transformedWorldPart(new THREE.ConeGeometry(2.8, 2.2, 6), '#3DD6F5', 0, 5.4, 0),
+          ];
+        case 'reef':
+          return [
+            transformedWorldPart(new THREE.CylinderGeometry(2.2, 3.0, 2.2, 6), '#dfcdb2', 0, 1.1, 0),
+            transformedWorldPart(new THREE.OctahedronGeometry(1.4, 0), '#FFF6DA', 0, 3.2, 0),
+          ];
+        case 'astral':
+          return [
+            transformedWorldPart(new THREE.OctahedronGeometry(2.6, 0), '#2d375c', 0, 0, 0),
+            transformedWorldPart(new THREE.TorusGeometry(3.8, 0.25, 4, 10), '#F0E442', 0, 0, 0, Math.PI / 2, 0, 0),
+          ];
+        default: // skyline
+          return [
+            transformedWorldPart(new THREE.ConeGeometry(5.6, 8.5, 6), '#3b465e', 0, -4.2, 0, Math.PI, 0, 0),
+            transformedWorldPart(new THREE.CylinderGeometry(5.6, 5.6, 0.9, 6), '#c4d2e6', 0, 0.45, 0),
+            transformedWorldPart(new THREE.OctahedronGeometry(1.6, 0), '#3DD6F5', 0, 3.2, 0),
+          ];
+      }
+    })();
+    const secondaryGeo = mergeColoredParts(secParts);
     this.disposableGeos.push(secondaryGeo);
 
     const secMatrices: THREE.Matrix4[] = [];
@@ -1182,7 +1319,7 @@ export class RaceWorld3D {
         if (!isClearOfTracks(px, pz, 8.5)) continue;
       }
       const posY =
-        biome === 'skyline'
+        biome === 'skyline' || biome === 'astral'
           ? sample.pos.y + 4 + ((i % 3) - 1) * 5
           : Math.max(-3.5, sample.pos.y - 2.6);
       dummy.position.set(px, posY, pz);
@@ -1277,6 +1414,56 @@ export class RaceWorld3D {
     mesh.quaternion.setFromUnitVectors(_vUp, _vDelta.normalize());
     this.scene.add(mesh);
     this.transientVfx.push({ kind: 'grapple', mesh, age: 0, duration: 0.45 });
+  }
+
+  spawnLightningVfx(x: number, y: number, z: number, colorHex = '#F0E442'): void {
+    const geo = mergeColoredParts([
+      transformedWorldPart(new THREE.BoxGeometry(0.45, 11, 0.45), colorHex, 0.5, 20.5, 0, 0, 0, 0.22),
+      transformedWorldPart(new THREE.BoxGeometry(0.52, 11, 0.52), '#FFFFFF', -0.45, 12.0, 0, 0, 0, -0.25),
+      transformedWorldPart(new THREE.BoxGeometry(0.60, 10, 0.60), colorHex, 0.2, 4.8, 0, 0, 0, 0.18),
+      transformedWorldPart(new THREE.TorusGeometry(2.6, 0.22, 4, 14), colorHex, 0, 0.35, 0, Math.PI / 2, 0, 0),
+    ]);
+    const mesh = new THREE.Mesh(geo, this.mats.flameMat);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    this.transientVfx.push({ kind: 'lightning', mesh, age: 0, duration: 0.44 });
+  }
+
+  spawnPrismBurstVfx(x: number, y: number, z: number, colorHex = '#3DD6F5'): void {
+    const geo = mergeColoredParts([
+      transformedWorldPart(new THREE.OctahedronGeometry(1.4, 0), '#FFFFFF', 0, 0.9, 0),
+      transformedWorldPart(new THREE.TorusGeometry(2.0, 0.24, 5, 16), colorHex, 0, 0.7, 0, Math.PI / 2, 0, 0),
+    ]);
+    const mesh = new THREE.Mesh(geo, this.mats.fxMat);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    this.transientVfx.push({ kind: 'prism_burst', mesh, age: 0, duration: 0.48 });
+  }
+
+  setGateDashTarget(model: TrackGeometryModel | null, s: number | null, fork: ForkId = 'main'): void {
+    if (!model || s === null) {
+      if (this.gateDashGroup) this.gateDashGroup.visible = false;
+      return;
+    }
+    if (!this.gateDashGroup) {
+      const grp = new THREE.Group();
+      const gateGeo = mergeColoredParts([
+        transformedWorldPart(new THREE.BoxGeometry(1.1, 10.5, 1.1), '#1f2638', -9.2, 5.25, 0),
+        transformedWorldPart(new THREE.BoxGeometry(1.1, 10.5, 1.1), '#1f2638', 9.2, 5.25, 0),
+        transformedWorldPart(new THREE.TorusGeometry(7.6, 0.44, 5, 18), '#F0E442', 0, 6.2, 0),
+      ]);
+      const coreGeo = bakeVertexColor(new THREE.OctahedronGeometry(1.45, 0), '#3DD6F5');
+      this.disposableGeos.push(gateGeo, coreGeo);
+      grp.add(new THREE.Mesh(gateGeo, this.mats.propMat));
+      this.gateDashCore = new THREE.Mesh(coreGeo, this.mats.odoMat);
+      this.gateDashCore.position.set(0, 7.2, 0);
+      grp.add(this.gateDashCore);
+      this.gateDashGroup = grp;
+      this.trackGroup.add(grp);
+    }
+    this.gateDashGroup.visible = true;
+    const f = model.sampleFrame(s, fork);
+    this.placeOnFrame(this.gateDashGroup, f, 0, 0);
   }
 
   updateDimensionPalette(params: {
@@ -1392,6 +1579,10 @@ export class RaceWorld3D {
     if (this.gateCrystal) {
       this.gateCrystal.rotation.y = timeSec * 1.4;
       this.gateCrystal.position.y = 12.4 + Math.sin(timeSec * 2.4) * 0.4;
+    }
+    if (this.gateDashCore && this.gateDashGroup?.visible) {
+      this.gateDashCore.rotation.y = -timeSec * 2.8;
+      this.gateDashCore.position.y = 7.2 + Math.sin(timeSec * 3.8) * 0.45;
     }
 
     this.cloudGroup.rotation.y += dt * 0.008;
@@ -1554,6 +1745,12 @@ export class RaceWorld3D {
       } else if (v.kind === 'shockwave') {
         const s = 1 + p * 19;
         v.mesh.scale.set(s, 1.2 - p * 0.8, s);
+      } else if (v.kind === 'lightning') {
+        const flicker = Math.max(0.1, (1 - p) * (0.8 + 0.45 * Math.sin(v.age * 70)));
+        v.mesh.scale.set(flicker * 1.4, 1, flicker * 1.4);
+      } else if (v.kind === 'prism_burst') {
+        const s = 0.8 + p * 4.2;
+        v.mesh.scale.set(s, s * (1 - p * 0.3), s);
       } else {
         const shrink = Math.max(0.05, 1 - p);
         v.mesh.scale.set(shrink, 1, shrink);
