@@ -1,28 +1,27 @@
-# Project Warpdrift v0.8 — *CrossWorlds Overdrive* Kart Racer
+# Project Warpdrift v0.9 — *CrossWorlds Definitive* Kart Racer
 
-> **“Satu lintasan, enam cara melihatnya.”** / *“One track, six ways to see it.”*
+> **“One track, six dimensions to conquer.”**
 
-A 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, powered by the **CrossWorlds Overdrive** PBR + HDR studio lighting pipeline, **Skin + Fork + Mutator** dimension shifts, **weighted Travel Gate voting**, **10 distinctively named helmeted racers**, **15 sculpted multi-material machines with 15 unique abilities**, **3-part Vehicle Rigs**, **pooled 3D VFX**, **4-state adaptive arena audio**, and a high-contrast slanted arcade broadcast UI with zero external binary assets.
+A smooth 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, featuring the **CrossWorlds Definitive** visual asset pipeline (`public/assets/`), 100% English arcade broadcast UI, dynamic resolution smoothness scaling, **Skin + Fork + Mutator** dimension shifts, **weighted Travel Gate voting**, **10 helmeted racers with portraits**, **15 sculpted multi-material machines with 15 unique abilities**, **3-part Vehicle Rigs**, **pooled 3D VFX**, and **4-state adaptive arena audio**.
 
 ---
 
-## Key Features (v0.8)
+## Key Features (v0.9)
 
-- **CrossWorlds Overdrive 3D PBR, Studio IBL & Travel Ring Pipeline**:
-  - Procedural **Studio HDR IBL (`PMREMGenerator` via `createStudioEnvironmentMap`)**, **clearcoat car paint (`MeshPhysicalMaterial`)**, chrome, carbon trim, mirrored helmet visors, selective HDR bloom LED strips, and smooth vertex normals across all 15 sculpted chassis and 10 racers.
-  - UV-mapped **wet-sheen charcoal asphalt (`createAsphaltRoadTextures`)** with alternating kerbs, white dashed centerlines, **checkered Start/Finish strips (`createCheckeredTexture`)**, **Fresnel-only transparent energy shield & mirror bubbles (`createShieldBubbleMaterial`)**, swirling **Golden Travel Ring** portals, and rich biome landmarks across **6 animated worlds**.
-  - Royal Cobalt **3D Broadcast Showroom Arena** featuring a checkered turntable pedestal, full 360° studio light columns, rotating Golden Travel Ring centerpiece, and front-3/4 hero camera framing.
-- **High-Energy Broadcast Arcade UI (`Barlow Condensed` + `Plus Jakarta Sans` + `JetBrains Mono`)**:
-  - Neon Cyan double-beveled monitor frames with Championship Gold corner L-brackets (`.cw-frame`), perforated dot-mesh surfaces, Ghost-Watermark checkered section headers (`.cw-title-block`), slanted parallelogram tabs/buttons with hard yellow offset plates, and a Hyper-Magenta Hero launch CTA (`.cw-btn-cta`).
-  - Hero Garage Dossier with 5 segmented arcade stat bars, single-row topbar with custom SVG `WARPDRIFT` crest (`renderWarpdriftLogoSvg`), streamlined **single-category 3D Showroom dock** (>80% unobstructed 3D stage), HDR gradient SVG speedometer gauge, and zero-`innerHTML`-churn racing HUD.
-- **10 Distinct Drivers & 15 Vehicles With Unique Abilities**:
-  - **10 Drivers**: **Vespera**, **Bramwell**, **Elowen**, **Kestrel**, **Cadence**, **Orpheus**, **Aurelian**, **Isolde**, **Calder**, **Oriel** — each with animated 3D accessories and signature machine.
-  - **15 Vehicles (Decoupled from Drivers)**: Strictly **28 stat points** across base frames and 3-part Wheels/Wings/Trim rigs, with 15 unique abilities (`slipstream_surge`, `juggernaut_ram`, `zephyr_glide`, `apex_launch`, `beat_overdrive`, `seam_resonance`, `solar_flare`, `frost_carve`, `magma_armor`, `starlight_top`, `reef_snap`, `crystal_siphon`, `trick_ascend`, `offroad_nomad`, `warp_echo`).
-- **Pre-Race Arena Intro, Countdown & 4-State Adaptive Audio**:
-  - Pre-race Arena Intro checkered banner + rising stadium synths, 3-2-1-GO chord countdown with **Prism Launch** rev meter, dual-oscillator harmonic engine, continuous bandpass tire drift screech, and 4 dynamic music states (`menu`, `pre_race`, 4-layer `race`, `results`).
-- **6 Worlds, 2 Grand Prix Cups, 6 Modes & 12 Items**:
-  - **Prism Cup**: **Lembah Prisma**, **Kaldera Cermin**, **Menara Spektrum** | **Horizon Cup**: **Gua Kristal**, **Terumbu Cahaya**, **Observatorium Bintang**.
-  - Modes: **Grand Prix**, **Quick Race**, **Time Attack + Ghost**, **Local 2P Split-Screen**, **Arena: Fragmen Rush**, and **Arena: Gate Dash**, supporting **Keyboard** & **Gamepad API**.
+- **CrossWorlds Definitive Visual Asset Pack (`public/assets/` & `src/data/assets.ts`)**:
+  - Dedicated organized asset tree under [`public/assets/`](./public/assets/): 6 wide world banners (`public/assets/worlds/`), 10 custom racer portraits (`public/assets/racers/`), plus CrossWorlds Championship hero key art & Travel Ring flare (`public/assets/ui/`).
+  - Rendered both across UI cards (World Select, Driver Roster, Hero Dossier, Podium Results, Racing HUD driver chip, and Travel Gate Vote header) and live in 3D inside **Course Jumbotron Billboards** flanking every track's start straight.
+- **Smoothness & Render Pipeline Engineering (`src/game/engine.ts` & `src/style.css`)**:
+  - Half-resolution `UnrealBloomPass`, balanced `2×` MSAA target, and an EMA **dynamic DPR scaler (`adaptiveScale` `0.72`–`1.0`)** that adapts resolution under frame load while snapping back on race start.
+  - Direct `renderer.render()` fast path skipping `EffectComposer` when bloom is disabled/idle or on Low preset, zero-allocation `sortedRacers` placement updates in `fixedStep()`, throttled `3.5m` directional sun shadow snapping, single-draw-call merged shard pickups (`fragCombinedGeo`), and live UI cards freed from expensive `backdrop-filter: blur(...)`.
+- **Elevated 3D Kart, Driver & Circuit Detail**:
+  - Procedural **asphalt `bumpMap`** (`createAsphaltRoadTextures`), **Studio HDR IBL (`PMREMGenerator`)**, clearcoat car paint (`MeshPhysicalMaterial`), steering column digital LED dash, ventilated brake rotors + calipers, checkered nose inlay, chin winglets, 5-strake rear diffusers, helmet chin-bars & brow rims, suit V-chevrons, **Start-Straight Spectator Grandstands**, and **smooth terrain mountain normals**.
+- **100% English Broadcast Arcade UI (`Barlow Condensed` + `Plus Jakarta Sans` + `JetBrains Mono`)**:
+  - Unified English localization across all menus, HUD overlays, controls, and telemetry (`warpdrift_v09_progress`), slanted CrossWorlds frames (`.cw-frame`), Hero Dossier with 5 segmented stat bars, and streamlined single-category **3D Showroom dock**.
+- **10 Drivers, 15 Vehicles With Unique Abilities, 6 Worlds & 12 Items**:
+  - **10 Drivers**: **Vespera**, **Bramwell**, **Elowen**, **Kestrel**, **Cadence**, **Orpheus**, **Aurelian**, **Isolde**, **Calder**, **Oriel**.
+  - **15 Vehicles (28-pt Stat Budget)**: Decoupled chassis & 3-part Wheels/Wings/Trim rigs with 15 unique abilities (`slipstream_surge`, `juggernaut_ram`, `zephyr_glide`, `apex_launch`, `beat_overdrive`, `seam_resonance`, `solar_flare`, `frost_carve`, `magma_armor`, `starlight_top`, `reef_snap`, `crystal_siphon`, `trick_ascend`, `offroad_nomad`, `warp_echo`).
+  - **2 Grand Prix Cups**: *Prism Cup* (**Prism Valley**, **Mirror Caldera**, **Spectrum Spire**) & *Horizon Cup* (**Crystal Cavern**, **Radiant Reef**, **Star Observatory**) across 6 modes including **Local 2P Split-Screen**, **Arena: Shard Rush**, and **Arena: Gate Dash**.
 
 ---
 
@@ -38,7 +37,7 @@ pnpm build     # Typecheck + production bundle to dist/
 Windows users can also launch directly via [`play.bat`](./play.bat).
 
 ### URL Showcase Hooks
-- **3D Kart Showroom (with Vehicle & Ability preview)**: `?showcase=kart&char=surya&vehicle=kuantum_nova&dim=base&action=boost`
+- **3D Kart Showroom (Vehicle & Ability preview)**: `?showcase=kart&char=surya&vehicle=kuantum_nova&dim=base&action=boost`
 - **Track Flyover**: `?showcase=track&track=observatorium_bintang&dim=hampa`
 - **Instant Race**: `?showcase=race&track=lembah_prisma&char=ratri&vehicle=belati_fajar`
 
@@ -58,4 +57,4 @@ Windows users can also launch directly via [`play.bat`](./play.bat).
 
 ## Documentation
 - **[CONTEXT.md](./CONTEXT.md)** — Persistent architecture & session memory (read & update on every session).
-- Local versioned PRDs (`v0.2.md`–`v0.8.md`) are kept locally inside the gitignored `docs/prd-versions/` folder to keep the repository root clean.
+- Local versioned PRDs (`v0.2.md`–`v0.9.md`) are kept locally inside the gitignored `docs/prd-versions/` folder to keep the repository root clean.
