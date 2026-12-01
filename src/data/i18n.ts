@@ -19,7 +19,7 @@ import type {
 export const TRANSLATIONS = {
   id: {
     gameTitle: 'PROJECT WARPDRIFT',
-    subtitle: 'v0.7 · Chromatic Apex — 10 Pembalap · 15 Mesin · 6 World Dinamis',
+    subtitle: 'v0.8 · CrossWorlds Overdrive — 10 Pembalap · 15 Mesin · 6 World Dinamis',
     lumen: 'Lumen',
     play: 'Mulai Balapan',
     back: 'Kembali',
@@ -77,6 +77,14 @@ export const TRANSLATIONS = {
     showroomKartView: 'Kart 3D',
     showroomFlyover: 'Flyover',
     showroomAbilityAction: 'Ability VFX',
+    showroomCats: {
+      view: 'Tampilan',
+      driver: 'Pembalap',
+      vehicle: 'Mesin',
+      parts: 'Komponen',
+      dim: 'Dimensi',
+      action: 'Pose VFX',
+    },
     languageLabel: 'Bahasa',
     colorblindLabel: 'Mode Buta Warna (Okabe-Ito)',
     highContrastLabel: 'Kontras Tinggi (Warp Seam Tebal)',
@@ -308,7 +316,7 @@ export const TRANSLATIONS = {
   },
   en: {
     gameTitle: 'PROJECT WARPDRIFT',
-    subtitle: 'v0.7 · Chromatic Apex — 10 Drivers · 15 Machines · 6 Dynamic Worlds',
+    subtitle: 'v0.8 · CrossWorlds Overdrive — 10 Drivers · 15 Machines · 6 Dynamic Worlds',
     lumen: 'Lumen',
     play: 'Start Race',
     back: 'Back',
@@ -366,6 +374,14 @@ export const TRANSLATIONS = {
     showroomKartView: '3D Kart',
     showroomFlyover: 'Flyover',
     showroomAbilityAction: 'Ability VFX',
+    showroomCats: {
+      view: 'Camera',
+      driver: 'Driver',
+      vehicle: 'Machine',
+      parts: 'Parts',
+      dim: 'World',
+      action: 'Action VFX',
+    },
     languageLabel: 'Language',
     colorblindLabel: 'Colorblind Palette (Okabe-Ito)',
     highContrastLabel: 'High Contrast (Thick Warp Seam)',
