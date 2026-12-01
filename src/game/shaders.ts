@@ -2,12 +2,13 @@ import * as THREE from 'three';
 
 export interface SharedRimUniforms {
   uRimColor: { value: THREE.Color };
+  uAccentColor: { value: THREE.Color };
   uRimStrength: { value: number };
+  uTime: { value: number };
 }
 
 /**
- * Prisma Lit Material: Flat-shaded Phong + view-space Fresnel Rim Light injected via onBeforeCompile.
- * Uses MeshPhongMaterial because vViewPosition and flat normal are guaranteed in scope.
+ * Prisma Lit Material: Flat-shaded Phong + view-space Fresnel Rim + metallic prism facet glint.
  */
 export function createPrismaLitMaterial(
   params: THREE.MeshPhongMaterialParameters,
@@ -15,26 +16,165 @@ export function createPrismaLitMaterial(
 ): THREE.MeshPhongMaterial {
   const mat = new THREE.MeshPhongMaterial({
     flatShading: true,
-    shininess: 32,
+    shininess: 44,
     ...params,
   });
-  mat.customProgramCacheKey = () => 'prisma-lit-v2';
+  mat.customProgramCacheKey = () => 'prisma-lit-v3';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = rimUniforms.uRimColor;
+    shader.uniforms.uAccentColor = rimUniforms.uAccentColor;
     shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
     shader.fragmentShader =
-      'uniform vec3 uRimColor;\nuniform float uRimStrength;\n' +
+      'uniform vec3 uRimColor;\nuniform vec3 uAccentColor;\nuniform float uRimStrength;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-        float prismaRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.5);
-        float skyLift = 0.055 * (0.5 + 0.5 * clamp(normal.y, -1.0, 1.0));
-        outgoingLight += uRimColor * (prismaRim * uRimStrength * 1.18 + skyLift);
+        vec3 prismaViewDir = normalize(vViewPosition);
+        float prismaNdv = clamp(dot(prismaViewDir, normal), 0.0, 1.0);
+        float prismaRim = pow(1.0 - prismaNdv, 2.35);
+        float sharpBand = smoothstep(0.58, 0.94, prismaRim);
+        float skyLift = 0.065 * (0.5 + 0.5 * clamp(normal.y, -1.0, 1.0));
+        vec3 rimTint = mix(uRimColor, uAccentColor, 0.28);
+        outgoingLight += rimTint * (prismaRim * uRimStrength * 1.22 + skyLift) + uRimColor * sharpBand * (uRimStrength * 0.34);
         #include <opaque_fragment>
         `,
       );
   };
   return mat;
+}
+
+/**
+ * Prisma Road Material: Specular wet-asphalt sheen + subtle geometric micro-carbon grain + Fresnel rim.
+ */
+export function createPrismRoadMaterial(rimUniforms: SharedRimUniforms): THREE.MeshPhongMaterial {
+  const mat = new THREE.MeshPhongMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    flatShading: true,
+    shininess: 38,
+    specular: new THREE.Color('#dce8ff'),
+  });
+  mat.customProgramCacheKey = () => 'prisma-road-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = rimUniforms.uRimColor;
+    shader.uniforms.uAccentColor = rimUniforms.uAccentColor;
+    shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
+    shader.uniforms.uTime = rimUniforms.uTime;
+
+    shader.vertexShader =
+      'varying vec3 vWorldPos;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+        vec4 wpRoad = modelMatrix * vec4(transformed, 1.0);
+        vWorldPos = wpRoad.xyz;
+        #include <project_vertex>
+        `,
+      );
+
+    shader.fragmentShader =
+      'uniform vec3 uRimColor;\nuniform vec3 uAccentColor;\nuniform float uRimStrength;\nuniform float uTime;\nvarying vec3 vWorldPos;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        vec3 roadViewDir = normalize(vViewPosition);
+        float roadRim = pow(1.0 - clamp(dot(roadViewDir, normal), 0.0, 1.0), 3.0);
+        float diagA = sin((vWorldPos.x + vWorldPos.z) * 1.65);
+        float diagB = sin((vWorldPos.x - vWorldPos.z) * 1.65);
+        float micro = 0.965 + 0.035 * (diagA * diagB);
+        float sheenWave = pow(max(0.0, sin((vWorldPos.x * 0.14 - vWorldPos.z * 0.14) - uTime * 0.65)), 6.0);
+        outgoingLight *= micro;
+        outgoingLight += mix(uRimColor, uAccentColor, 0.35) * (roadRim * uRimStrength * 0.42 + sheenWave * 0.045);
+        #include <opaque_fragment>
+        `,
+      );
+  };
+  return mat;
+}
+
+/**
+ * Prisma Terrain Material: Faceted canyon topography with subtle glowing contour bands.
+ */
+export function createPrismTerrainMaterial(rimUniforms: SharedRimUniforms): THREE.MeshPhongMaterial {
+  const mat = new THREE.MeshPhongMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    flatShading: true,
+    shininess: 12,
+  });
+  mat.customProgramCacheKey = () => 'prisma-terrain-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = rimUniforms.uRimColor;
+    shader.uniforms.uAccentColor = rimUniforms.uAccentColor;
+    shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
+
+    shader.vertexShader =
+      'varying vec3 vWorldPos;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+        vec4 wpTerrain = modelMatrix * vec4(transformed, 1.0);
+        vWorldPos = wpTerrain.xyz;
+        #include <project_vertex>
+        `,
+      );
+
+    shader.fragmentShader =
+      'uniform vec3 uRimColor;\nuniform vec3 uAccentColor;\nuniform float uRimStrength;\nvarying vec3 vWorldPos;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        float contour = smoothstep(0.86, 0.98, abs(fract(vWorldPos.y * 0.22) - 0.5) * 2.0);
+        float elevMask = smoothstep(1.5, 18.0, vWorldPos.y);
+        float terrainRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.2);
+        outgoingLight += mix(uAccentColor, uRimColor, 0.55) * (contour * elevMask * 0.18 + terrainRim * uRimStrength * 0.25);
+        #include <opaque_fragment>
+        `,
+      );
+  };
+  return mat;
+}
+
+export function createPrismaPortalMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uAccent: { value: new THREE.Color('#3DD6F5') },
+      uLight: { value: new THREE.Color('#FFF6DA') },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uAccent;
+      uniform vec3 uLight;
+      varying vec2 vUv;
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(vec2(p.x * 0.9, p.y));
+        float wave = sin(r * 16.0 - uTime * 4.2) * 0.5 + 0.5;
+        float lattice = step(0.76, abs(sin((vUv.x * 12.0 + vUv.y * 6.0) + uTime * 1.1)))
+                      + step(0.78, abs(sin((vUv.x * 12.0 - vUv.y * 6.0) - uTime * 1.1)));
+        float edgeMask = smoothstep(1.05, 0.72, max(abs(p.x), abs(p.y * 0.92)));
+        float archGlow = smoothstep(0.62, 0.96, abs(p.x)) * (1.0 - smoothstep(0.95, 1.02, abs(p.x)));
+        vec3 col = mix(uAccent, uLight, wave * 0.45 + clamp(lattice, 0.0, 1.0) * 0.35 + archGlow * 0.5);
+        float alpha = clamp((0.14 + wave * 0.18 + clamp(lattice, 0.0, 1.0) * 0.14 + archGlow * 0.38) * edgeMask, 0.0, 0.72);
+        if (alpha <= 0.01) discard;
+        gl_FragColor = vec4(col * 1.15, alpha);
+      }
+    `,
+  });
 }
 
 export function createSoftBlobShadowTexture(): THREE.CanvasTexture {
@@ -94,23 +234,24 @@ export function createSkyDomeMaterial(horizonHex: string, topHex: string): THREE
         float h = clamp(dir.y * 1.15 + 0.08, 0.0, 1.0);
         vec3 col = mix(uHorizon, uTop, pow(h, 0.72));
 
-        // Subtle atmospheric horizon band
-        float horizonGlow = pow(1.0 - clamp(abs(dir.y), 0.0, 1.0), 6.0);
-        col = mix(col, uHorizon * 1.12, horizonGlow * 0.35);
+        // Subtle atmospheric horizon band + secondary solar corona ring
+        float horizonGlow = pow(1.0 - clamp(abs(dir.y), 0.0, 1.0), 5.2);
+        col = mix(col, uHorizon * 1.18, horizonGlow * 0.42);
 
-        // Crisp geometric sun disc + soft halo
+        // Crisp geometric sun disc + soft halo + orbital prism ring
         float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-        float halo = pow(sunDot, 12.0) * 0.34;
-        float disc = smoothstep(0.994, 0.9985, sunDot) * 1.4;
-        col += uSunColor * (halo + disc);
+        float halo = pow(sunDot, 10.0) * 0.36;
+        float corona = smoothstep(0.968, 0.974, sunDot) * (1.0 - smoothstep(0.974, 0.980, sunDot)) * 0.32;
+        float disc = smoothstep(0.994, 0.9985, sunDot) * 1.45;
+        col += uSunColor * (halo + corona + disc);
 
         // Dual-band spectral prism ribbon across high sky
-        if (dir.y > 0.06 && dir.y < 0.72) {
-          float wave1 = sin(dir.x * 5.0 + dir.z * 3.5 + uTime * 0.45) * 0.5 + 0.5;
-          float wave2 = sin(dir.z * 6.5 - dir.x * 4.0 + uTime * 0.3) * 0.5 + 0.5;
-          float band = smoothstep(0.06, 0.24, dir.y) * (1.0 - smoothstep(0.32, 0.72, dir.y));
-          float auroraStr = max(0.04, (uStarIntensity - 0.1) * 0.22);
-          col += uSunColor * (wave1 * 0.7 + wave2 * 0.45) * band * auroraStr;
+        if (dir.y > 0.05 && dir.y < 0.78) {
+          float wave1 = sin(dir.x * 5.5 + dir.z * 3.8 + uTime * 0.48) * 0.5 + 0.5;
+          float wave2 = sin(dir.z * 6.8 - dir.x * 4.2 + uTime * 0.34) * 0.5 + 0.5;
+          float band = smoothstep(0.05, 0.24, dir.y) * (1.0 - smoothstep(0.32, 0.78, dir.y));
+          float auroraStr = max(0.075, uStarIntensity * 0.24);
+          col += uSunColor * (wave1 * 0.72 + wave2 * 0.48) * band * auroraStr;
         }
 
         // Procedural faceted starfield
@@ -161,23 +302,26 @@ export function createWaterMirrorMaterial(skyHex: string, accentHex: string): TH
       varying vec3 vWorldPos;
 
       void main() {
-        // Faceted triangular water grid
+        // Faceted triangular water grid + geometric prism caustics
         vec2 cell = floor(vWorldPos.xz * 0.14);
         float w1 = sin(cell.x * 1.7 + uTime * 1.4) * cos(cell.y * 1.3 - uTime * 1.1);
         float w2 = sin((vWorldPos.x + vWorldPos.z) * 0.18 + uTime * 2.1);
         vec3 n = normalize(vec3(w1 * 0.14 + w2 * 0.05, 1.0, w1 * 0.12 - w2 * 0.05));
 
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 2.4);
+        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 2.3);
 
-        vec3 deepCol = mix(uAccentColor * 0.18, vec3(0.04, 0.07, 0.14), 0.65);
-        vec3 reflCol = mix(uSkyColor * 0.72, uAccentColor * 0.55, 0.25 + 0.2 * w1);
-        vec3 col = mix(deepCol, reflCol, clamp(fresnel * 1.15, 0.12, 0.88));
+        vec3 deepCol = mix(uAccentColor * 0.22, vec3(0.03, 0.06, 0.13), 0.68);
+        vec3 reflCol = mix(uSkyColor * 0.76, uAccentColor * 0.62, 0.25 + 0.22 * w1);
+        vec3 col = mix(deepCol, reflCol, clamp(fresnel * 1.2, 0.14, 0.9));
+
+        float caustic = pow(abs(sin(vWorldPos.x * 0.42 + uTime * 1.2) * cos(vWorldPos.z * 0.42 - uTime * 0.9)), 6.0);
+        col += mix(uAccentColor, uLightColor, 0.6) * caustic * 0.22;
 
         // Sun specular glint
         vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
-        float spec = pow(max(dot(n, halfVec), 0.0), 48.0);
-        col += uLightColor * spec * 1.15;
+        float spec = pow(max(dot(n, halfVec), 0.0), 52.0);
+        col += uLightColor * spec * 1.25;
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -276,8 +420,10 @@ export function createSpeedLinesVignetteShader() {
           col += uAccentColor * streak * boost * 0.65;
         }
 
-        // Crisp subtle edge vignette
-        float vig = 1.0 - smoothstep(0.68, 1.38, dist) * 0.24;
+        // Subtle saturation lift & crisp edge vignette
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(luma), col, 1.07);
+        float vig = 1.0 - smoothstep(0.70, 1.40, dist) * 0.22;
         col *= vig;
 
         gl_FragColor = vec4(col, 1.0);
