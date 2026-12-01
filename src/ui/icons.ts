@@ -19,7 +19,9 @@ export type UiIconName =
   | 'back'
   | 'flag'
   | 'split'
-  | 'gem';
+  | 'gem'
+  | 'gamepad'
+  | 'gate';
 
 export function renderDimensionIcon(dimId: DimensionId, color: string, size = 16): string {
   const def = DIMENSIONS[dimId];
@@ -80,6 +82,33 @@ export function renderItemIcon(itemId: ItemId, color: string, size = 34): string
       body = `
         <ellipse cx="16" cy="19" rx="12" ry="5" fill="none" stroke="${color}" stroke-width="2.2" />
         <polygon points="16,3 21,13 16,20 11,13" fill="#FFF6DA" />
+      `;
+      break;
+    case 'cermin_prisma':
+      body = `
+        <polygon points="16,3 27,16 16,29 5,16" fill="none" stroke="${color}" stroke-width="2.4" />
+        <polygon points="16,7 23,16 16,25 9,16" fill="#FFF6DA" opacity="0.82" />
+        <line x1="9" y1="9" x2="23" y2="23" stroke="${color}" stroke-width="2" />
+      `;
+      break;
+    case 'magnet_fragmen':
+      body = `
+        <path d="M8 6v10a8 8 0 0 0 16 0V6" fill="none" stroke="${color}" stroke-width="4.2" stroke-linecap="square" />
+        <rect x="5" y="4" width="6" height="4" fill="#FFF6DA" />
+        <rect x="21" y="4" width="6" height="4" fill="#FFF6DA" />
+      `;
+      break;
+    case 'kabut_spektrum':
+      body = `
+        <polygon points="7,12 16,6 25,12 22,22 10,22" fill="${color}" opacity="0.55" />
+        <line x1="5" y1="15" x2="27" y2="15" stroke="#FFF6DA" stroke-width="2.2" />
+        <line x1="8" y1="21" x2="24" y2="21" stroke="${color}" stroke-width="2.4" />
+      `;
+      break;
+    case 'petir_dimensi':
+      body = `
+        <polygon points="18,2 8,17 15,17 12,30 24,13 17,13" fill="${color}" />
+        <polygon points="17,6 11,15 15,15 14,23 20,14 17,14" fill="#FFF6DA" />
       `;
       break;
   }
@@ -169,6 +198,12 @@ export function renderUiIcon(name: UiIconName, size = 16, color = 'currentColor'
       break;
     case 'split':
       path = `<rect x="3" y="4" width="18" height="16" fill="none" stroke="${color}" stroke-width="2"/><line x1="3" y1="12" x2="21" y2="12" stroke="${color}" stroke-width="2"/>`;
+      break;
+    case 'gamepad':
+      path = `<polygon points="4,8 20,8 22,17 17,19 14,15 10,15 7,19 2,17" fill="none" stroke="${color}" stroke-width="2"/><line x1="6" y1="12" x2="10" y2="12" stroke="${color}" stroke-width="2"/><line x1="8" y1="10" x2="8" y2="14" stroke="${color}" stroke-width="2"/><circle cx="16" cy="11.5" r="1.2" fill="${color}"/><circle cx="18" cy="13.5" r="1.2" fill="${color}"/>`;
+      break;
+    case 'gate':
+      path = `<polygon points="12,2 21,9 21,21 17,21 17,11 12,7 7,11 7,21 3,21 3,9" fill="${color}"/><polygon points="12,10 15,15 12,20 9,15" fill="#FFF6DA"/>`;
       break;
   }
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;vertical-align:middle;">${path}</svg>`;
