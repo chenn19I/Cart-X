@@ -1,8 +1,9 @@
+import { RACER_PORTRAIT_ASSETS, UI_ASSETS } from '../data/assets';
 import { DIMENSIONS } from '../data/dimensions';
 import { getCharacterName, t } from '../data/i18n';
 import { ITEMS } from '../data/items';
 import type { EngineHudSnapshot } from '../game/engine';
-import type { AccessibilitySettings, ForkId, Language, RacerState, TrackId } from '../game/types';
+import type { AccessibilitySettings, CharacterId, ForkId, Language, RacerState, TrackId } from '../game/types';
 import { computeVoteTotals } from '../game/voting';
 import { renderDimensionIcon, renderItemIcon, renderUiIcon } from './icons';
 
@@ -50,6 +51,7 @@ interface SoloHudRefs {
   mt1: HTMLElement;
   mt2: HTMLElement;
   mt3: HTMLElement;
+  driverAvatar: HTMLImageElement;
   driverTag: HTMLElement;
   abilityPill: HTMLElement;
   abilityText: HTMLElement;
@@ -107,6 +109,7 @@ export class HudController {
   private lastSplitLapKeyP1 = '';
   private lastSplitLapKeyP2 = '';
   private lastAccent = '';
+  private lastDriverAvatarId: CharacterId | '' = '';
 
   // Cached minimap projection per track (avoids 720-sample bounds scan per frame)
   private minimapTrackId: TrackId | null = null;
@@ -137,11 +140,12 @@ export class HudController {
     this.lastSplitDimKeyP2 = '';
     this.lastSplitLapKeyP1 = '';
     this.lastSplitLapKeyP2 = '';
+    this.lastDriverAvatarId = '';
     this.minimapTrackId = null;
   }
 
   render(snap: EngineHudSnapshot, settings: AccessibilitySettings): void {
-    const tr = t(settings.language);
+    const tr = t('en');
     const mode: 'solo' | 'split' = snap.isSplitScreen && snap.p2 ? 'split' : 'solo';
 
     const p1 = snap.p1;
@@ -152,7 +156,7 @@ export class HudController {
       this.lastAccent = dimColor;
     }
 
-    if (this.mountedMode !== mode || this.mountedLang !== settings.language) {
+    if (this.mountedMode !== mode) {
       this.lastVoteKey = '';
       this.lastItemKeyP1 = '';
       this.lastItemKeyP2 = '';
@@ -162,13 +166,14 @@ export class HudController {
       this.lastSplitDimKeyP2 = '';
       this.lastSplitLapKeyP1 = '';
       this.lastSplitLapKeyP2 = '';
+      this.lastDriverAvatarId = '';
       if (mode === 'split') {
         this.mountSplit(tr);
       } else {
         this.mountSolo(tr);
       }
       this.mountedMode = mode;
-      this.mountedLang = settings.language;
+      this.mountedLang = 'en';
     }
 
     if (mode === 'split' && this.split && snap.p2) {
@@ -300,7 +305,11 @@ export class HudController {
       s.mt3.classList.toggle('active', p1.driftLevel >= 3);
 
       const abVeh = p1.vehicleId ?? 'belati_fajar';
-      s.driverTag.textContent = `${getCharacterName(settings.language, p1.characterId)} × ${tr.vehicles[abVeh]?.name ?? abVeh}`;
+      if (this.lastDriverAvatarId !== p1.characterId) {
+        this.lastDriverAvatarId = p1.characterId;
+        s.driverAvatar.src = RACER_PORTRAIT_ASSETS[p1.characterId];
+      }
+      s.driverTag.textContent = `${getCharacterName('en', p1.characterId)} × ${tr.vehicles[abVeh]?.name ?? abVeh}`;
       s.abilityText.textContent = tr.vehicles[abVeh]?.abilityName ?? abVeh;
       s.abilityPill.classList.toggle('active', (p1.abilityGlowTimer ?? 0) > 0);
 
@@ -413,6 +422,7 @@ export class HudController {
           <div class="prism-panel gauge-panel">
             <div class="prism-unskew" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
               <div style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:800;color:#ffffff;">
+                <img data-ref="driver-avatar" class="hud-driver-avatar" alt="" />
                 <span class="hud-driver-chip" data-ref="driver-tag"></span>
                 ${renderUiIcon('gem', 14, '#fdd600')}
                 <span class="mono" data-ref="fragmen-score" style="color:#fdd600;">0</span>
@@ -505,6 +515,7 @@ export class HudController {
       mt1: q('[data-ref="mt-1"]'),
       mt2: q('[data-ref="mt-2"]'),
       mt3: q('[data-ref="mt-3"]'),
+      driverAvatar: q<HTMLImageElement>('[data-ref="driver-avatar"]'),
       driverTag: q('[data-ref="driver-tag"]'),
       abilityPill: q('[data-ref="ability-pill"]'),
       abilityText: q('[data-ref="ability-text"]'),
@@ -805,7 +816,7 @@ export class HudController {
       container.innerHTML = `
         <div class="voting-strip">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;">
-            <b>${tr.hud.votingTitle}</b>
+            <b style="display:inline-flex;align-items:center;gap:6px;"><img src="${UI_ASSETS.travelRingFlare}" class="vote-ring-icon" alt="" />${tr.hud.votingTitle}</b>
             <span class="mono" data-vote-timer style="color:#f0e442;font-weight:900;">${Math.max(0, v.timeRemaining).toFixed(1)}s</span>
             <span style="color:var(--text-muted);">${snap.isSplitScreen ? tr.hud.votingHint2P : tr.hud.votingHint}</span>
           </div>
