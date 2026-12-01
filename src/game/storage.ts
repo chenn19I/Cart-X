@@ -3,12 +3,12 @@ import { createInitialLensTiers, DEFAULT_LOADOUTS, LENS_UPGRADE_COST, nextLensTi
 import { DEFAULT_VEHICLE_ID } from '../data/vehicles';
 import type { AccessibilitySettings, GhostSample, LensId, LensLoadout, PlayerProgress, VehicleRig } from './types';
 
-const STORAGE_KEY = 'warpdrift_v06_progress';
-const LEGACY_KEYS = ['warpdrift_v05_progress', 'warpdrift_v04_progress', 'warpdrift_v03_progress'];
+const STORAGE_KEY = 'warpdrift_v09_progress';
+const LEGACY_KEYS = ['warpdrift_v06_progress', 'warpdrift_v05_progress', 'warpdrift_v04_progress', 'warpdrift_v03_progress'];
 
 export function createDefaultSettings(): AccessibilitySettings {
   return {
-    language: 'id',
+    language: 'en',
     colorblindMode: false,
     highContrast: false,
     reducedMotion: false,
@@ -67,7 +67,7 @@ export function loadProgress(): PlayerProgress {
       vehicleId: parsed.vehicleId ?? def.vehicleId,
       bestLaps: { ...(parsed.bestLaps ?? {}) },
       ghosts: { ...(parsed.ghosts ?? {}) },
-      settings: { ...def.settings, ...(parsed.settings ?? {}) },
+      settings: { ...def.settings, ...(parsed.settings ?? {}), language: 'en' },
     };
   } catch {
     return def;
