@@ -8,18 +8,303 @@ export interface SharedRimUniforms {
 }
 
 /**
- * Prisma Lit Material: Flat-shaded Phong + view-space Fresnel Rim + metallic prism facet glint.
+ * Generates an HDR studio IBL environment map via PMREMGenerator (zero external HDR files).
+ * Combines overhead softboxes, electric cyan/cobalt side strips, warm gold horizon key,
+ * and royal cobalt studio dome so clearcoat car paint, chrome rims, and visors gleam cleanly.
+ */
+export function createStudioEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color('#0a1b5c');
+
+  const tempGeos: THREE.BufferGeometry[] = [];
+  const tempMats: THREE.Material[] = [];
+
+  const track = <T extends THREE.BufferGeometry>(g: T): T => {
+    tempGeos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    tempMats.push(m);
+    return m;
+  };
+
+  // Graduated royal cobalt-to-azure ambient bounce dome (BackSide)
+  const domeGeo = track(new THREE.SphereGeometry(60, 24, 16));
+  const domeMat = trackMat(
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {},
+      vertexShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          float y = vDir.y;
+          vec3 zenith = vec3(0.08, 0.22, 0.72);
+          vec3 horizon = vec3(0.18, 0.56, 1.15);
+          vec3 nadir = vec3(0.03, 0.06, 0.22);
+          vec3 col = y >= 0.0
+            ? mix(horizon, zenith, pow(y, 0.65))
+            : mix(horizon * 0.6, nadir, pow(-y, 0.55));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    }),
+  );
+  envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+  const addPanel = (
+    w: number,
+    h: number,
+    r: number,
+    g: number,
+    b: number,
+    x: number,
+    y: number,
+    z: number,
+    lookAtZero = true,
+  ) => {
+    const geo = track(new THREE.PlaneGeometry(w, h));
+    const mat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(r, g, b),
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+    );
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    if (lookAtZero) mesh.lookAt(0, 0, 0);
+    envScene.add(mesh);
+  };
+
+  // Primary overhead studio softboxes for crisp automotive clearcoat highlights
+  addPanel(28, 12, 3.4, 3.7, 4.2, 0, 24, 6);
+  addPanel(22, 8, 2.8, 3.1, 3.8, -10, 22, -12);
+
+  // Electric SEGA cyan & royal blue side studio kicker strips
+  addPanel(30, 6, 0.35, 2.4, 3.6, -26, 6, 0);
+  addPanel(30, 6, 0.3, 1.3, 3.4, 26, 8, -4);
+
+  // Championship gold horizon accent strip
+  addPanel(26, 4.2, 3.2, 2.5, 0.35, 18, 3.5, 20);
+
+  // Deep royal cobalt floor bounce
+  const floorGeo = track(new THREE.CircleGeometry(45, 24));
+  floorGeo.rotateX(-Math.PI / 2);
+  const floorMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: '#081448', toneMapped: false }),
+  );
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.position.y = -18;
+  envScene.add(floor);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rt = pmrem.fromScene(envScene, 0.035);
+  pmrem.dispose();
+  for (const g of tempGeos) g.dispose();
+  for (const m of tempMats) m.dispose();
+
+  return rt.texture;
+}
+
+/**
+ * Procedural 512x512 asphalt diffuse & roughness textures (tarmac grain, wheel tracks,
+ * dashed white centerline, electric cyan edge rails) with zero external image files.
+ */
+export function createAsphaltRoadTextures(): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const colCanvas = document.createElement('canvas');
+  colCanvas.width = size;
+  colCanvas.height = size;
+  const ctx = colCanvas.getContext('2d')!;
+
+  const rghCanvas = document.createElement('canvas');
+  rghCanvas.width = size;
+  rghCanvas.height = size;
+  const rctx = rghCanvas.getContext('2d')!;
+
+  // Rich dark cobalt-slate asphalt so white dashes, cyan guide lines, and kerbs pop cleanly
+  ctx.fillStyle = '#3c4760';
+  ctx.fillRect(0, 0, size, size);
+
+  // Base aggregate roughness (~0.66 = rgb 168)
+  rctx.fillStyle = 'rgb(168,168,168)';
+  rctx.fillRect(0, 0, size, size);
+
+  // Subtle darkened rubberized dual racing-line tracks
+  const drawTrackGroove = (cx: number) => {
+    const grad = ctx.createLinearGradient(cx - 88, 0, cx + 88, 0);
+    grad.addColorStop(0, 'rgba(34, 44, 68, 0)');
+    grad.addColorStop(0.5, 'rgba(34, 44, 68, 0.34)');
+    grad.addColorStop(1, 'rgba(34, 44, 68, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 88, 0, 176, size);
+
+    const rgrad = rctx.createLinearGradient(cx - 88, 0, cx + 88, 0);
+    rgrad.addColorStop(0, 'rgba(72, 72, 72, 0)');
+    rgrad.addColorStop(0.5, 'rgba(72, 72, 72, 0.92)'); // slick polished wheel path (~0.28)
+    rgrad.addColorStop(1, 'rgba(72, 72, 72, 0)');
+    rctx.fillStyle = rgrad;
+    rctx.fillRect(cx - 88, 0, 176, size);
+  };
+  drawTrackGroove(size * 0.30);
+  drawTrackGroove(size * 0.70);
+
+  // Deterministic asphalt micro-grain speckles (tileable without external noise images)
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 6500; i++) {
+    const px = Math.floor(rand() * size);
+    const py = Math.floor(rand() * size);
+    const v = rand();
+    const s = v > 0.85 ? 2 : 1;
+    ctx.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(12,18,36,0.14)';
+    ctx.fillRect(px, py, s, s);
+  }
+
+  // Subtle horizontal expansion joints
+  ctx.fillStyle = 'rgba(14, 22, 44, 0.16)';
+  ctx.fillRect(0, 128, size, 2);
+  ctx.fillRect(0, 384, size, 2);
+
+  // Crisp outer shoulder lines (pure white) + electric cyan inner lane guides
+  ctx.fillStyle = '#f4f8ff';
+  ctx.fillRect(6, 0, 10, size);
+  ctx.fillRect(size - 16, 0, 10, size);
+
+  ctx.fillStyle = '#00e5ff';
+  ctx.fillRect(20, 0, 6, size);
+  ctx.fillRect(size - 26, 0, 6, size);
+
+  rctx.fillStyle = 'rgb(52,52,52)';
+  rctx.fillRect(6, 0, 22, size);
+  rctx.fillRect(size - 28, 0, 22, size);
+
+  // Crisp dashed arcade centerline
+  ctx.fillStyle = '#ffffff';
+  for (let y = 16; y < size; y += 128) {
+    ctx.fillRect(size / 2 - 6, y, 12, 76);
+    rctx.fillRect(size / 2 - 6, y, 12, 76);
+  }
+
+  const map = new THREE.CanvasTexture(colCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(rghCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = 8;
+
+  return { map, roughnessMap };
+}
+
+/**
+ * Crisp high-contrast racing checkerboard CanvasTexture (zero external binary textures).
+ */
+export function createCheckeredTexture(
+  colorA = '#ffffff',
+  colorB = '#0b1433',
+  squares = 8,
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const cell = size / squares;
+  for (let y = 0; y < squares; y++) {
+    for (let x = 0; x < squares; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Fresnel-only translucent energy shield shader (near-zero center opacity so kart stays visible).
+ */
+export function createShieldBubbleMaterial(hexColor: string): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+    toneMapped: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(hexColor) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      varying vec3 vLocalPos;
+      void main() {
+        vLocalPos = position;
+        vNormalView = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uColor;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      varying vec3 vLocalPos;
+
+      void main() {
+        vec3 N = normalize(vNormalView);
+        vec3 V = normalize(vViewPos);
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndv, 2.6);
+        float scan = smoothstep(0.65, 0.98, abs(sin(vLocalPos.y * 10.0 - uTime * 5.2)));
+        float hexBand = smoothstep(0.75, 0.99, abs(sin((vLocalPos.x + vLocalPos.z) * 7.5 + uTime * 3.0)));
+        float alpha = clamp(0.03 + fresnel * 0.72 + (scan + hexBand) * fresnel * 0.35, 0.0, 0.88);
+        vec3 col = mix(uColor, vec3(1.0), fresnel * 0.45);
+        gl_FragColor = vec4(col * 1.25, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Smooth PBR Prop/Architecture Material with HDR environment reflections & clean Fresnel edge lift.
  */
 export function createPrismaLitMaterial(
-  params: THREE.MeshPhongMaterialParameters,
+  params: THREE.MeshStandardMaterialParameters & { shininess?: number },
   rimUniforms: SharedRimUniforms,
-): THREE.MeshPhongMaterial {
-  const mat = new THREE.MeshPhongMaterial({
-    flatShading: true,
-    shininess: 44,
-    ...params,
+): THREE.MeshStandardMaterial {
+  const { shininess: _ignoredShininess, ...stdParams } = params;
+  const mat = new THREE.MeshStandardMaterial({
+    flatShading: false,
+    roughness: 0.36,
+    metalness: 0.22,
+    envMapIntensity: 1.05,
+    ...stdParams,
   });
-  mat.customProgramCacheKey = () => 'prisma-lit-v3';
+  mat.customProgramCacheKey = () => 'prisma-lit-pbr-v4';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = rimUniforms.uRimColor;
     shader.uniforms.uAccentColor = rimUniforms.uAccentColor;
@@ -31,11 +316,10 @@ export function createPrismaLitMaterial(
         `
         vec3 prismaViewDir = normalize(vViewPosition);
         float prismaNdv = clamp(dot(prismaViewDir, normal), 0.0, 1.0);
-        float prismaRim = pow(1.0 - prismaNdv, 2.35);
-        float sharpBand = smoothstep(0.58, 0.94, prismaRim);
-        float skyLift = 0.065 * (0.5 + 0.5 * clamp(normal.y, -1.0, 1.0));
-        vec3 rimTint = mix(uRimColor, uAccentColor, 0.28);
-        outgoingLight += rimTint * (prismaRim * uRimStrength * 1.22 + skyLift) + uRimColor * sharpBand * (uRimStrength * 0.34);
+        float prismaRim = pow(1.0 - prismaNdv, 3.0);
+        float skyLift = 0.04 * (0.5 + 0.5 * clamp(normal.y, -1.0, 1.0));
+        vec3 rimTint = mix(uRimColor, uAccentColor, 0.35);
+        outgoingLight += rimTint * (prismaRim * uRimStrength * 0.52 + skyLift);
         #include <opaque_fragment>
         `,
       );
@@ -44,17 +328,23 @@ export function createPrismaLitMaterial(
 }
 
 /**
- * Prisma Road Material: Specular wet-asphalt sheen + subtle geometric micro-carbon grain + Fresnel rim.
+ * Smooth PBR Road Material with procedural wet-sheen asphalt & roughness maps.
  */
-export function createPrismRoadMaterial(rimUniforms: SharedRimUniforms): THREE.MeshPhongMaterial {
-  const mat = new THREE.MeshPhongMaterial({
+export function createPrismRoadMaterial(
+  rimUniforms: SharedRimUniforms,
+  roadTextures?: { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture },
+): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
+    map: roadTextures?.map ?? null,
+    roughnessMap: roadTextures?.roughnessMap ?? null,
+    roughness: 0.85,
+    metalness: 0.16,
     vertexColors: true,
-    flatShading: true,
-    shininess: 38,
-    specular: new THREE.Color('#dce8ff'),
+    flatShading: false,
+    envMapIntensity: 1.15,
   });
-  mat.customProgramCacheKey = () => 'prisma-road-v1';
+  mat.customProgramCacheKey = () => 'prisma-road-pbr-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = rimUniforms.uRimColor;
     shader.uniforms.uAccentColor = rimUniforms.uAccentColor;
@@ -78,13 +368,9 @@ export function createPrismRoadMaterial(rimUniforms: SharedRimUniforms): THREE.M
         '#include <opaque_fragment>',
         `
         vec3 roadViewDir = normalize(vViewPosition);
-        float roadRim = pow(1.0 - clamp(dot(roadViewDir, normal), 0.0, 1.0), 3.0);
-        float diagA = sin((vWorldPos.x + vWorldPos.z) * 1.65);
-        float diagB = sin((vWorldPos.x - vWorldPos.z) * 1.65);
-        float micro = 0.965 + 0.035 * (diagA * diagB);
-        float sheenWave = pow(max(0.0, sin((vWorldPos.x * 0.14 - vWorldPos.z * 0.14) - uTime * 0.65)), 6.0);
-        outgoingLight *= micro;
-        outgoingLight += mix(uRimColor, uAccentColor, 0.35) * (roadRim * uRimStrength * 0.42 + sheenWave * 0.045);
+        float roadRim = pow(1.0 - clamp(dot(roadViewDir, normal), 0.0, 1.0), 3.4);
+        float sheenWave = pow(max(0.0, sin((vWorldPos.x * 0.11 - vWorldPos.z * 0.11) - uTime * 0.7)), 6.0);
+        outgoingLight += mix(uRimColor, uAccentColor, 0.45) * (roadRim * uRimStrength * 0.28 + sheenWave * 0.035);
         #include <opaque_fragment>
         `,
       );
@@ -93,16 +379,18 @@ export function createPrismRoadMaterial(rimUniforms: SharedRimUniforms): THREE.M
 }
 
 /**
- * Prisma Terrain Material: Faceted canyon topography with subtle glowing contour bands.
+ * Smooth PBR Terrain Material with vivid elevation contour ribbons.
  */
-export function createPrismTerrainMaterial(rimUniforms: SharedRimUniforms): THREE.MeshPhongMaterial {
-  const mat = new THREE.MeshPhongMaterial({
+export function createPrismTerrainMaterial(rimUniforms: SharedRimUniforms): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: true,
-    flatShading: true,
-    shininess: 12,
+    flatShading: false,
+    roughness: 0.82,
+    metalness: 0.05,
+    envMapIntensity: 0.72,
   });
-  mat.customProgramCacheKey = () => 'prisma-terrain-v1';
+  mat.customProgramCacheKey = () => 'prisma-terrain-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = rimUniforms.uRimColor;
     shader.uniforms.uAccentColor = rimUniforms.uAccentColor;
@@ -124,10 +412,10 @@ export function createPrismTerrainMaterial(rimUniforms: SharedRimUniforms): THRE
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-        float contour = smoothstep(0.86, 0.98, abs(fract(vWorldPos.y * 0.22) - 0.5) * 2.0);
-        float elevMask = smoothstep(1.5, 18.0, vWorldPos.y);
-        float terrainRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.2);
-        outgoingLight += mix(uAccentColor, uRimColor, 0.55) * (contour * elevMask * 0.18 + terrainRim * uRimStrength * 0.25);
+        float contour = smoothstep(0.88, 0.99, abs(fract(vWorldPos.y * 0.2) - 0.5) * 2.0);
+        float elevMask = smoothstep(2.0, 22.0, vWorldPos.y);
+        float terrainRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.4);
+        outgoingLight += mix(uAccentColor, uRimColor, 0.55) * (contour * elevMask * 0.14 + terrainRim * uRimStrength * 0.20);
         #include <opaque_fragment>
         `,
       );
@@ -135,6 +423,9 @@ export function createPrismTerrainMaterial(rimUniforms: SharedRimUniforms): THRE
   return mat;
 }
 
+/**
+ * Swirling CrossWorlds Golden-Cyan Travel Ring Vortex shader (renders a circular hyperspace portal).
+ */
 export function createPrismaPortalMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
@@ -144,8 +435,8 @@ export function createPrismaPortalMaterial(): THREE.ShaderMaterial {
     toneMapped: false,
     uniforms: {
       uTime: { value: 0 },
-      uAccent: { value: new THREE.Color('#3DD6F5') },
-      uLight: { value: new THREE.Color('#FFF6DA') },
+      uAccent: { value: new THREE.Color('#00ccff') },
+      uLight: { value: new THREE.Color('#fdd600') },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -162,16 +453,20 @@ export function createPrismaPortalMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
-        float r = length(vec2(p.x * 0.9, p.y));
-        float wave = sin(r * 16.0 - uTime * 4.2) * 0.5 + 0.5;
-        float lattice = step(0.76, abs(sin((vUv.x * 12.0 + vUv.y * 6.0) + uTime * 1.1)))
-                      + step(0.78, abs(sin((vUv.x * 12.0 - vUv.y * 6.0) - uTime * 1.1)));
-        float edgeMask = smoothstep(1.05, 0.72, max(abs(p.x), abs(p.y * 0.92)));
-        float archGlow = smoothstep(0.62, 0.96, abs(p.x)) * (1.0 - smoothstep(0.95, 1.02, abs(p.x)));
-        vec3 col = mix(uAccent, uLight, wave * 0.45 + clamp(lattice, 0.0, 1.0) * 0.35 + archGlow * 0.5);
-        float alpha = clamp((0.14 + wave * 0.18 + clamp(lattice, 0.0, 1.0) * 0.14 + archGlow * 0.38) * edgeMask, 0.0, 0.72);
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        float angle = atan(p.y, p.x);
+        float spiral = sin(angle * 7.0 - r * 14.0 + uTime * 5.0) * 0.5 + 0.5;
+        float ripples = sin(r * 22.0 - uTime * 6.5) * 0.5 + 0.5;
+        float rimGlow = smoothstep(0.68, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r));
+        float innerCore = smoothstep(0.45, 0.02, r);
+
+        vec3 coreCol = mix(uAccent, vec3(0.85, 0.97, 1.0), innerCore * 0.55);
+        vec3 col = mix(coreCol, uLight, rimGlow * 0.85 + spiral * 0.28);
+        float alpha = clamp((0.12 + spiral * 0.22 + ripples * 0.16 + rimGlow * 0.55 + innerCore * 0.25) * (1.0 - smoothstep(0.95, 1.0, r)), 0.0, 0.78);
         if (alpha <= 0.01) discard;
-        gl_FragColor = vec4(col * 1.15, alpha);
+        gl_FragColor = vec4(col * 1.2, alpha);
       }
     `,
   });
@@ -184,9 +479,9 @@ export function createSoftBlobShadowTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.48);
-  grad.addColorStop(0, 'rgba(6, 9, 16, 0.65)');
-  grad.addColorStop(0.55, 'rgba(6, 9, 16, 0.28)');
-  grad.addColorStop(1, 'rgba(6, 9, 16, 0.0)');
+  grad.addColorStop(0, 'rgba(2, 6, 28, 0.68)');
+  grad.addColorStop(0.55, 'rgba(2, 6, 28, 0.28)');
+  grad.addColorStop(1, 'rgba(2, 6, 28, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
@@ -203,7 +498,7 @@ export function createSkyDomeMaterial(horizonHex: string, topHex: string): THREE
       uHorizon: { value: new THREE.Color(horizonHex) },
       uTop: { value: new THREE.Color(topHex) },
       uSunDir: { value: new THREE.Vector3(0.45, 0.48, -0.75).normalize() },
-      uSunColor: { value: new THREE.Color('#FFF6DA') },
+      uSunColor: { value: new THREE.Color('#fdd600') },
       uStarIntensity: { value: 0.15 },
       uTime: { value: 0 },
     },
@@ -231,40 +526,40 @@ export function createSkyDomeMaterial(horizonHex: string, topHex: string): THREE
 
       void main() {
         vec3 dir = normalize(vLocalPos);
-        float h = clamp(dir.y * 1.15 + 0.08, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uTop, pow(h, 0.72));
+        float h = clamp(dir.y * 1.18 + 0.06, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uTop, pow(h, 0.68));
 
-        // Subtle atmospheric horizon band + secondary solar corona ring
-        float horizonGlow = pow(1.0 - clamp(abs(dir.y), 0.0, 1.0), 5.2);
-        col = mix(col, uHorizon * 1.18, horizonGlow * 0.42);
+        // Crisp atmospheric horizon scattering band
+        float horizonGlow = pow(1.0 - clamp(abs(dir.y), 0.0, 1.0), 5.0);
+        col = mix(col, uHorizon * 1.18 + vec3(0.04, 0.08, 0.12), horizonGlow * 0.42);
 
-        // Crisp geometric sun disc + soft halo + orbital prism ring
+        // Crisp golden sun disc + soft halo corona
         float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-        float halo = pow(sunDot, 10.0) * 0.36;
-        float corona = smoothstep(0.968, 0.974, sunDot) * (1.0 - smoothstep(0.974, 0.980, sunDot)) * 0.32;
-        float disc = smoothstep(0.994, 0.9985, sunDot) * 1.45;
-        col += uSunColor * (halo + corona + disc);
+        float halo = pow(sunDot, 12.0) * 0.34;
+        float corona = smoothstep(0.968, 0.975, sunDot) * (1.0 - smoothstep(0.975, 0.982, sunDot)) * 0.28;
+        float disc = smoothstep(0.994, 0.9988, sunDot) * 1.35;
+        col += mix(uSunColor, vec3(1.0), disc * 0.6) * (halo + corona + disc);
 
-        // Dual-band spectral prism ribbon across high sky
-        if (dir.y > 0.05 && dir.y < 0.78) {
-          float wave1 = sin(dir.x * 5.5 + dir.z * 3.8 + uTime * 0.48) * 0.5 + 0.5;
-          float wave2 = sin(dir.z * 6.8 - dir.x * 4.2 + uTime * 0.34) * 0.5 + 0.5;
-          float band = smoothstep(0.05, 0.24, dir.y) * (1.0 - smoothstep(0.32, 0.78, dir.y));
-          float auroraStr = max(0.075, uStarIntensity * 0.24);
-          col += uSunColor * (wave1 * 0.72 + wave2 * 0.48) * band * auroraStr;
+        // Subtle high-altitude wispy cloud / orbital aurora ribbons
+        if (dir.y > 0.04 && dir.y < 0.80) {
+          float wave1 = sin(dir.x * 4.8 + dir.z * 3.4 + uTime * 0.36) * 0.5 + 0.5;
+          float wave2 = sin(dir.z * 6.2 - dir.x * 3.9 + uTime * 0.26) * 0.5 + 0.5;
+          float band = smoothstep(0.04, 0.22, dir.y) * (1.0 - smoothstep(0.35, 0.80, dir.y));
+          float ribbonStr = mix(0.06, 0.20, uStarIntensity);
+          col += mix(vec3(0.85, 0.95, 1.0), uSunColor, 0.35) * (wave1 * wave2) * band * ribbonStr;
         }
 
-        // Procedural faceted starfield
+        // Crisp cosmic starfield for night / space worlds
         if (dir.y > 0.06 && uStarIntensity > 0.01) {
-          vec2 uv = dir.xz / (dir.y + 0.35) * 19.0;
+          vec2 uv = dir.xz / (dir.y + 0.35) * 22.0;
           vec2 grid = floor(uv);
           vec2 f = fract(uv) - 0.5;
           float rnd = hash21(grid);
-          if (rnd > 0.87) {
-            float twinkle = 0.62 + 0.38 * sin(uTime * 2.5 + rnd * 40.0);
-            float dist = abs(f.x) + abs(f.y);
-            float star = smoothstep(0.22, 0.02, dist) * twinkle;
-            col += vec3(0.95, 0.98, 1.0) * star * uStarIntensity * smoothstep(0.06, 0.28, dir.y);
+          if (rnd > 0.86) {
+            float twinkle = 0.65 + 0.35 * sin(uTime * 2.6 + rnd * 40.0);
+            float dist = length(f);
+            float star = smoothstep(0.18, 0.02, dist) * twinkle;
+            col += vec3(0.94, 0.98, 1.0) * star * uStarIntensity * smoothstep(0.06, 0.26, dir.y);
           }
         }
 
@@ -282,7 +577,7 @@ export function createWaterMirrorMaterial(skyHex: string, accentHex: string): TH
       uTime: { value: 0 },
       uSkyColor: { value: new THREE.Color(skyHex) },
       uAccentColor: { value: new THREE.Color(accentHex) },
-      uLightColor: { value: new THREE.Color('#FFF6DA') },
+      uLightColor: { value: new THREE.Color('#fdd600') },
       uSunDir: { value: new THREE.Vector3(0.45, 0.48, -0.75).normalize() },
     },
     vertexShader: /* glsl */ `
@@ -302,26 +597,23 @@ export function createWaterMirrorMaterial(skyHex: string, accentHex: string): TH
       varying vec3 vWorldPos;
 
       void main() {
-        // Faceted triangular water grid + geometric prism caustics
-        vec2 cell = floor(vWorldPos.xz * 0.14);
-        float w1 = sin(cell.x * 1.7 + uTime * 1.4) * cos(cell.y * 1.3 - uTime * 1.1);
-        float w2 = sin((vWorldPos.x + vWorldPos.z) * 0.18 + uTime * 2.1);
-        vec3 n = normalize(vec3(w1 * 0.14 + w2 * 0.05, 1.0, w1 * 0.12 - w2 * 0.05));
+        float w1 = sin(vWorldPos.x * 0.16 + uTime * 1.5) * cos(vWorldPos.z * 0.14 - uTime * 1.2);
+        float w2 = sin((vWorldPos.x + vWorldPos.z) * 0.22 + uTime * 2.3);
+        vec3 n = normalize(vec3(w1 * 0.12 + w2 * 0.05, 1.0, w1 * 0.10 - w2 * 0.05));
 
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 2.3);
+        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 2.2);
 
-        vec3 deepCol = mix(uAccentColor * 0.22, vec3(0.03, 0.06, 0.13), 0.68);
-        vec3 reflCol = mix(uSkyColor * 0.76, uAccentColor * 0.62, 0.25 + 0.22 * w1);
-        vec3 col = mix(deepCol, reflCol, clamp(fresnel * 1.2, 0.14, 0.9));
+        vec3 deepCol = mix(uAccentColor * 0.28, vec3(0.02, 0.08, 0.26), 0.62);
+        vec3 reflCol = mix(uSkyColor * 0.85, uAccentColor * 0.72, 0.25 + 0.2 * w1);
+        vec3 col = mix(deepCol, reflCol, clamp(fresnel * 1.18, 0.16, 0.92));
 
-        float caustic = pow(abs(sin(vWorldPos.x * 0.42 + uTime * 1.2) * cos(vWorldPos.z * 0.42 - uTime * 0.9)), 6.0);
-        col += mix(uAccentColor, uLightColor, 0.6) * caustic * 0.22;
+        float caustic = pow(abs(sin(vWorldPos.x * 0.40 + uTime * 1.2) * cos(vWorldPos.z * 0.40 - uTime * 0.9)), 6.0);
+        col += mix(uAccentColor, uLightColor, 0.5) * caustic * 0.22;
 
-        // Sun specular glint
         vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
-        float spec = pow(max(dot(n, halfVec), 0.0), 52.0);
-        col += uLightColor * spec * 1.25;
+        float spec = pow(max(dot(n, halfVec), 0.0), 64.0);
+        col += vec3(1.0, 0.97, 0.86) * spec * 1.3;
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -340,8 +632,8 @@ export function createAmbientParticlesMaterial(): THREE.ShaderMaterial {
       uTime: { value: 0 },
       uCameraPos: { value: new THREE.Vector3() },
       uVelocity: { value: new THREE.Vector3(0.8, 2.2, 0.5) },
-      uColor: { value: new THREE.Color('#FFF6DA') },
-      uOpacity: { value: 0.65 },
+      uColor: { value: new THREE.Color('#00ccff') },
+      uOpacity: { value: 0.62 },
     },
     vertexShader: /* glsl */ `
       attribute float aSize;
@@ -365,10 +657,10 @@ export function createAmbientParticlesMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec2 c = gl_PointCoord * 2.0 - 1.0;
-        float diamond = abs(c.x) + abs(c.y);
-        if (diamond > 1.0) discard;
-        float core = 1.0 - smoothstep(0.25, 1.0, diamond);
-        gl_FragColor = vec4(uColor * (0.9 + core * 0.7), core * uOpacity);
+        float dist = length(c);
+        if (dist > 1.0) discard;
+        float core = 1.0 - smoothstep(0.18, 1.0, dist);
+        gl_FragColor = vec4(uColor * (0.95 + core * 0.65), core * uOpacity);
       }
     `,
   });
@@ -380,7 +672,7 @@ export function createSpeedLinesVignetteShader() {
       tDiffuse: { value: null as THREE.Texture | null },
       uTime: { value: 0 },
       uBoostIntensity: { value: 0 },
-      uAccentColor: { value: new THREE.Color('#F4A259') },
+      uAccentColor: { value: new THREE.Color('#00ccff') },
       uReducedMotion: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -403,27 +695,24 @@ export function createSpeedLinesVignetteShader() {
         float dist = length(p) * 1.414;
         float boost = clamp(uBoostIntensity, 0.0, 1.0) * (1.0 - uReducedMotion);
 
-        // Subtle outer prism chromatic fringe during boost
         vec2 dir = dist > 0.001 ? normalize(p) : vec2(0.0);
-        float ca = boost * smoothstep(0.55, 1.15, dist) * 0.0045;
+        float ca = boost * smoothstep(0.58, 1.15, dist) * 0.004;
         float r = texture2D(tDiffuse, vUv + dir * ca).r;
         float g = texture2D(tDiffuse, vUv).g;
         float b = texture2D(tDiffuse, vUv - dir * ca).b;
         vec3 col = vec3(r, g, b);
 
-        // Radial speed streaks around screen perimeter
         if (boost > 0.02) {
           float angle = atan(p.y, p.x);
-          float rayHash = fract(sin(floor(angle * 38.0) * 127.1) * 437.54);
-          float rayPulse = fract(dist * 3.2 - uTime * 7.5 + rayHash);
-          float streak = step(0.72, rayHash) * smoothstep(0.58, 0.96, rayPulse) * smoothstep(0.52, 0.98, dist);
-          col += uAccentColor * streak * boost * 0.65;
+          float rayHash = fract(sin(floor(angle * 42.0) * 127.1) * 437.54);
+          float rayPulse = fract(dist * 3.4 - uTime * 8.0 + rayHash);
+          float streak = step(0.72, rayHash) * smoothstep(0.60, 0.96, rayPulse) * smoothstep(0.54, 0.98, dist);
+          col += uAccentColor * streak * boost * 0.68;
         }
 
-        // Subtle saturation lift & crisp edge vignette
         float luma = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(vec3(luma), col, 1.07);
-        float vig = 1.0 - smoothstep(0.70, 1.40, dist) * 0.22;
+        col = mix(vec3(luma), col, 1.06);
+        float vig = 1.0 - smoothstep(0.75, 1.42, dist) * 0.16;
         col *= vig;
 
         gl_FragColor = vec4(col, 1.0);
@@ -434,6 +723,7 @@ export function createSpeedLinesVignetteShader() {
 
 export function createBoostPadMaterial(lightHex: string, accentHex: string): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    toneMapped: false,
     uniforms: {
       uTime: { value: 0 },
       uLight: { value: new THREE.Color(lightHex) },
@@ -456,16 +746,14 @@ export function createBoostPadMaterial(lightHex: string, accentHex: string): THR
 
       void main() {
         float xDist = abs(vUv.x - 0.5) * 2.0;
-        float chevron = fract(vUv.y * 3.4 - uTime * 3.6 + xDist * 0.92);
-        float stripe = step(0.50, chevron);
-        float innerAccent = step(0.84, chevron);
-        float border = step(0.86, xDist);
-        // HDR boost so chevrons glow crisply in UnrealBloomPass
-        vec3 col = mix(uAccent * 0.5, uLight * (1.45 + uBeatPulse * 0.55), max(stripe, border));
-        col += uLight * innerAccent * 0.35;
+        float chevron = fract(vUv.y * 3.6 - uTime * 4.2 + xDist * 0.95);
+        float stripe = step(0.48, chevron);
+        float coreLine = step(0.84, chevron);
+        float border = step(0.88, xDist);
+        vec3 darkPad = vec3(0.03, 0.07, 0.24);
+        vec3 col = mix(darkPad, uAccent * (1.28 + uBeatPulse * 0.4), stripe);
+        col = mix(col, uLight * 1.45, max(coreLine, border));
         gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }
     `,
   });
@@ -525,8 +813,8 @@ export function createWarpTunnelMaterial(): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uIntensity: { value: 0 },
-      uAccent: { value: new THREE.Color('#FF6B35') },
-      uLight: { value: new THREE.Color('#FFC857') },
+      uAccent: { value: new THREE.Color('#00ccff') },
+      uLight: { value: new THREE.Color('#fdd600') },
       uMotif: { value: 0 },
       uReducedMotion: { value: 0 },
     },
