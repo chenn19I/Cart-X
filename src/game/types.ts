@@ -9,7 +9,17 @@ export type DimensionId =
 
 export type PlayableDimensionId = Exclude<DimensionId, 'base'>;
 
-export type TrackId = 'lembah_prisma' | 'kaldera_cermin' | 'menara_spektrum';
+export type TrackId =
+  | 'lembah_prisma'
+  | 'kaldera_cermin'
+  | 'menara_spektrum'
+  | 'gua_kristal'
+  | 'terumbu_cahaya'
+  | 'observatorium_bintang';
+
+export type CupId = 'prism_cup' | 'horizon_cup';
+
+export type QualityPreset = 'low' | 'medium' | 'high';
 
 export type ForkId = 'main' | 'forkA' | 'forkB';
 
@@ -55,14 +65,19 @@ export type ItemId =
   | 'sprint'
   | 'gelombang_kejut'
   | 'kait_tarik'
-  | 'jangkar_gravitasi';
+  | 'jangkar_gravitasi'
+  | 'cermin_prisma'
+  | 'magnet_fragmen'
+  | 'kabut_spektrum'
+  | 'petir_dimensi';
 
 export type GameMode =
   | 'grand_prix'
   | 'quick_race'
   | 'time_attack'
   | 'split_screen'
-  | 'fragmen_rush';
+  | 'fragmen_rush'
+  | 'gate_dash';
 
 export type AiDifficulty = 'santai' | 'normal' | 'cepat' | 'master';
 
@@ -184,7 +199,7 @@ export interface ShortcutBridgeDef {
 
 export interface TrackDef {
   id: TrackId;
-  biome: 'nusantara' | 'kaldera' | 'skyline';
+  biome: 'nusantara' | 'kaldera' | 'skyline' | 'cavern' | 'reef' | 'astral';
   points: TrackPoint[];
   forkA: ForkSegmentDef;
   forkB: ForkSegmentDef;
@@ -201,6 +216,7 @@ export interface AccessibilitySettings {
   colorblindMode: boolean;
   highContrast: boolean;
   reducedMotion: boolean;
+  qualityPreset: QualityPreset;
   hudScale: number; // 0.8 .. 1.5
   autoGas: boolean;
   steerAssist: boolean;
@@ -296,11 +312,21 @@ export interface RacerState {
   itemHoldTime: number;
   itemStaleWarning: boolean;
   shieldTimer: number;
+  mirrorTimer?: number;
+  magnetTimer?: number;
+  mistTimer?: number;
   spinOutTimer: number;
   kawahImmuneUsedLap: number;
   warpTunnelTimer: number;
   warpTunnelTargetDim: PlayableDimensionId | null;
   incomingThreat?: boolean;
+  launchChargeSec?: number;
+  gateDashScore?: number;
+  gateDashCombo?: number;
+  lastLapDeltaSec?: number | null;
+  lapDeltaTimer?: number;
+  suspensionDip?: number;
+  isBraking?: boolean;
 
   // Visual / HUD callout
   calloutKey: string | null;
@@ -343,7 +369,7 @@ export interface ActiveProjectile {
 }
 
 export interface WorldVfxBurst {
-  kind: 'shockwave' | 'grapple';
+  kind: 'shockwave' | 'grapple' | 'lightning' | 'prism_burst';
   x: number;
   y: number;
   z: number;
@@ -385,6 +411,7 @@ export interface TelemetrySnapshot {
 export interface RaceConfig {
   mode: GameMode;
   trackId: TrackId;
+  cupId?: CupId;
   difficulty: AiDifficulty;
   p1Character: CharacterId;
   p2Character: CharacterId;
