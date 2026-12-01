@@ -1,25 +1,26 @@
-# Project Warpdrift v0.6 — *Prisma Overdrive* Kart Racer
+# Project Warpdrift v0.7 — *Chromatic Apex* Kart Racer
 
 > **“Satu lintasan, enam cara melihatnya.”** / *“One track, six ways to see it.”*
 
-A lightweight, 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, implementing the **Prisma Datar** aesthetic, **Skin + Fork + Mutator** dimension shifts, **weighted Prisma Gate voting**, **10 articulated drivers**, **15 distinct vehicles with 15 unique abilities**, **3-part Vehicle Rigs**, **pooled 3D VFX**, and **4-state adaptive arena audio** with zero external binary assets (100% procedural 3D geometry, GLSL shaders, and Web Audio synthesis).
+A lightweight, 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, featuring the **Chromatic Apex** evolved *Prisma Datar* visual pipeline, **Skin + Fork + Mutator** dimension shifts, **weighted Prisma Gate voting**, **10 distinctively named drivers**, **15 sculpted vehicles with 15 unique abilities**, **3-part Vehicle Rigs**, **pooled 3D VFX**, **4-state adaptive arena audio**, and a bespoke **Motorsport Prism Atelier** UI with zero external binary assets.
 
 ---
 
-## Key Features (v0.6)
+## Key Features (v0.7)
 
-- **Prisma Overdrive 3D Visuals & Pooled VFX (`PrismParticlePool`)**:
-  - Upgraded `Prisma Lit` Fresnel rim shader on both karts and track surfaces, dual-band aurora sky dome, high-contrast alternating track curbs, shimmering **Prisma Gate** energy curtain, animated landmarks on every biome, neon kart underglow, volumetric headlight cones, rotating ability aura rings, and a zero-GC 180-slot `InstancedMesh` crystal particle pool (drift sparks, jump landing dust, ambient character auras, ability starbursts, sonic rings, and victory fireworks).
+- **Chromatic Apex Shaders, Lighting & 3D Assets**:
+  - Custom GLSL `Prisma Lit v3` Fresnel rim & metallic highlight shader on vehicles/props, **`createPrismRoadMaterial`** (carbon micro-grain & wet asphalt sheen), **`createPrismTerrainMaterial`** (luminous elevation contours), and **`createPrismaPortalMaterial`** (animated swirling hexagonal Prisma Gate portal).
+  - 3-point dynamic race lighting (`sunLight` soft shadows + chromatic `backLight` + hemisphere fill), instanced trackside glowing light pylons, Obsidian Mirror Showroom stage, translucent aerodynamic cockpit canopies, triple rear diffusers, brake calipers on rims, rich biome landmarks across **6 animated worlds**, and 180-slot GPU `InstancedMesh` crystal particle pool (`PrismParticlePool`).
+- **Motorsport Prism Atelier UI (Zero Generic Templates)**:
+  - Custom panoramic SVG **World Horizon Cards**, **10 bespoke Character Crest Emblems**, **Machine Top-Down Blueprints**, a live **5-Axis Pentagon Stat Radar Chart**, interactive **Garage Live Stage Pose & Dimension Dock**, **3-Column Championship Victory Podium**, ordinal Gold/Silver/Bronze HUD rank badges, and zero-`innerHTML`-churn telemetry HUD.
+- **10 Distinct Drivers & 15 Vehicles With Unique Abilities**:
+  - **10 Drivers**: **Vespera**, **Bramwell**, **Elowen**, **Kestrel**, **Cadence**, **Orpheus**, **Aurelian**, **Isolde**, **Calder**, **Oriel** — each with animated 3D accessories and signature machine.
+  - **15 Vehicles (Decoupled from Drivers)**: Strictly **28 stat points** across base frames and 3-part Wheels/Wings/Trim rigs, with 15 unique abilities (`slipstream_surge`, `juggernaut_ram`, `zephyr_glide`, `apex_launch`, `beat_overdrive`, `seam_resonance`, `solar_flare`, `frost_carve`, `magma_armor`, `starlight_top`, `reef_snap`, `crystal_siphon`, `trick_ascend`, `offroad_nomad`, `warp_echo`).
 - **Pre-Race Arena Intro, Countdown & 4-State Adaptive Audio**:
-  - Dedicated **Arena Intro** banner and ascending fanfare, 3-2-1-GO multi-tone countdown with **Prism Launch** rev pitch, dual-oscillator harmonic engine synth, continuous bandpass-filtered tire drift screech, and 4 dynamic music states (`menu`, `pre_race`, 4-layer `race`, `results`).
-- **10 Playable Drivers & 15 Vehicles With Unique Abilities**:
-  - **10 Drivers**: **Ratri**, **Bayu**, **Kirana**, **Tala**, **Gema**, **Odo**, **Surya**, **Nirmala**, **Raka**, **Lintang** — each with a distinct articulated 3D silhouette (`scarf`, `helmet`, `antenna`, `rocket`, `speaker`, `crystal`, `suncrest`, `halo_crown`, `forge_horns`, `astral_cowl`) and default signature vehicle.
-  - **15 Vehicles (Decoupled from Drivers)**: Every chassis is uniquely sculpted, sums strictly to **28 stat points**, supports 3-part **Wheels / Wings / Trim** customization, and brings 1 unique active/passive ability (`slipstream_surge`, `juggernaut_ram`, `zephyr_glide`, `apex_launch`, `beat_overdrive`, `seam_resonance`, `solar_flare`, `frost_carve`, `magma_armor`, `starlight_top`, `reef_snap`, `crystal_siphon`, `trick_ascend`, `offroad_nomad`, `warp_echo`).
-- **6 Tracks Across 6 Animated Worlds & 2 Grand Prix Cups**:
-  - **Prism Cup**: **Lembah Prisma** (*Nusantara Terraces*), **Kaldera Cermin** (*Volcanic Caldera*), **Menara Spektrum** (*Skyline Viaduct*).
-  - **Horizon Cup**: **Gua Kristal** (*Crystal Cavern*), **Terumbu Cahaya** (*Sunlit Coral Reef*), **Observatorium Bintang** (*Astral Observatory*).
-- **3-Lap "Bias Puncak" Loop, 6 Modes, 12 Items & Gamepad Support**:
-  - Weighted Gate Voting (Lap 1 70%), local Warp Tunnel transitions into C¹ Fork-A/Fork-B (Lap 2), Peak Bias *Prism Overdrive* shortcuts (Lap 3), **Grand Prix**, **Quick Race**, **Time Attack + Ghost**, **Local 2P Split-Screen**, **Arena: Fragmen Rush**, **Arena: Gate Dash**, **12 tactical items**, and **Xbox / DualSense / Steam Deck Gamepad** support.
+  - Pre-race Arena Intro fanfare + rising stadium synths, 3-2-1-GO chord countdown with **Prism Launch** rev feedback, dual-oscillator harmonic engine, continuous filtered-noise tire drift screech, and 4 dynamic music states (`menu`, `pre_race`, 4-layer `race`, `results`).
+- **6 Worlds, 2 Grand Prix Cups, 6 Modes & 12 Items**:
+  - **Prism Cup**: **Lembah Prisma**, **Kaldera Cermin**, **Menara Spektrum** | **Horizon Cup**: **Gua Kristal**, **Terumbu Cahaya**, **Observatorium Bintang**.
+  - Modes: **Grand Prix**, **Quick Race**, **Time Attack + Ghost**, **Local 2P Split-Screen**, **Arena: Fragmen Rush**, and **Arena: Gate Dash**, supporting **Keyboard** & **Gamepad API**.
 
 ---
 
@@ -55,8 +56,4 @@ Windows users can also launch directly via [`play.bat`](./play.bat).
 
 ## Documentation
 - **[CONTEXT.md](./CONTEXT.md)** — Persistent architecture & session memory (read & update on every session).
-- **[PRD v0.6](./PRD%20%E2%80%94%20Project%20Warpdrift%20v0.6%20(Kritik%20v0.5%2C%2010%20Karakter%2C%2015%20Kendaraan%2C%20VFX%203D%20%26%20Audio%20Arena).md)** — v0.5 critique & 10-character, 15-vehicle/ability, 3D VFX & Arena Audio specification.
-- **[PRD v0.5](./PRD%20%E2%80%94%20Project%20Warpdrift%20v0.5%20(Kritik%20v0.4%20%26%20Kelengkapan%20Edisi%20Lite).md)** — v0.4 critique & full Lite v0.5 expansion specs.
-- **[PRD v0.4](./PRD%20%E2%80%94%20Project%20Warpdrift%20v0.4%20(Kritik%20v0.3%20%26%20Evolusi%20Visual-Struktur).md)** — v0.3 critique & visual/structural evolution specs.
-- **[PRD v0.3](./PRD%20%E2%80%94%20Project%20Warpdrift%20v0.3%20(Kritik%20%26%20Evolusi).md)** — Mechanical evolution & data schemas.
-- **[PRD v0.2](./PRD%20%E2%80%94%20Project%20Warpdrift%20v0.2%20(Edisi%20Ringan).md)** — Lightweight core design & KPI baseline.
+- Local versioned PRDs (`v0.2.md`–`v0.7.md`) are kept locally inside the gitignored `docs/prd-versions/` folder to keep the repository root clean.
