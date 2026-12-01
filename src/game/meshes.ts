@@ -260,15 +260,21 @@ function buildVehicleChassisBuckets(
   const splitterGeo = makeExtrudedGeo(splitterShape, 0.05, 0.02, 0.02, 2);
   splitterGeo.rotateX(Math.PI / 2);
   pushPart(b, 'carbon', splitterGeo, '#141926', 0, 0.22, -1.32);
+  // Checkered front nose racing inlay + glowing chin winglet edge trim
+  pushPart(b, 'paint', new THREE.BoxGeometry(0.16, 0.05, 0.16), '#ffffff', -0.16, 0.57, -1.04);
+  pushPart(b, 'paint', new THREE.BoxGeometry(0.16, 0.05, 0.16), '#0b1024', 0, 0.57, -1.04);
+  pushPart(b, 'paint', new THREE.BoxGeometry(0.16, 0.05, 0.16), '#ffffff', 0.16, 0.57, -1.04);
   pushPart(b, 'paint', new THREE.BoxGeometry(0.06, 0.22, 0.44), vehAccent, -0.84, 0.30, -1.32, 0, 0.08, 0.12);
   pushPart(b, 'paint', new THREE.BoxGeometry(0.06, 0.22, 0.44), vehAccent, 0.84, 0.30, -1.32, 0, -0.08, -0.12);
+  pushPart(b, 'led', new THREE.CapsuleGeometry(0.022, 0.32, 4, 8), vehAccent, -0.84, 0.41, -1.32, Math.PI / 2, 0, 0.12, 1.75);
+  pushPart(b, 'led', new THREE.CapsuleGeometry(0.022, 0.32, 4, 8), vehAccent, 0.84, 0.41, -1.32, Math.PI / 2, 0, -0.12, 1.75);
 
-  // Rear diffuser housing + strakes + full-width glowing LED tail-light bar
+  // Rear diffuser housing + strakes + dual lower fin blades + full-width glowing LED tail-light bar
   pushPart(b, 'carbon', new THREE.BoxGeometry(1.28, 0.26, 0.30), '#151a28', 0, 0.36, 1.32);
-  for (const dfX of [-0.36, 0, 0.36]) {
-    pushPart(b, 'chrome', new THREE.BoxGeometry(0.05, 0.24, 0.32), '#8d9cb8', dfX, 0.28, 1.38);
+  for (const dfX of [-0.46, -0.22, 0, 0.22, 0.46]) {
+    pushPart(b, 'chrome', new THREE.BoxGeometry(0.045, 0.24, 0.34), '#9fb0cf', dfX, 0.28, 1.38);
   }
-  pushPart(b, 'led', new THREE.CapsuleGeometry(0.04, 0.86, 4, 10), '#ff2244', 0, 0.54, 1.44, 0, 0, Math.PI / 2, 1.9);
+  pushPart(b, 'led', new THREE.CapsuleGeometry(0.04, 0.88, 4, 10), '#ff2244', 0, 0.54, 1.44, 0, 0, Math.PI / 2, 1.9);
 
   // 2. Sculpted Central Monocoque Bodywork & Aerodynamic Sidepods
   pushPart(b, 'paint', buildMonocoqueGeo(), pCol, 0, 0.54, -0.08);
@@ -526,9 +532,11 @@ function buildDriverBuckets(
   const torsoRadius = isHeavy ? 0.26 : 0.20;
   const armRadius = isHeavy ? 0.075 : 0.058;
 
-  // Smooth Capsule Jacket Torso + Racing Collar + Shoulder Pads + Articulated Arms + Gloves
+  // Smooth Capsule Jacket Torso + Racing Chest V-Chevron + Collar + Shoulder Pads + Arms + Gloves
   pushPart(db, 'paint', new THREE.CapsuleGeometry(torsoRadius, 0.28, 8, 16), dPrimary, 0, 0.24, 0.02, 0.16, 0, 0);
   pushPart(db, 'carbon', new THREE.CapsuleGeometry(torsoRadius * 0.72, 0.24, 6, 12), dSecond, 0, 0.25, -0.05, 0.16, 0, 0);
+  pushPart(db, 'led', new THREE.BoxGeometry(0.18, 0.05, 0.05), dVisor, -0.07, 0.30, -torsoRadius + 0.02, 0.16, 0, 0.38, 1.4);
+  pushPart(db, 'led', new THREE.BoxGeometry(0.18, 0.05, 0.05), dVisor, 0.07, 0.30, -torsoRadius + 0.02, 0.16, 0, -0.38, 1.4);
   pushPart(db, 'chrome', new THREE.TorusGeometry(0.20, 0.04, 8, 18), '#dce6f7', 0, 0.44, -0.02, Math.PI / 2, 0, 0);
 
   // Smooth Spherical Shoulder Pauldrons
@@ -546,6 +554,11 @@ function buildDriverBuckets(
   const helmetGeo = new THREE.SphereGeometry(isHeavy ? 0.34 : 0.31, 24, 18);
   helmetGeo.scale(1.0, 0.96, 1.12);
   pushPart(db, 'paint', helmetGeo, dPrimary, 0, helmetPosY, -0.02);
+
+  // Helmet Sculpted Chin-Bar Guard & Metallic Visor Brow Rim
+  const rHel = isHeavy ? 0.34 : 0.31;
+  pushPart(db, 'carbon', new THREE.TorusGeometry(rHel * 0.88, 0.045, 8, 18, Math.PI * 0.65), '#171c2b', 0, helmetPosY - 0.16, -0.06, Math.PI * 0.56, 0, -Math.PI * 0.32 - Math.PI / 2);
+  pushPart(db, 'chrome', new THREE.TorusGeometry(rHel * 0.98, 0.022, 8, 18, Math.PI * 0.72), '#e8f0fc', 0, helmetPosY + 0.09, -0.03, Math.PI / 2, 0, -Math.PI * 0.36 - Math.PI / 2);
 
   // White/Contrast Racing Stripe Crest on Helmet Crown
   pushPart(db, 'chrome', new THREE.CapsuleGeometry(0.055, 0.34, 6, 10), '#ffffff', 0, helmetPosY + 0.24, 0.04, Math.PI / 2 - 0.18, 0, 0);
@@ -673,14 +686,17 @@ function buildSteeringWheelGroup(accentColor: string, mats: SharedSceneMaterials
   const b = createBuckets();
   pushPart(b, 'carbon', new THREE.TorusGeometry(0.17, 0.032, 10, 22), '#171d2c', 0, 0, 0);
   pushPart(b, 'chrome', new THREE.BoxGeometry(0.30, 0.055, 0.04), '#dce4f2', 0, 0, 0);
-  pushPart(b, 'led', new THREE.CylinderGeometry(0.055, 0.055, 0.055, 14), accentColor, 0, 0, 0.01, Math.PI / 2, 0, 0, 1.8);
+  // Central telemetry dash screen + illuminated shift LED array
+  pushPart(b, 'carbon', new THREE.BoxGeometry(0.14, 0.09, 0.05), '#070b18', 0, 0.02, 0.02);
+  pushPart(b, 'led', new THREE.BoxGeometry(0.11, 0.05, 0.02), '#00ccff', 0, 0.02, 0.042, 0, 0, 0, 1.9);
+  pushPart(b, 'led', new THREE.CylinderGeometry(0.035, 0.035, 0.055, 12), accentColor, 0, -0.04, 0.015, Math.PI / 2, 0, 0, 1.8);
   const g = new THREE.Group();
   mergeBucketsToGroup(b, g, mats, isGhost, ownedGeos);
   return g;
 }
 
 /**
- * Smooth 24-segment beveled racing tires with deep-dish metallic spokes & glowing LED rim rings.
+ * Smooth 24-segment beveled racing tires with deep-dish metallic spokes, ventilated brake rotor + caliper, and glowing LED rim rings.
  */
 function buildWheelTemplateGeometries(
   wheelId: WheelPartId,
@@ -702,7 +718,8 @@ function buildWheelTemplateGeometries(
   tireLathe.computeVertexNormals();
   tireLathe.rotateZ(Math.PI / 2);
   pushPart(b, 'carbon', tireLathe, '#171c29');
-  pushPart(b, 'paint', new THREE.BoxGeometry(0.08, 0.16, 0.14), visorColor, 0, 0.08, -0.14);
+  // Detailed brake caliper housing tucked behind spokes
+  pushPart(b, 'paint', new THREE.BoxGeometry(0.09, 0.15, 0.14), visorColor, 0, 0.09, -0.13);
 
   if (wheelId === 'prism_grip') {
     for (let i = 0; i < 8; i++) {
@@ -711,9 +728,10 @@ function buildWheelTemplateGeometries(
     }
   }
 
-  // Deep-dish metallic alloy rim + 5 sporty spokes + center lock nut
+  // Deep-dish metallic alloy rim + ventilated steel brake rotor + 5 sporty spokes + center lock nut
   const rimDishR = wheelId === 'aero' ? 0.27 : 0.25;
   pushPart(b, 'chrome', new THREE.CylinderGeometry(rimDishR, rimDishR, 0.36, 20), wheelId === 'aero' ? '#e6eefc' : '#cbd7eb', 0, 0, 0, 0, 0, Math.PI / 2);
+  pushPart(b, 'chrome', new THREE.CylinderGeometry(0.21, 0.21, 0.08, 18), '#7a8ba8', 0, 0, 0, 0, 0, Math.PI / 2);
   if (wheelId !== 'aero') {
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
@@ -721,6 +739,7 @@ function buildWheelTemplateGeometries(
     }
   }
   pushPart(b, 'chrome', new THREE.CylinderGeometry(0.085, 0.085, 0.42, 12), '#ffffff', 0, 0, 0, 0, 0, Math.PI / 2);
+  pushPart(b, 'led', new THREE.SphereGeometry(0.045, 8, 8), '#fdd600', 0.19, 0, 0, 0, 0, 0, 1.5);
 
   // Glowing LED wheel rim stripes on outer & inner lip
   pushPart(b, 'led', new THREE.TorusGeometry(0.29, 0.022, 8, 24), primaryColor, 0.17, 0, 0, 0, Math.PI / 2, 0, 1.8);
