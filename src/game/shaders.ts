@@ -120,6 +120,7 @@ export function createStudioEnvironmentMap(renderer: THREE.WebGLRenderer): THREE
 export function createAsphaltRoadTextures(): {
   map: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
 } {
   const size = 512;
   const colCanvas = document.createElement('canvas');
@@ -132,6 +133,11 @@ export function createAsphaltRoadTextures(): {
   rghCanvas.height = size;
   const rctx = rghCanvas.getContext('2d')!;
 
+  const bmpCanvas = document.createElement('canvas');
+  bmpCanvas.width = size;
+  bmpCanvas.height = size;
+  const bctx = bmpCanvas.getContext('2d')!;
+
   // Rich dark cobalt-slate asphalt so white dashes, cyan guide lines, and kerbs pop cleanly
   ctx.fillStyle = '#3c4760';
   ctx.fillRect(0, 0, size, size);
@@ -140,11 +146,15 @@ export function createAsphaltRoadTextures(): {
   rctx.fillStyle = 'rgb(168,168,168)';
   rctx.fillRect(0, 0, size, size);
 
+  // Neutral asphalt bump height base
+  bctx.fillStyle = 'rgb(128,128,128)';
+  bctx.fillRect(0, 0, size, size);
+
   // Subtle darkened rubberized dual racing-line tracks
   const drawTrackGroove = (cx: number) => {
     const grad = ctx.createLinearGradient(cx - 88, 0, cx + 88, 0);
     grad.addColorStop(0, 'rgba(34, 44, 68, 0)');
-    grad.addColorStop(0.5, 'rgba(34, 44, 68, 0.34)');
+    grad.addColorStop(0.5, 'rgba(24, 32, 52, 0.42)');
     grad.addColorStop(1, 'rgba(34, 44, 68, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(cx - 88, 0, 176, size);
@@ -170,14 +180,19 @@ export function createAsphaltRoadTextures(): {
     const py = Math.floor(rand() * size);
     const v = rand();
     const s = v > 0.85 ? 2 : 1;
-    ctx.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(12,18,36,0.14)';
+    ctx.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(12,18,36,0.16)';
     ctx.fillRect(px, py, s, s);
+    bctx.fillStyle = v > 0.5 ? 'rgb(162,162,162)' : 'rgb(96,96,96)';
+    bctx.fillRect(px, py, s, s);
   }
 
-  // Subtle horizontal expansion joints
-  ctx.fillStyle = 'rgba(14, 22, 44, 0.16)';
+  // Crisp horizontal expansion joints & bump grooves
+  ctx.fillStyle = 'rgba(14, 22, 44, 0.22)';
   ctx.fillRect(0, 128, size, 2);
   ctx.fillRect(0, 384, size, 2);
+  bctx.fillStyle = 'rgb(70,70,70)';
+  bctx.fillRect(0, 128, size, 3);
+  bctx.fillRect(0, 384, size, 3);
 
   // Crisp outer shoulder lines (pure white) + electric cyan inner lane guides
   ctx.fillStyle = '#f4f8ff';
@@ -210,7 +225,12 @@ export function createAsphaltRoadTextures(): {
   roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.anisotropy = 8;
 
-  return { map, roughnessMap };
+  const bumpMap = new THREE.CanvasTexture(bmpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 4;
+
+  return { map, roughnessMap, bumpMap };
 }
 
 /**
@@ -332,12 +352,18 @@ export function createPrismaLitMaterial(
  */
 export function createPrismRoadMaterial(
   rimUniforms: SharedRimUniforms,
-  roadTextures?: { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture },
+  roadTextures?: {
+    map: THREE.CanvasTexture;
+    roughnessMap: THREE.CanvasTexture;
+    bumpMap?: THREE.CanvasTexture;
+  },
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     map: roadTextures?.map ?? null,
     roughnessMap: roadTextures?.roughnessMap ?? null,
+    bumpMap: roadTextures?.bumpMap ?? null,
+    bumpScale: 0.04,
     roughness: 0.85,
     metalness: 0.16,
     vertexColors: true,
