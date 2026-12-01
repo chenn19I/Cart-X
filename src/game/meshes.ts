@@ -9,8 +9,10 @@ export type ShowroomAction = 'idle' | 'drift' | 'boost' | 'glider' | 'trick' | '
 export interface SharedSceneMaterials {
   skyMat: THREE.ShaderMaterial;
   roadMat: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial;
-  groundMat: THREE.MeshLambertMaterial;
+  groundMat: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial;
   seamMat: THREE.MeshBasicMaterial;
+  portalMat: THREE.ShaderMaterial;
+  canopyMat: THREE.MeshPhongMaterial;
   propMat: THREE.MeshPhongMaterial;
   kartMat: THREE.MeshPhongMaterial;
   boostPadMat: THREE.ShaderMaterial;
@@ -96,9 +98,15 @@ function buildVehicleChassisParts(
 
   // === SHARED STRUCTURAL ENGINEERING ===
   parts.push(transformed(new THREE.BoxGeometry(1.42, 0.22, 2.75), sCol, 0, 0.34, 0.02));
-  parts.push(transformed(new THREE.BoxGeometry(1.56, 0.08, 0.56), '#171c28', 0, 0.24, -1.32));
-  parts.push(transformed(new THREE.BoxGeometry(0.40, 0.26, 1.56), pCol, -0.84, 0.44, 0.08, 0, 0, 0.08));
-  parts.push(transformed(new THREE.BoxGeometry(0.40, 0.26, 1.56), pCol, 0.84, 0.44, 0.08, 0, 0, -0.08));
+  // Front aerodynamic splitter + vertical endplates
+  parts.push(transformed(new THREE.BoxGeometry(1.66, 0.08, 0.62), '#141923', 0, 0.24, -1.34));
+  parts.push(transformed(new THREE.BoxGeometry(0.07, 0.24, 0.44), vehAccent, -0.82, 0.31, -1.36));
+  parts.push(transformed(new THREE.BoxGeometry(0.07, 0.24, 0.44), vehAccent, 0.82, 0.31, -1.36));
+  // Side pods + recessed intake + luminous neon side-skirt rails
+  parts.push(transformed(new THREE.BoxGeometry(0.42, 0.26, 1.62), pCol, -0.84, 0.44, 0.08, 0, 0, 0.08));
+  parts.push(transformed(new THREE.BoxGeometry(0.42, 0.26, 1.62), pCol, 0.84, 0.44, 0.08, 0, 0, -0.08));
+  parts.push(transformed(new THREE.BoxGeometry(0.06, 0.07, 1.48), vehAccent, -1.06, 0.35, 0.08));
+  parts.push(transformed(new THREE.BoxGeometry(0.06, 0.07, 1.48), vehAccent, 1.06, 0.35, 0.08));
   parts.push(transformed(new THREE.BoxGeometry(0.28, 0.16, 0.14), '#0c1018', -0.86, 0.45, -0.68));
   parts.push(transformed(new THREE.BoxGeometry(0.28, 0.16, 0.14), '#0c1018', 0.86, 0.45, -0.68));
 
@@ -116,57 +124,72 @@ function buildVehicleChassisParts(
     parts.push(transformed(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 6), vehAccent, sx * 0.72, sy + 0.18, sz, 0, 0, sign * 0.42));
   }
 
-  // Cockpit cowling, illuminated dashboard, twin front headlights, bucket seat & twin exhausts
-  parts.push(transformed(new THREE.BoxGeometry(1.02, 0.12, 0.34), '#1a2130', 0, 0.70, -0.44, 0.35, 0, 0));
-  parts.push(transformed(new THREE.BoxGeometry(0.46, 0.06, 0.06), vehAccent, 0, 0.76, -0.34));
+  // Cockpit cowling, illuminated telemetry dash, twin headlights, bucket seat & 3-strake rear diffuser
+  parts.push(transformed(new THREE.BoxGeometry(1.04, 0.12, 0.36), '#171e2b', 0, 0.70, -0.44, 0.35, 0, 0));
+  parts.push(transformed(new THREE.BoxGeometry(0.48, 0.06, 0.06), vehAccent, 0, 0.76, -0.34));
   parts.push(transformed(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 6), '#9aa8bd', 0, 0.78, -0.36, 0.65, 0, 0));
-  parts.push(transformed(new THREE.BoxGeometry(0.22, 0.11, 0.12), '#FFF6DA', -0.58, 0.48, -1.36));
-  parts.push(transformed(new THREE.BoxGeometry(0.22, 0.11, 0.12), '#FFF6DA', 0.58, 0.48, -1.36));
+  parts.push(transformed(new THREE.BoxGeometry(0.24, 0.11, 0.12), '#FFF8E6', -0.58, 0.48, -1.38));
+  parts.push(transformed(new THREE.BoxGeometry(0.24, 0.11, 0.12), '#FFF8E6', 0.58, 0.48, -1.38));
 
   parts.push(transformed(new THREE.BoxGeometry(0.74, 0.70, 0.20), '#151b26', 0, 0.82, 0.50, -0.22, 0, 0));
   parts.push(transformed(new THREE.BoxGeometry(0.14, 0.48, 0.26), pCol, -0.34, 0.74, 0.44, -0.22, 0, 0));
   parts.push(transformed(new THREE.BoxGeometry(0.14, 0.48, 0.26), pCol, 0.34, 0.74, 0.44, -0.22, 0, 0));
-  parts.push(transformed(new THREE.BoxGeometry(1.22, 0.30, 0.26), '#171c26', 0, 0.42, 1.32));
-  parts.push(transformed(new THREE.CylinderGeometry(0.28, 0.34, 0.34, 6), '#202838', 0, 0.62, 1.04, Math.PI / 2, 0, 0));
+  parts.push(transformed(new THREE.BoxGeometry(1.26, 0.28, 0.28), '#151a24', 0, 0.40, 1.34));
+  // Triple rear diffuser strakes & glowing tail markers
+  for (const dfX of [-0.34, 0, 0.34]) {
+    parts.push(transformed(new THREE.BoxGeometry(0.06, 0.24, 0.26), '#293347', dfX, 0.28, 1.40));
+  }
+  parts.push(transformed(new THREE.BoxGeometry(0.28, 0.08, 0.08), vehAccent, -0.50, 0.50, 1.46));
+  parts.push(transformed(new THREE.BoxGeometry(0.28, 0.08, 0.08), vehAccent, 0.50, 0.50, 1.46));
+
+  parts.push(transformed(new THREE.CylinderGeometry(0.28, 0.34, 0.36, 6), '#202838', 0, 0.62, 1.04, Math.PI / 2, 0, 0));
   for (const exX of [-0.42, 0.42]) {
-    parts.push(transformed(new THREE.CylinderGeometry(0.115, 0.145, 0.58, 6), '#a8b6cc', exX, 0.56, 1.24, Math.PI / 2 - 0.18, 0, 0));
-    parts.push(transformed(new THREE.CylinderGeometry(0.075, 0.075, 0.08, 6), '#090c12', exX, 0.60, 1.50, Math.PI / 2 - 0.18, 0, 0));
+    parts.push(transformed(new THREE.CylinderGeometry(0.125, 0.155, 0.60, 6), '#b8c6db', exX, 0.56, 1.24, Math.PI / 2 - 0.18, 0, 0));
+    parts.push(transformed(new THREE.CylinderGeometry(0.135, 0.135, 0.08, 6), vehAccent, exX, 0.59, 1.48, Math.PI / 2 - 0.18, 0, 0));
+    parts.push(transformed(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 6), '#090c12', exX, 0.60, 1.52, Math.PI / 2 - 0.18, 0, 0));
   }
 
   // === 15 DISTINCT VEHICLE SILHOUETTES ===
   switch (vehicleId) {
     case 'belati_fajar':
-      parts.push(transformed(new THREE.ConeGeometry(0.84, 2.35, 5), pCol, 0, 0.54, -0.48, -Math.PI / 2, Math.PI / 5, 0));
-      parts.push(transformed(new THREE.BoxGeometry(1.72, 0.10, 0.36), sCol, 0, 0.35, -1.52));
-      parts.push(transformed(new THREE.BoxGeometry(0.08, 0.34, 0.44), vehAccent, -0.82, 0.46, -1.52));
-      parts.push(transformed(new THREE.BoxGeometry(0.08, 0.34, 0.44), vehAccent, 0.82, 0.46, -1.52));
-      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.54, 0.32), sCol, -0.52, 0.80, 1.08));
-      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.54, 0.32), sCol, 0.52, 0.80, 1.08));
-      parts.push(transformed(new THREE.BoxGeometry(1.80, 0.10, 0.46), pCol, 0, 1.08, 1.14, 0.16, 0, 0));
+      parts.push(transformed(new THREE.ConeGeometry(0.84, 2.40, 5), pCol, 0, 0.54, -0.48, -Math.PI / 2, Math.PI / 5, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.78, 0.10, 0.38), sCol, 0, 0.35, -1.52));
+      parts.push(transformed(new THREE.BoxGeometry(0.08, 0.36, 0.46), vehAccent, -0.84, 0.46, -1.52));
+      parts.push(transformed(new THREE.BoxGeometry(0.08, 0.36, 0.46), vehAccent, 0.84, 0.46, -1.52));
+      // Dual swept front canards & split swan-neck GT wing
+      parts.push(transformed(new THREE.BoxGeometry(0.32, 0.05, 0.24), vehAccent, -0.78, 0.58, -1.04, 0, -0.3, 0.18));
+      parts.push(transformed(new THREE.BoxGeometry(0.32, 0.05, 0.24), vehAccent, 0.78, 0.58, -1.04, 0, 0.3, -0.18));
+      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.56, 0.32), sCol, -0.52, 0.82, 1.08));
+      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.56, 0.32), sCol, 0.52, 0.82, 1.08));
+      parts.push(transformed(new THREE.BoxGeometry(1.88, 0.10, 0.48), pCol, 0, 1.10, 1.14, 0.16, 0, 0));
       break;
     case 'benteng_surya':
-      parts.push(transformed(new THREE.BoxGeometry(1.94, 0.56, 2.35), pCol, 0, 0.66, -0.06));
-      parts.push(transformed(new THREE.BoxGeometry(2.14, 0.38, 0.54), sCol, 0, 0.56, -1.20));
-      parts.push(transformed(new THREE.BoxGeometry(0.24, 0.24, 0.18), vehAccent, -0.74, 0.56, -1.48));
-      parts.push(transformed(new THREE.BoxGeometry(0.24, 0.24, 0.18), vehAccent, 0.74, 0.56, -1.48));
-      parts.push(transformed(new THREE.BoxGeometry(0.16, 0.82, 0.16), '#9aa8bd', -0.80, 1.12, 0.62));
-      parts.push(transformed(new THREE.BoxGeometry(0.16, 0.82, 0.16), '#9aa8bd', 0.80, 1.12, 0.62));
-      parts.push(transformed(new THREE.BoxGeometry(1.76, 0.14, 0.16), vehAccent, 0, 1.50, 0.62));
+      parts.push(transformed(new THREE.BoxGeometry(1.94, 0.56, 2.38), pCol, 0, 0.66, -0.06));
+      parts.push(transformed(new THREE.BoxGeometry(2.18, 0.40, 0.58), sCol, 0, 0.56, -1.22));
+      parts.push(transformed(new THREE.BoxGeometry(0.28, 0.26, 0.22), vehAccent, -0.74, 0.58, -1.50));
+      parts.push(transformed(new THREE.BoxGeometry(0.28, 0.26, 0.22), vehAccent, 0.74, 0.58, -1.50));
+      parts.push(transformed(new THREE.BoxGeometry(1.40, 0.16, 0.18), '#dce6f5', 0, 0.68, -1.54));
+      parts.push(transformed(new THREE.BoxGeometry(0.16, 0.84, 0.16), '#9aa8bd', -0.80, 1.12, 0.62));
+      parts.push(transformed(new THREE.BoxGeometry(0.16, 0.84, 0.16), '#9aa8bd', 0.80, 1.12, 0.62));
+      parts.push(transformed(new THREE.BoxGeometry(1.78, 0.14, 0.18), vehAccent, 0, 1.50, 0.62));
       break;
     case 'sayap_seruling':
-      parts.push(transformed(new THREE.CylinderGeometry(0.50, 0.80, 2.40, 6), pCol, 0, 0.62, -0.26, Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 1.98, 6), sCol, -0.80, 0.52, -0.26, Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 1.98, 6), sCol, 0.80, 0.52, -0.26, Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.BoxGeometry(1.42, 0.14, 0.64), sCol, 0, 0.90, 1.04));
-      parts.push(transformed(new THREE.BoxGeometry(0.12, 0.62, 0.70), vehAccent, 0, 1.10, 1.06, -0.25, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.50, 0.80, 2.45, 6), pCol, 0, 0.62, -0.26, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 2.02, 6), sCol, -0.80, 0.52, -0.26, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.22, 0.34, 2.02, 6), sCol, 0.80, 0.52, -0.26, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.52, 0.12, 0.66), sCol, 0, 0.90, 1.04));
+      parts.push(transformed(new THREE.BoxGeometry(0.12, 0.66, 0.72), vehAccent, 0, 1.12, 1.06, -0.25, 0, 0));
+      parts.push(transformed(new THREE.BoxGeometry(0.42, 0.06, 0.42), vehAccent, -0.82, 0.86, 0.96, 0, -0.2, 0.32));
+      parts.push(transformed(new THREE.BoxGeometry(0.42, 0.06, 0.42), vehAccent, 0.82, 0.86, 0.96, 0, 0.2, -0.32));
       break;
     case 'roket_kilat':
       parts.push(transformed(new THREE.BoxGeometry(1.34, 0.44, 1.98), pCol, 0, 0.58, -0.05));
-      parts.push(transformed(new THREE.ConeGeometry(0.68, 1.24, 4), pCol, 0, 0.58, -1.32, -Math.PI / 2, Math.PI / 4, 0));
-      parts.push(transformed(new THREE.BoxGeometry(1.48, 0.09, 0.30), vehAccent, 0, 0.90, 1.02, 0.22, 0, 0));
-      parts.push(transformed(new THREE.CylinderGeometry(0.19, 0.30, 0.78, 6), sCol, -0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.CylinderGeometry(0.19, 0.30, 0.78, 6), sCol, 0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.24, 0.65, 6), vehAccent, 0, 0.84, 1.22, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.ConeGeometry(0.68, 1.28, 4), pCol, 0, 0.58, -1.34, -Math.PI / 2, Math.PI / 4, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.52, 0.09, 0.30), vehAccent, 0, 0.90, 1.02, 0.22, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.19, 0.30, 0.82, 6), sCol, -0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.19, 0.30, 0.82, 6), sCol, 0.52, 0.72, 1.14, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.25, 0.68, 6), vehAccent, 0, 0.86, 1.24, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.TorusGeometry(0.24, 0.04, 4, 8), '#FFF6DA', 0, 0.86, 1.50));
       break;
     case 'gema_pulsator':
       parts.push(transformed(new THREE.BoxGeometry(1.58, 0.50, 2.28), sCol, 0, 0.62, -0.05));
@@ -174,70 +197,85 @@ function buildVehicleChassisParts(
       parts.push(transformed(new THREE.BoxGeometry(0.18, 0.09, 0.64), vehAccent, -0.34, 0.95, -0.72));
       parts.push(transformed(new THREE.BoxGeometry(0.18, 0.09, 0.64), '#FFF6DA', 0.00, 0.95, -0.72));
       parts.push(transformed(new THREE.BoxGeometry(0.18, 0.09, 0.64), vehAccent, 0.34, 0.95, -0.72));
-      parts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.78, 6), pCol, -0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.78, 6), pCol, 0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.80, 6), pCol, -0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.24, 0.28, 0.80, 6), pCol, 0.58, 0.76, 1.02, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.44, 0.56), vehAccent, -0.74, 0.88, 0.86, 0, 0, -0.22));
+      parts.push(transformed(new THREE.BoxGeometry(0.10, 0.44, 0.56), vehAccent, 0.74, 0.88, 0.86, 0, 0, 0.22));
       break;
     case 'prisma_monolit':
       parts.push(transformed(new THREE.OctahedronGeometry(0.95, 0), sCol, 0, 0.56, -0.28, 0, Math.PI / 4, 0));
       parts.push(transformed(new THREE.BoxGeometry(1.36, 0.24, 1.92), sCol, 0, 0.50, 0.10));
-      parts.push(transformed(new THREE.ConeGeometry(0.20, 1.05, 4), vehAccent, -0.58, 0.58, -1.32, -Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.ConeGeometry(0.20, 1.05, 4), vehAccent, 0.58, 0.58, -1.32, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.ConeGeometry(0.20, 1.08, 4), vehAccent, -0.58, 0.58, -1.32, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.ConeGeometry(0.20, 1.08, 4), vehAccent, 0.58, 0.58, -1.32, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.TorusGeometry(0.95, 0.06, 4, 6), vehAccent, 0, 0.80, 1.08));
       break;
     case 'kereta_mentari':
       parts.push(transformed(new THREE.ConeGeometry(0.92, 1.9, 6), vehAccent, 0, 0.58, -0.68, -Math.PI / 2, 0, 0));
       parts.push(transformed(new THREE.BoxGeometry(1.66, 0.26, 1.85), pCol, 0, 0.52, 0.12));
-      parts.push(transformed(new THREE.BoxGeometry(0.74, 0.08, 0.52), vehAccent, -0.88, 0.68, 0.72, 0, -0.35, 0.42));
-      parts.push(transformed(new THREE.BoxGeometry(0.74, 0.08, 0.52), vehAccent, 0.88, 0.68, 0.72, 0, 0.35, -0.42));
-      parts.push(transformed(new THREE.OctahedronGeometry(0.28, 0), '#FFF6DA', 0, 0.78, -1.28));
+      parts.push(transformed(new THREE.BoxGeometry(0.80, 0.08, 0.56), vehAccent, -0.88, 0.68, 0.72, 0, -0.35, 0.42));
+      parts.push(transformed(new THREE.BoxGeometry(0.80, 0.08, 0.56), vehAccent, 0.88, 0.68, 0.72, 0, 0.35, -0.42));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.30, 0), '#FFF6DA', 0, 0.78, -1.30));
+      parts.push(transformed(new THREE.ConeGeometry(0.18, 0.75, 4), '#FFB703', 0, 0.96, 1.18, Math.PI / 3, 0, 0));
       break;
     case 'teratai_es':
       parts.push(transformed(new THREE.CylinderGeometry(0.88, 1.12, 0.32, 6), sCol, 0, 0.48, -0.2));
       parts.push(transformed(new THREE.ConeGeometry(0.62, 1.35, 5), vehAccent, -0.52, 0.56, -0.92, -Math.PI / 2, 0, -0.22));
       parts.push(transformed(new THREE.ConeGeometry(0.62, 1.35, 5), vehAccent, 0.52, 0.56, -0.92, -Math.PI / 2, 0, 0.22));
       parts.push(transformed(new THREE.BoxGeometry(1.88, 0.10, 0.38), pCol, 0, 0.96, 1.12));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.24, 0), '#E0FFFF', -0.92, 1.02, 1.12));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.24, 0), '#E0FFFF', 0.92, 1.02, 1.12));
       break;
     case 'palu_kaldera':
       parts.push(transformed(new THREE.BoxGeometry(1.86, 0.46, 2.15), sCol, 0, 0.62, -0.05));
-      parts.push(transformed(new THREE.BoxGeometry(1.98, 0.40, 0.64), pCol, 0, 0.64, -1.16, 0.28, 0, 0));
-      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.20, 0.92, 6), '#2a2224', -0.68, 0.96, 0.84, -0.2, 0, 0.14));
-      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.20, 0.92, 6), '#2a2224', 0.68, 0.96, 0.84, -0.2, 0, -0.14));
+      parts.push(transformed(new THREE.BoxGeometry(2.00, 0.40, 0.66), pCol, 0, 0.64, -1.16, 0.28, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.20, 0.94, 6), '#2a2224', -0.68, 0.96, 0.84, -0.2, 0, 0.14));
+      parts.push(transformed(new THREE.CylinderGeometry(0.16, 0.20, 0.94, 6), '#2a2224', 0.68, 0.96, 0.84, -0.2, 0, -0.14));
       parts.push(transformed(new THREE.BoxGeometry(1.24, 0.14, 0.14), vehAccent, 0, 0.86, -1.04));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.22, 0), '#FF6B35', -0.72, 1.44, 0.94));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.22, 0), '#FF6B35', 0.72, 1.44, 0.94));
       break;
     case 'bintang_orbit':
-      parts.push(transformed(new THREE.ConeGeometry(0.66, 2.85, 4), sCol, 0, 0.55, -0.42, -Math.PI / 2, Math.PI / 4, 0));
-      parts.push(transformed(new THREE.BoxGeometry(1.88, 0.08, 0.42), vehAccent, 0, 0.48, -0.82));
+      parts.push(transformed(new THREE.ConeGeometry(0.66, 2.88, 4), sCol, 0, 0.55, -0.42, -Math.PI / 2, Math.PI / 4, 0));
+      parts.push(transformed(new THREE.BoxGeometry(1.92, 0.08, 0.42), vehAccent, 0, 0.48, -0.82));
       parts.push(transformed(new THREE.BoxGeometry(0.12, 0.68, 0.58), pCol, -0.58, 0.86, 1.04, 0, 0, -0.25));
       parts.push(transformed(new THREE.BoxGeometry(0.12, 0.68, 0.58), pCol, 0.58, 0.86, 1.04, 0, 0, 0.25));
+      parts.push(transformed(new THREE.TorusGeometry(0.76, 0.06, 4, 12), '#F0E442', 0, 0.92, 1.06, Math.PI / 2, 0, 0));
       break;
     case 'cakar_terumbu':
-      parts.push(transformed(new THREE.CylinderGeometry(0.56, 0.84, 1.95, 6), pCol, 0, 0.56, -0.08, Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.ConeGeometry(0.24, 1.25, 4), vehAccent, -0.56, 0.50, -1.35, -Math.PI / 2, 0, 0.20));
-      parts.push(transformed(new THREE.ConeGeometry(0.24, 1.25, 4), vehAccent, 0.56, 0.50, -1.35, -Math.PI / 2, 0, -0.20));
-      parts.push(transformed(new THREE.BoxGeometry(1.62, 0.10, 0.40), vehAccent, 0, 0.94, 1.06));
+      parts.push(transformed(new THREE.CylinderGeometry(0.56, 0.84, 1.98, 6), pCol, 0, 0.56, -0.08, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.ConeGeometry(0.24, 1.28, 4), vehAccent, -0.56, 0.50, -1.36, -Math.PI / 2, 0, 0.20));
+      parts.push(transformed(new THREE.ConeGeometry(0.24, 1.28, 4), vehAccent, 0.56, 0.50, -1.36, -Math.PI / 2, 0, -0.20));
+      parts.push(transformed(new THREE.BoxGeometry(1.66, 0.10, 0.42), vehAccent, 0, 0.94, 1.06));
+      parts.push(transformed(new THREE.BoxGeometry(0.12, 0.52, 0.36), sCol, -0.78, 0.80, 1.02));
+      parts.push(transformed(new THREE.BoxGeometry(0.12, 0.52, 0.36), sCol, 0.78, 0.80, 1.02));
       break;
     case 'kilau_gua':
       parts.push(transformed(new THREE.BoxGeometry(1.18, 0.48, 2.35), sCol, 0, 0.60, -0.10));
-      parts.push(transformed(new THREE.ConeGeometry(0.52, 1.4, 5), pCol, 0, 0.62, -1.35, -Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.OctahedronGeometry(0.32, 0), vehAccent, -0.82, 0.72, 0.34));
-      parts.push(transformed(new THREE.OctahedronGeometry(0.32, 0), vehAccent, 0.82, 0.72, 0.34));
+      parts.push(transformed(new THREE.ConeGeometry(0.52, 1.42, 5), pCol, 0, 0.62, -1.35, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.34, 0), vehAccent, -0.82, 0.72, 0.34));
+      parts.push(transformed(new THREE.OctahedronGeometry(0.34, 0), vehAccent, 0.82, 0.72, 0.34));
+      parts.push(transformed(new THREE.BoxGeometry(1.68, 0.08, 0.24), '#CC79A7', 0, 0.74, 0.34));
       break;
     case 'panah_langit':
       parts.push(transformed(new THREE.BoxGeometry(0.94, 0.34, 2.75), pCol, 0, 0.54, -0.26));
-      parts.push(transformed(new THREE.ConeGeometry(0.52, 1.15, 4), '#FFF6DA', 0, 0.54, -1.68, -Math.PI / 2, Math.PI / 4, 0));
-      parts.push(transformed(new THREE.BoxGeometry(0.14, 0.66, 0.24), sCol, 0, 0.88, 1.08));
-      parts.push(transformed(new THREE.BoxGeometry(1.94, 0.08, 0.38), vehAccent, 0, 1.20, 1.12));
+      parts.push(transformed(new THREE.ConeGeometry(0.52, 1.18, 4), '#FFF6DA', 0, 0.54, -1.68, -Math.PI / 2, Math.PI / 4, 0));
+      parts.push(transformed(new THREE.BoxGeometry(0.14, 0.68, 0.24), sCol, 0, 0.88, 1.08));
+      parts.push(transformed(new THREE.BoxGeometry(1.98, 0.08, 0.40), vehAccent, 0, 1.22, 1.12));
       break;
     case 'badai_pasir':
       parts.push(transformed(new THREE.BoxGeometry(1.64, 0.42, 2.24), sCol, 0, 0.62, -0.02));
       parts.push(transformed(new THREE.BoxGeometry(1.42, 0.22, 0.85), pCol, 0, 0.68, -0.78, 0.18, 0, 0));
       parts.push(transformed(new THREE.CylinderGeometry(0.08, 0.08, 1.48, 6), '#9aa8bd', -0.62, 1.04, 0.38, 0.38, 0, 0));
       parts.push(transformed(new THREE.CylinderGeometry(0.08, 0.08, 1.48, 6), '#9aa8bd', 0.62, 1.04, 0.38, 0.38, 0, 0));
-      parts.push(transformed(new THREE.BoxGeometry(1.40, 0.16, 0.20), vehAccent, 0, 1.44, 0.06));
+      parts.push(transformed(new THREE.BoxGeometry(1.42, 0.16, 0.22), vehAccent, 0, 1.44, 0.06));
+      parts.push(transformed(new THREE.CylinderGeometry(0.12, 0.12, 0.16, 6), '#FFF6DA', -0.44, 1.54, 0.02, Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.CylinderGeometry(0.12, 0.12, 0.16, 6), '#FFF6DA', 0.44, 1.54, 0.02, Math.PI / 2, 0, 0));
       break;
     case 'kuantum_nova':
       parts.push(transformed(new THREE.BoxGeometry(1.44, 0.42, 2.15), sCol, 0, 0.56, -0.10));
-      parts.push(transformed(new THREE.ConeGeometry(0.72, 1.10, 6), pCol, 0, 0.56, -1.32, -Math.PI / 2, 0, 0));
-      parts.push(transformed(new THREE.TorusGeometry(0.84, 0.09, 5, 14), vehAccent, 0, 0.88, 1.08));
+      parts.push(transformed(new THREE.ConeGeometry(0.72, 1.14, 6), pCol, 0, 0.56, -1.34, -Math.PI / 2, 0, 0));
+      parts.push(transformed(new THREE.TorusGeometry(0.86, 0.09, 5, 14), vehAccent, 0, 0.88, 1.08));
+      parts.push(transformed(new THREE.TorusGeometry(0.56, 0.055, 4, 12), '#FFF6DA', 0, 0.88, 1.24));
       break;
   }
 
@@ -284,10 +322,13 @@ function buildVehicleAndDriverGeometry(
     };
   }
 
-  // Standard articulated driver arms reaching toward steering wheel
+  // Standard articulated driver arms reaching toward steering wheel + shoulder pauldrons & collar rim
   const armWidth = charId === 'bayu' || charId === 'raka' ? 0.15 : 0.11;
   driverParts.push(transformed(new THREE.BoxGeometry(armWidth, armWidth, 0.54), dSecond, -0.32, 0.24, -0.24, 0.35, 0.36, 0));
   driverParts.push(transformed(new THREE.BoxGeometry(armWidth, armWidth, 0.54), dSecond, 0.32, 0.24, -0.24, 0.35, -0.36, 0));
+  driverParts.push(transformed(new THREE.BoxGeometry(0.18, 0.12, 0.22), dPrimary, -0.30, 0.40, 0.02, 0, 0, 0.22));
+  driverParts.push(transformed(new THREE.BoxGeometry(0.18, 0.12, 0.22), dPrimary, 0.30, 0.40, 0.02, 0, 0, -0.22));
+  driverParts.push(transformed(new THREE.TorusGeometry(0.24, 0.035, 4, 8), dVisor, 0, 0.47, 0, Math.PI / 2, 0, 0));
   driverParts.push(transformed(new THREE.BoxGeometry(0.12, 0.11, 0.12), dVisor, -0.18, 0.14, -0.46));
   driverParts.push(transformed(new THREE.BoxGeometry(0.12, 0.11, 0.12), dVisor, 0.18, 0.14, -0.46));
 
@@ -381,18 +422,22 @@ function buildSteeringWheelGeometry(accentColor: string): THREE.BufferGeometry {
 }
 
 function buildWheelGeometry(wheelId: WheelPartId, primaryColor: string, visorColor: string): THREE.BufferGeometry {
+  const caliper = transformed(new THREE.BoxGeometry(0.08, 0.16, 0.14), visorColor, 0, 0.08, -0.14);
   if (wheelId === 'aero') {
     const tire = transformed(new THREE.CylinderGeometry(0.39, 0.39, 0.38, 12), '#12151e', 0, 0, 0, 0, 0, Math.PI / 2);
-    const dish = transformed(new THREE.CylinderGeometry(0.27, 0.27, 0.40, 8), '#dce4f2', 0, 0, 0, 0, 0, Math.PI / 2);
+    const dish = transformed(new THREE.CylinderGeometry(0.28, 0.28, 0.40, 8), '#dce4f2', 0, 0, 0, 0, 0, Math.PI / 2);
+    const rimStripe = transformed(new THREE.TorusGeometry(0.33, 0.025, 4, 12), primaryColor, 0, 0, 0, 0, Math.PI / 2, 0);
     const ring = transformed(new THREE.CylinderGeometry(0.21, 0.21, 0.42, 8), visorColor, 0, 0, 0, 0, 0, Math.PI / 2);
     const hub = transformed(new THREE.CylinderGeometry(0.09, 0.09, 0.44, 6), primaryColor, 0, 0, 0, 0, 0, Math.PI / 2);
-    return mergeColoredParts([tire, dish, ring, hub]);
+    return mergeColoredParts([tire, dish, rimStripe, ring, hub, caliper]);
   }
   if (wheelId === 'prism_grip') {
     const parts: THREE.BufferGeometry[] = [
       transformed(new THREE.CylinderGeometry(0.38, 0.38, 0.36, 8), '#151820', 0, 0, 0, 0, 0, Math.PI / 2),
       transformed(new THREE.CylinderGeometry(0.22, 0.22, 0.38, 6), '#c4d0e3', 0, 0, 0, 0, 0, Math.PI / 2),
+      transformed(new THREE.TorusGeometry(0.30, 0.028, 4, 10), visorColor, 0, 0, 0, 0, Math.PI / 2, 0),
       transformed(new THREE.CylinderGeometry(0.12, 0.12, 0.41, 6), primaryColor, 0, 0, 0, 0, 0, Math.PI / 2),
+      caliper,
     ];
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -414,8 +459,9 @@ function buildWheelGeometry(wheelId: WheelPartId, primaryColor: string, visorCol
   // Standard Prism wheel
   const tire = transformed(new THREE.CylinderGeometry(0.38, 0.38, 0.34, 10), '#151820', 0, 0, 0, 0, 0, Math.PI / 2);
   const rimOuter = transformed(new THREE.CylinderGeometry(0.24, 0.24, 0.36, 6), '#dce4f2', 0, 0, 0, 0, 0, Math.PI / 2);
+  const rimGlow = transformed(new THREE.TorusGeometry(0.29, 0.024, 4, 10), primaryColor, 0, 0, 0, 0, Math.PI / 2, 0);
   const hub = transformed(new THREE.CylinderGeometry(0.11, 0.11, 0.39, 6), visorColor, 0, 0, 0, 0, 0, Math.PI / 2);
-  return mergeColoredParts([tire, rimOuter, hub]);
+  return mergeColoredParts([tire, rimOuter, rimGlow, hub, caliper]);
 }
 
 function buildWingGeometry(
@@ -532,7 +578,7 @@ class TrailRibbon {
       const idx = Math.min(i, this.count - 1);
       const p = this.points[idx];
       const c = this.colors[idx];
-      const taper = (idx / Math.max(1, this.count - 1)) * 0.25;
+      const taper = 0.08 + (idx / Math.max(1, this.count - 1)) * 0.26;
       const vBase = i * 6;
       posArr[vBase] = p.x - rightVec.x * taper;
       posArr[vBase + 1] = p.y - rightVec.y * taper;
@@ -565,6 +611,7 @@ export interface KartVisual {
   driverGroup: THREE.Group;
   trailGroup: THREE.Group;
   steeringWheel: THREE.Mesh;
+  canopyMesh: THREE.Mesh;
   coreMesh: THREE.Mesh;
   wheels: THREE.Mesh[];
   leftWing: THREE.Mesh;
@@ -623,12 +670,18 @@ export function createKartVisual(
   driverMesh.castShadow = !isGhost;
   driverGroup.add(driverMesh);
 
-  // Steering wheel (rotates dynamically with steering)
+  // Steering wheel (rotates dynamically with steering) + Translucent Aero Windscreen Canopy
   const steerGeo = buildSteeringWheelGeometry(visorColor);
   const steeringWheel = new THREE.Mesh(steerGeo, bodyMat);
   steeringWheel.position.set(0, 0.88, -0.34);
   steeringWheel.rotation.x = 0.65;
   tiltGroup.add(steeringWheel);
+
+  const canopyGeo = bakeVertexColor(new THREE.CylinderGeometry(0.46, 0.56, 0.52, 6, 1, true, -Math.PI * 0.36, Math.PI * 0.72), '#aee8ff');
+  const canopyMesh = new THREE.Mesh(canopyGeo, isGhost ? mats.fxMat : mats.canopyMat);
+  canopyMesh.position.set(0, 0.80, -0.40);
+  canopyMesh.rotation.set(-0.55, Math.PI, 0);
+  tiltGroup.add(canopyMesh);
 
   // Glowing Rear Prism Reactor Core
   const coreGeo = bakeVertexColor(new THREE.OctahedronGeometry(0.24, 0), visorColor);
@@ -846,6 +899,7 @@ export function createKartVisual(
     driverGroup,
     trailGroup,
     steeringWheel,
+    canopyMesh,
     coreMesh,
     wheels,
     leftWing,
@@ -872,6 +926,7 @@ export function createKartVisual(
       chassisGeo.dispose();
       driverBodyGeo.dispose();
       steerGeo.dispose();
+      canopyGeo.dispose();
       coreGeo.dispose();
       odoCrystalGeo?.dispose();
       orbitGeo?.dispose();
