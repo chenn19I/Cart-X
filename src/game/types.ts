@@ -1,0 +1,396 @@
+export type DimensionId =
+  | 'base'
+  | 'kawah'
+  | 'glasir'
+  | 'lumut'
+  | 'hampa'
+  | 'fatamorgana'
+  | 'sirkuit';
+
+export type PlayableDimensionId = Exclude<DimensionId, 'base'>;
+
+export type TrackId = 'lembah_prisma' | 'kaldera_cermin' | 'menara_spektrum';
+
+export type ForkId = 'main' | 'forkA' | 'forkB';
+
+export type CharacterId = 'ratri' | 'bayu' | 'kirana' | 'tala' | 'gema' | 'odo';
+
+export type VehicleArchetypeId = 'lesat' | 'sentak' | 'lincah' | 'kokoh' | 'dorong';
+
+export type WheelPartId = 'standard' | 'aero' | 'prism_grip';
+
+export type WingPartId = 'delta' | 'twin_fin' | 'crystal_halo';
+
+export type TrimPaletteId = 'signature' | 'obsidian' | 'solar' | 'cyber';
+
+export interface VehicleRig {
+  wheels: WheelPartId;
+  wing: WingPartId;
+  trim: TrimPaletteId;
+}
+
+export type LensSlot = 'laju' | 'tempur' | 'spektrum';
+
+export type LensTier = 'redup' | 'terang' | 'berkilau';
+
+export type LensId =
+  | 'pengisi_cepat'
+  | 'pendaratan_mulus'
+  | 'jangkauan_fragmen'
+  | 'start_fragmen'
+  | 'pelindung_awal'
+  | 'pemulihan_cepat'
+  | 'tinju_raksasa'
+  | 'stok_ganda'
+  | 'afinitas_glasir'
+  | 'afinitas_kawah'
+  | 'afinitas_lumut'
+  | 'afinitas_hampa';
+
+export type ItemId =
+  | 'pelacak'
+  | 'peluru_pantul'
+  | 'ranjau'
+  | 'perisai'
+  | 'sprint'
+  | 'gelombang_kejut'
+  | 'kait_tarik'
+  | 'jangkar_gravitasi';
+
+export type GameMode =
+  | 'grand_prix'
+  | 'quick_race'
+  | 'time_attack'
+  | 'split_screen'
+  | 'fragmen_rush';
+
+export type AiDifficulty = 'santai' | 'normal' | 'cepat' | 'master';
+
+export type Language = 'id' | 'en';
+
+export type TunnelMotif = 'cracks' | 'crystals' | 'spores' | 'stars' | 'waves' | 'grid';
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface DimensionPalette {
+  sky: string;
+  skyTop: string;
+  ground: string;
+  road: string;
+  accent: string;
+  light: string;
+  roadLine: string;
+}
+
+export interface DimensionMutator {
+  boostPadDurationMult: number;
+  gripMult: number;
+  driftChargeMult: number;
+  jumpHeightMult: number;
+  airTrickBoostMult: number;
+  gravityMult: number;
+  airControlMult: number;
+  windStrength: number;
+  beatSyncBoost: boolean;
+}
+
+export interface DimensionDef {
+  id: DimensionId;
+  isLite: boolean;
+  palette: DimensionPalette;
+  okabeColor: string;
+  mutator: DimensionMutator;
+  tunnelMotif: TunnelMotif;
+  bpm: number;
+  scaleHz: number[];
+  iconPoints: string; // SVG polygon/path points
+}
+
+export interface VehicleStats {
+  speed: number;    // Lesat
+  accel: number;    // Sentak
+  handling: number; // Lincah
+  power: number;    // Kokoh
+  boost: number;    // Dorong
+}
+
+export interface VehicleArchetypeDef {
+  id: VehicleArchetypeId;
+  stats: VehicleStats;
+}
+
+export interface CharacterDef {
+  id: CharacterId;
+  archetype: VehicleArchetypeId;
+  primaryColor: string;
+  secondaryColor: string;
+  visorColor: string;
+  silhouetteKey: 'scarf' | 'helmet' | 'antenna' | 'rocket' | 'speaker' | 'crystal';
+}
+
+export interface LensDef {
+  id: LensId;
+  slot: LensSlot;
+  affinityDimension?: PlayableDimensionId;
+  iconSymbol: string;
+}
+
+export interface LensLoadout {
+  laju: LensId;
+  tempur: LensId;
+  spektrum: LensId;
+}
+
+export interface ItemDef {
+  id: ItemId;
+  isStrong: boolean;
+  okabeColor: string;
+  symbol: string;
+}
+
+export interface TrackPoint {
+  x: number;
+  y: number;
+  z: number;
+  bank: number; // radians
+  width: number;
+}
+
+export interface ForkSegmentDef {
+  id: 'forkA' | 'forkB';
+  startFraction: number;
+  endFraction: number;
+  maxLateralOffset: number; // signed offset (+ right, - left)
+  elevationOffset: number;
+  extraWidth: number;
+}
+
+export interface TrackFeatureZone {
+  fraction: number;
+  lateralFraction: number; // -0.7 .. +0.7 of halfWidth
+  lengthFraction?: number;
+}
+
+export interface ShortcutBridgeDef {
+  startFraction: number;
+  endFraction: number;
+  lateralOffset: number;
+  width: number;
+}
+
+export interface TrackDef {
+  id: TrackId;
+  biome: 'nusantara' | 'kaldera' | 'skyline';
+  points: TrackPoint[];
+  forkA: ForkSegmentDef;
+  forkB: ForkSegmentDef;
+  shortcut: ShortcutBridgeDef;
+  boostPads: TrackFeatureZone[];
+  ramps: TrackFeatureZone[];
+  itemRows: number[]; // track fractions
+  fragmenArcs: { startFraction: number; count: number; lateralFraction: number }[];
+  hazardSpots: TrackFeatureZone[];
+}
+
+export interface AccessibilitySettings {
+  language: Language;
+  colorblindMode: boolean;
+  highContrast: boolean;
+  reducedMotion: boolean;
+  hudScale: number; // 0.8 .. 1.5
+  autoGas: boolean;
+  steerAssist: boolean;
+  musicVolume: number; // 0 .. 1
+  sfxVolume: number; // 0 .. 1
+}
+
+export interface PlayerProgress {
+  lumen: number;
+  lensTiers: Record<LensId, LensTier>;
+  loadouts: LensLoadout[];
+  activeLoadoutIndex: number;
+  rig: VehicleRig;
+  bestLaps: Record<string, number>; // key: `${trackId}_${dimensionId}` -> ms
+  ghosts: Record<string, GhostSample[]>;
+  settings: AccessibilitySettings;
+}
+
+export interface GhostSample {
+  t: number; // seconds
+  s: number;
+  d: number;
+  h: number;
+  yaw: number;
+}
+
+export interface RacerInput {
+  throttle: number; // 0..1
+  brake: number; // 0..1
+  steer: number; // -1..1
+  driftHeld: boolean;
+  driftJustPressed: boolean;
+  useItemJustPressed: boolean;
+  voteChoice?: PlayableDimensionId | null;
+  voteCycleJustPressed?: boolean;
+}
+
+export interface RacerState {
+  id: string;
+  name: string;
+  characterId: CharacterId;
+  archetype: VehicleArchetypeId;
+  isHuman: boolean;
+  humanIndex: number; // 0 = P1, 1 = P2, -1 = AI
+  loadout: LensLoadout;
+  lensTiers: Record<LensId, LensTier>;
+  rig?: VehicleRig;
+  stats: VehicleStats;
+
+  // Curvilinear coordinates
+  s: number;
+  d: number;
+  height: number;
+  vy: number;
+  speed: number;
+  headingOffset: number; // radians relative to spline tangent
+  worldX: number;
+  worldY: number;
+  worldZ: number;
+  worldYaw: number;
+
+  // Lap & progression
+  lap: number; // 1..3
+  activeDimension: DimensionId;
+  activeFork: ForkId;
+  totalProgress: number; // lap * trackLen + s
+  rank: number; // 1..N
+  finished: boolean;
+  finishTimeSec: number;
+  lapStartSec: number;
+  bestLapSec: number;
+  onShortcut: boolean;
+
+  // Drift & abilities
+  isDrifting: boolean;
+  driftDir: number; // -1 left, +1 right, 0 none
+  driftChargeSec: number;
+  driftLevel: 0 | 1 | 2 | 3;
+  isSeamGrazing: boolean;
+  boostTimer: number;
+  boostStrength: number; // multiplier addition, e.g. 0.25 => +25%
+  gliderBlend: number; // 0..1
+  isAirborne: boolean;
+  airTrickUsed: boolean;
+  airTrickTimer: number;
+  slipstreamCharge: number;
+  fragmen: number;
+  scoreFragmen: number;
+
+  // Items & status
+  heldItem: ItemId | null;
+  secondItem: ItemId | null;
+  itemHoldTime: number;
+  itemStaleWarning: boolean;
+  shieldTimer: number;
+  spinOutTimer: number;
+  kawahImmuneUsedLap: number;
+  warpTunnelTimer: number;
+  warpTunnelTargetDim: PlayableDimensionId | null;
+  incomingThreat?: boolean;
+
+  // Visual / HUD callout
+  calloutKey: string | null;
+  calloutTimer: number;
+  wheelSpin: number;
+  steerVisual: number;
+
+  // AI specific
+  aiLineOffset: number;
+  aiLineTimer: number;
+  aiSkill: number;
+  aiAggression: number;
+}
+
+export interface VotingState {
+  active: boolean;
+  locked: boolean;
+  timeRemaining: number;
+  duration: number;
+  candidates: PlayableDimensionId[];
+  votes: Record<string, PlayableDimensionId | null>; // racerId -> candidate
+  winner: PlayableDimensionId | null;
+  seed: number;
+}
+
+export interface ActiveProjectile {
+  id: number;
+  kind: 'pelacak' | 'peluru_pantul' | 'ranjau' | 'jangkar_gravitasi';
+  ownerId: string;
+  fork: ForkId;
+  s: number;
+  d: number;
+  height: number;
+  speed: number;
+  lateralSpeed: number;
+  bouncesLeft: number;
+  ttl: number;
+  radius: number;
+  isGiant: boolean;
+}
+
+export interface WorldVfxBurst {
+  kind: 'shockwave' | 'grapple';
+  x: number;
+  y: number;
+  z: number;
+  tx?: number;
+  ty?: number;
+  tz?: number;
+  color: string;
+  age: number;
+  duration: number;
+}
+
+export interface HazardInstance {
+  id: number;
+  fraction: number;
+  lateralFraction?: number;
+  s: number;
+  d: number;
+  cyclePeriod: number;
+  phaseOffset: number;
+  active: boolean;
+  telegraph: number; // 0..1 warning before burst
+}
+
+export interface TelemetrySnapshot {
+  fps: number;
+  frameMs: number;
+  maxWarpFrameMs: number;
+  drawCalls: number;
+  triangles: number;
+  materials: number;
+  firstMiniTurboSec: number | null;
+  seamGrazeCount: number;
+  airTrickCount: number;
+  itemHoldMaxSec: number;
+  staleAutoPops: number;
+  gateConversions: number;
+}
+
+export interface RaceConfig {
+  mode: GameMode;
+  trackId: TrackId;
+  difficulty: AiDifficulty;
+  p1Character: CharacterId;
+  p2Character: CharacterId;
+  rig?: VehicleRig;
+  labDimension: DimensionId;
+  laps: number;
+  gpRaceIndex?: number;
+  gpScores?: Record<string, number>;
+}
