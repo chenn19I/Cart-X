@@ -498,6 +498,9 @@ export interface KartVisual {
   rightWing: THREE.Mesh;
   shadow: THREE.Mesh;
   shield: THREE.Group;
+  mirrorShell: THREE.Group;
+  magnetRing: THREE.Mesh;
+  brakeLight: THREE.Mesh;
   slipstreamMeshes: THREE.Mesh[];
   sparkMeshes: THREE.Mesh[];
   flameMeshes: THREE.Mesh[];
@@ -663,6 +666,32 @@ export function createKartVisual(
   shield.add(new THREE.Mesh(shieldRingGeo, mats.seamMat));
   root.add(shield);
 
+  // Cermin Prisma Mirror Shell (Diamond-Gold Reflective Dome)
+  const mirrorShell = new THREE.Group();
+  mirrorShell.position.set(0, 1.0, 0);
+  mirrorShell.visible = false;
+  const mirrorShellGeo = bakeVertexColor(new THREE.OctahedronGeometry(2.08, 1), '#F0E442');
+  const mirrorRingGeo = bakeVertexColor(new THREE.TorusGeometry(2.16, 0.07, 4, 10), '#FFFFFF');
+  mirrorRingGeo.rotateX(Math.PI / 2);
+  mirrorShell.add(new THREE.Mesh(mirrorShellGeo, mats.fxMat));
+  mirrorShell.add(new THREE.Mesh(mirrorRingGeo, mats.seamMat));
+  root.add(mirrorShell);
+
+  // Magnet Fragmen Halo Ring (2.25m Cyan/Amber Pulse Ring)
+  const magnetRingGeo = bakeVertexColor(new THREE.TorusGeometry(2.25, 0.085, 5, 16), '#3DD6F5');
+  magnetRingGeo.rotateX(Math.PI / 2);
+  const magnetRing = new THREE.Mesh(magnetRingGeo, mats.seamMat);
+  magnetRing.position.set(0, 0.48, 0);
+  magnetRing.visible = false;
+  root.add(magnetRing);
+
+  // Rear Brake Light Bar
+  const brakeLightGeo = bakeVertexColor(new THREE.BoxGeometry(0.92, 0.12, 0.10), '#FF3B30');
+  const brakeLight = new THREE.Mesh(brakeLightGeo, mats.flameMat);
+  brakeLight.position.set(0, 0.54, 1.40);
+  brakeLight.visible = false;
+  tiltGroup.add(brakeLight);
+
   // Mini-Turbo distinct low-poly spark shapes
   const sparkLv1Geo = bakeVertexColor(new THREE.SphereGeometry(0.21, 6, 5), '#56B4E9');
   const sparkLv2Geo = bakeVertexColor(new THREE.ConeGeometry(0.25, 0.56, 4), '#E69F00');
@@ -695,6 +724,9 @@ export function createKartVisual(
     rightWing,
     shadow,
     shield,
+    mirrorShell,
+    magnetRing,
+    brakeLight,
     slipstreamMeshes,
     sparkMeshes,
     flameMeshes,
@@ -720,6 +752,10 @@ export function createKartVisual(
       shadowGeo.dispose();
       shieldDomeGeo.dispose();
       shieldRingGeo.dispose();
+      mirrorShellGeo.dispose();
+      mirrorRingGeo.dispose();
+      magnetRingGeo.dispose();
+      brakeLightGeo.dispose();
       sparkLv1Geo.dispose();
       sparkLv2Geo.dispose();
       sparkLv3Geo.dispose();
@@ -820,6 +856,7 @@ export function syncKartVisual(
   }
   const spinY = racer.spinOutTimer > 0 ? racer.spinOutTimer * 12 : racer.isDrifting ? -racer.driftDir * 0.28 : 0;
   const pitch = racer.isAirborne ? Math.max(-0.35, Math.min(0.35, racer.vy * 0.025)) : 0;
+  vis.tiltGroup.position.y = racer.suspensionDip ?? 0;
   vis.tiltGroup.rotation.set(pitch, spinY, roll);
 
   vis.steeringWheel.rotation.y = -racer.steerVisual * 0.55;
@@ -878,6 +915,21 @@ export function syncKartVisual(
     vis.shield.rotation.y = timeSec * 2.2;
     vis.shield.rotation.x = timeSec * 1.4;
   }
+
+  vis.mirrorShell.visible = (racer.mirrorTimer ?? 0) > 0;
+  if (vis.mirrorShell.visible) {
+    vis.mirrorShell.rotation.y = -timeSec * 3.1;
+    vis.mirrorShell.rotation.z = Math.sin(timeSec * 2.5) * 0.16;
+  }
+
+  vis.magnetRing.visible = (racer.magnetTimer ?? 0) > 0;
+  if (vis.magnetRing.visible) {
+    const pulse = 1.0 + Math.sin(timeSec * 9.5) * 0.12;
+    vis.magnetRing.scale.set(pulse, 1, pulse);
+    vis.magnetRing.rotation.z = timeSec * 4.0;
+  }
+
+  vis.brakeLight.visible = Boolean(racer.isBraking);
 
   for (let i = 0; i < vis.sparkMeshes.length; i++) {
     const m = vis.sparkMeshes[i];
@@ -951,7 +1003,11 @@ export function syncShowroomKartVisual(
     wheelSpeed = 10;
   }
 
+  vis.tiltGroup.position.y = 0;
   vis.tiltGroup.rotation.set(pitch, yaw, roll);
+  vis.mirrorShell.visible = false;
+  vis.magnetRing.visible = false;
+  vis.brakeLight.visible = false;
   vis.steeringWheel.rotation.y = -steer * 0.55;
   for (let i = 0; i < vis.wheels.length; i++) {
     vis.wheels[i].rotation.x = -timeSec * wheelSpeed;
