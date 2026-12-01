@@ -19,12 +19,31 @@ import type {
 export const TRANSLATIONS = {
   id: {
     gameTitle: 'PROJECT WARPDRIFT',
-    subtitle: 'v0.6 · Prisma Overdrive — 10 Karakter · 15 Kendaraan · 6 World · VFX & Audio',
+    subtitle: 'v0.7 · Chromatic Apex — 10 Pembalap · 15 Mesin · 6 World Dinamis',
     lumen: 'Lumen',
     play: 'Mulai Balapan',
     back: 'Kembali',
     garageTitle: 'Garasi & Rakitan Lensa',
     gamepadConnected: 'Gamepad Aktif',
+    youTag: '(KAMU)',
+    liveStageLabel: 'Aksi Turntable',
+    podiumTitle: 'PODIUM JUARA',
+    signatureMachine: 'Mesin Andalan',
+    statLabels: {
+      speed: 'Lesat',
+      accel: 'Sentak',
+      handling: 'Lincah',
+      power: 'Kokoh',
+      boost: 'Dorong',
+    },
+    poses: {
+      idle: 'Siaga',
+      drift: 'Drift',
+      boost: 'Boost',
+      glider: 'Luncur',
+      trick: 'Trik',
+      ability: 'Ability',
+    },
     tabs: {
       race: 'Balap & World',
       driver: 'Pembalap (10)',
@@ -145,17 +164,17 @@ export const TRANSLATIONS = {
       dorong: 'Dorong (Boost)',
     },
     characters: {
-      ratri: { name: 'Ratri', title: 'Pemburu Fajar' },
-      bayu: { name: 'Bayu', title: 'Benteng Rimba' },
-      kirana: { name: 'Kirana', title: 'Laju Angin' },
-      tala: { name: 'Tala', title: 'Pijar Kilat' },
-      gema: { name: 'Gema', title: 'Gema Irama' },
-      odo: { name: 'Odo', title: 'Kristal Hidup' },
-      surya: { name: 'Surya', title: 'Kesatria Mentari' },
-      nirmala: { name: 'Nirmala', title: 'Ratu Glasir' },
-      raka: { name: 'Raka', title: 'Penempa Kaldera' },
-      lintang: { name: 'Lintang', title: 'Navigator Astral' },
-    } as Record<CharacterId, { name: string; title: string }>,
+      ratri: { name: 'Vespera', title: 'Pemburu Fajar', callsign: 'Vespera Ward' },
+      bayu: { name: 'Bramwell', title: 'Benteng Besi', callsign: 'Bramwell Pike' },
+      kirana: { name: 'Elowen', title: 'Penunggang Angin', callsign: 'Elowen Gale' },
+      tala: { name: 'Kestrel', title: 'Pilot Kilat', callsign: 'Kestrel Voss' },
+      gema: { name: 'Cadence', title: 'Gema Irama', callsign: 'Cadence Vale' },
+      odo: { name: 'Orpheus', title: 'Kristal Hidup', callsign: 'Orpheus-IX' },
+      surya: { name: 'Aurelian', title: 'Kesatria Mentari', callsign: 'Aurelian Bell' },
+      nirmala: { name: 'Isolde', title: 'Ratu Glasir', callsign: 'Isolde Vance' },
+      raka: { name: 'Calder', title: 'Penempa Kaldera', callsign: 'Calder Rook' },
+      lintang: { name: 'Oriel', title: 'Navigator Astral', callsign: 'Oriel Sterling' },
+    } as Record<CharacterId, { name: string; title: string; callsign: string }>,
     vehicles: {
       belati_fajar: { name: 'Belati Fajar', abilityName: 'Slipstream Surge', abilityDesc: 'Slipstream terisi +45% lebih cepat & daya dorong +25%' },
       benteng_surya: { name: 'Benteng Surya', abilityName: 'Juggernaut Ram', abilityDesc: 'Tabrakan bodi mementalkan lawan +60% & recoil diri -65%' },
@@ -289,12 +308,31 @@ export const TRANSLATIONS = {
   },
   en: {
     gameTitle: 'PROJECT WARPDRIFT',
-    subtitle: 'v0.6 · Prisma Overdrive — 10 Drivers · 15 Vehicles · 6 Worlds · VFX & Arena Audio',
+    subtitle: 'v0.7 · Chromatic Apex — 10 Drivers · 15 Machines · 6 Dynamic Worlds',
     lumen: 'Lumen',
     play: 'Start Race',
     back: 'Back',
     garageTitle: 'Garage & Lens Loadout',
     gamepadConnected: 'Gamepad Active',
+    youTag: '(YOU)',
+    liveStageLabel: 'Live Stage',
+    podiumTitle: 'VICTORY PODIUM',
+    signatureMachine: 'Signature Machine',
+    statLabels: {
+      speed: 'Speed',
+      accel: 'Accel',
+      handling: 'Handle',
+      power: 'Power',
+      boost: 'Boost',
+    },
+    poses: {
+      idle: 'Idle',
+      drift: 'Drift',
+      boost: 'Boost',
+      glider: 'Glide',
+      trick: 'Trick',
+      ability: 'Ability',
+    },
     tabs: {
       race: 'Race & World',
       driver: 'Drivers (10)',
@@ -415,17 +453,17 @@ export const TRANSLATIONS = {
       dorong: 'Boost (Dorong)',
     },
     characters: {
-      ratri: { name: 'Ratri', title: 'Dawn Hunter' },
-      bayu: { name: 'Bayu', title: 'Jungle Bastion' },
-      kirana: { name: 'Kirana', title: 'Wind Runner' },
-      tala: { name: 'Tala', title: 'Spark Pilot' },
-      gema: { name: 'Gema', title: 'Pulse Breaker' },
-      odo: { name: 'Odo', title: 'Living Crystal' },
-      surya: { name: 'Surya', title: 'Solar Knight' },
-      nirmala: { name: 'Nirmala', title: 'Glacier Queen' },
-      raka: { name: 'Raka', title: 'Caldera Forger' },
-      lintang: { name: 'Lintang', title: 'Astral Navigator' },
-    } as Record<CharacterId, { name: string; title: string }>,
+      ratri: { name: 'Vespera', title: 'Crimson Outrider', callsign: 'Vespera Ward' },
+      bayu: { name: 'Bramwell', title: 'Ironclad Bastion', callsign: 'Bramwell Pike' },
+      kirana: { name: 'Elowen', title: 'Slipstream Weaver', callsign: 'Elowen Gale' },
+      tala: { name: 'Kestrel', title: 'Ion Maverick', callsign: 'Kestrel Voss' },
+      gema: { name: 'Cadence', title: 'Resonance Virtuoso', callsign: 'Cadence Vale' },
+      odo: { name: 'Orpheus', title: 'Refracted Sentinel', callsign: 'Orpheus-IX' },
+      surya: { name: 'Aurelian', title: 'Helios Sovereign', callsign: 'Aurelian Bell' },
+      nirmala: { name: 'Isolde', title: 'Glacier Empress', callsign: 'Isolde Vance' },
+      raka: { name: 'Calder', title: 'Caldera Forger', callsign: 'Calder Rook' },
+      lintang: { name: 'Oriel', title: 'Astral Cartographer', callsign: 'Oriel Sterling' },
+    } as Record<CharacterId, { name: string; title: string; callsign: string }>,
     vehicles: {
       belati_fajar: { name: 'Dawnblade', abilityName: 'Slipstream Surge', abilityDesc: 'Slipstream charges +45% faster & grants +25% surge boost' },
       benteng_surya: { name: 'Sun Bastion', abilityName: 'Juggernaut Ram', abilityDesc: 'Body bumps knock rivals +60% further with -65% self recoil' },
@@ -565,4 +603,8 @@ export function t(lang: Language) {
 
 export function getTrackName(lang: Language, trackId: TrackId): string {
   return TRANSLATIONS[lang].tracks[trackId].name;
+}
+
+export function getCharacterName(lang: Language, charId: CharacterId): string {
+  return TRANSLATIONS[lang].characters[charId]?.name ?? charId;
 }
