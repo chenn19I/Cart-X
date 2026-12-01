@@ -1,9 +1,10 @@
 import { DEFAULT_VEHICLE_RIG } from '../data/characters';
 import { createInitialLensTiers, DEFAULT_LOADOUTS, LENS_UPGRADE_COST, nextLensTier } from '../data/lenses';
+import { DEFAULT_VEHICLE_ID } from '../data/vehicles';
 import type { AccessibilitySettings, GhostSample, LensId, LensLoadout, PlayerProgress, VehicleRig } from './types';
 
-const STORAGE_KEY = 'warpdrift_v05_progress';
-const LEGACY_KEYS = ['warpdrift_v04_progress', 'warpdrift_v03_progress'];
+const STORAGE_KEY = 'warpdrift_v06_progress';
+const LEGACY_KEYS = ['warpdrift_v05_progress', 'warpdrift_v04_progress', 'warpdrift_v03_progress'];
 
 export function createDefaultSettings(): AccessibilitySettings {
   return {
@@ -27,6 +28,7 @@ export function createDefaultProgress(): PlayerProgress {
     loadouts: DEFAULT_LOADOUTS.map((l) => ({ ...l })),
     activeLoadoutIndex: 0,
     rig: { ...DEFAULT_VEHICLE_RIG },
+    vehicleId: DEFAULT_VEHICLE_ID,
     bestLaps: {},
     ghosts: {},
     settings: createDefaultSettings(),
@@ -62,6 +64,7 @@ export function loadProgress(): PlayerProgress {
         wing: rigRaw?.wing ?? def.rig.wing,
         trim: rigRaw?.trim ?? def.rig.trim,
       },
+      vehicleId: parsed.vehicleId ?? def.vehicleId,
       bestLaps: { ...(parsed.bestLaps ?? {}) },
       ghosts: { ...(parsed.ghosts ?? {}) },
       settings: { ...def.settings, ...(parsed.settings ?? {}) },
