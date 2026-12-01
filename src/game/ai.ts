@@ -89,8 +89,12 @@ export function computeAiInput(params: {
   if (racer.heldItem) {
     if (racer.itemHoldTime > 16) {
       useItemJustPressed = true;
-    } else if (racer.heldItem === 'perisai' || racer.heldItem === 'sprint') {
+    } else if (racer.heldItem === 'cermin_prisma') {
+      useItemJustPressed = Boolean(racer.incomingThreat) || Math.random() < 0.025 * racer.aiAggression;
+    } else if (racer.heldItem === 'perisai' || racer.heldItem === 'sprint' || racer.heldItem === 'magnet_fragmen') {
       useItemJustPressed = Math.random() < 0.03 * racer.aiAggression;
+    } else if (racer.heldItem === 'petir_dimensi' || racer.heldItem === 'kabut_spektrum') {
+      useItemJustPressed = racer.rank > 1 && Math.random() < 0.04 * racer.aiAggression;
     } else if (racer.heldItem === 'pelacak' || racer.heldItem === 'peluru_pantul' || racer.heldItem === 'kait_tarik') {
       // Fire when rival is within 32m ahead
       for (const other of allRacers) {
