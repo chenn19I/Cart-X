@@ -2,8 +2,8 @@ import { DEFAULT_VEHICLE_RIG } from '../data/characters';
 import { createInitialLensTiers, DEFAULT_LOADOUTS, LENS_UPGRADE_COST, nextLensTier } from '../data/lenses';
 import type { AccessibilitySettings, GhostSample, LensId, LensLoadout, PlayerProgress, VehicleRig } from './types';
 
-const STORAGE_KEY = 'warpdrift_v04_progress';
-const LEGACY_KEY = 'warpdrift_v03_progress';
+const STORAGE_KEY = 'warpdrift_v05_progress';
+const LEGACY_KEYS = ['warpdrift_v04_progress', 'warpdrift_v03_progress'];
 
 export function createDefaultSettings(): AccessibilitySettings {
   return {
@@ -11,6 +11,7 @@ export function createDefaultSettings(): AccessibilitySettings {
     colorblindMode: false,
     highContrast: false,
     reducedMotion: false,
+    qualityPreset: 'medium',
     hudScale: 1.0,
     autoGas: false,
     steerAssist: true,
@@ -35,7 +36,13 @@ export function createDefaultProgress(): PlayerProgress {
 export function loadProgress(): PlayerProgress {
   const def = createDefaultProgress();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_KEY);
+    let raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      for (const lk of LEGACY_KEYS) {
+        raw = window.localStorage.getItem(lk);
+        if (raw) break;
+      }
+    }
     if (!raw) return def;
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>;
     const rigRaw = parsed.rig as Partial<VehicleRig> | undefined;
