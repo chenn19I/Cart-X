@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHARACTER_LIST,
   CHARACTERS,
   computeEffectiveStats,
   resolveRigColors,
@@ -10,7 +11,9 @@ import {
 import { DIMENSIONS } from '../src/data/dimensions';
 import { createInitialLensTiers } from '../src/data/lenses';
 import { TRACKS } from '../src/data/tracks';
+import { computeVehicleStats, VEHICLE_LIST, VEHICLES } from '../src/data/vehicles';
 import {
+  applyBumpImpulses,
   computeDriftChargeRate,
   FIXED_DT,
   getSpectrumEffects,
@@ -233,5 +236,173 @@ describe('Vehicle Archetypes, Drift, Seam Graze & 2-Layer Spectrum Lenses', () =
     expect(farFragsMag[0].active).toBe(false);
     expect(evt.fragmenCollected).toBe(1);
     expect(withMagnet.fragmen).toBe(1);
+  });
+
+  it('ensures all 10 drivers, 15 unique vehicle abilities, and 3-part rig combos preserve 28 stat points', () => {
+    expect(CHARACTER_LIST).toHaveLength(10);
+    for (const charDef of CHARACTER_LIST) {
+      expect(VEHICLES[charDef.defaultVehicle]).toBeDefined();
+    }
+
+    expect(VEHICLE_LIST).toHaveLength(15);
+    expect(new Set(VEHICLE_LIST.map((v) => v.abilityId)).size).toBe(15);
+
+    for (const vehicle of VEHICLE_LIST) {
+      const baseSum =
+        vehicle.stats.speed +
+        vehicle.stats.accel +
+        vehicle.stats.handling +
+        vehicle.stats.power +
+        vehicle.stats.boost;
+      expect(baseSum).toBe(28);
+
+      for (const wheels of WHEEL_PART_LIST) {
+        for (const wing of WING_PART_LIST) {
+          const eff = computeVehicleStats(vehicle.id, { wheels, wing, trim: 'signature' });
+          const effSum = eff.speed + eff.accel + eff.handling + eff.power + eff.boost;
+          expect(effSum).toBe(28);
+        }
+      }
+    }
+  });
+
+  it('applies distinct gameplay effects across v0.6 vehicle abilities', () => {
+    // 1. seam_resonance boosts Seam Graze charge rate to +55%
+    const seamRacer = makeTestRacer({ driftDir: 1, abilityId: 'seam_resonance' });
+    const seamBase = computeDriftChargeRate({
+      racer: seamRacer,
+      steer: 0,
+      isSeamGrazing: false,
+      mutator: DIMENSIONS.base.mutator,
+    });
+    const seamGraze = computeDriftChargeRate({
+      racer: seamRacer,
+      steer: 0,
+      isSeamGrazing: true,
+      mutator: DIMENSIONS.base.mutator,
+    });
+    expect(seamGraze / seamBase).toBeCloseTo(1.55, 4);
+
+    // 2. offroad_nomad resists Fatamorgana lateral wind push
+    const track = new TrackGeometryModel(TRACKS.lembah_prisma);
+    const settings = createDefaultSettings();
+    settings.steerAssist = false;
+
+    const windZero = makeTestRacer({ s: 50, d: 0, speed: 50 });
+    stepRacerPhysics({
+      racer: windZero,
+      input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track,
+      settings,
+      mutator: { ...DIMENSIONS.fatamorgana.mutator, windStrength: 0 },
+      beatPhase: 0,
+      raceTimeSec: 1.0,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: [],
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+
+    const windNormal = makeTestRacer({ s: 50, d: 0, speed: 50 });
+    const windNomad = makeTestRacer({ s: 50, d: 0, speed: 50, abilityId: 'offroad_nomad' });
+    for (const r of [windNormal, windNomad]) {
+      stepRacerPhysics({
+        racer: r,
+        input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+        track,
+        settings,
+        mutator: DIMENSIONS.fatamorgana.mutator,
+        beatPhase: 0,
+        raceTimeSec: 1.0,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+    }
+    expect(Math.abs(windNormal.d - windZero.d)).toBeGreaterThan(0.05);
+    expect(windNomad.d).toBeCloseTo(windZero.d, 10);
+
+    // 3. starlight_top grants +6% top speed & aura glow when fragmen >= 15
+    const stdTop = makeTestRacer({ s: 50, speed: 59, fragmen: 15 });
+    const starTop = makeTestRacer({ s: 50, speed: 59, fragmen: 15, abilityId: 'starlight_top' });
+    for (let i = 0; i < 30; i++) {
+      for (const r of [stdTop, starTop]) {
+        stepRacerPhysics({
+          racer: r,
+          input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+          track,
+          settings,
+          mutator: DIMENSIONS.base.mutator,
+          beatPhase: 0,
+          raceTimeSec: 1.0 + i * FIXED_DT,
+          rubberBandBonus: 0,
+          hazards: [],
+          fragmenPickups: [],
+          itemBoxes: [],
+          totalLaps: 3,
+          dt: FIXED_DT,
+        });
+      }
+    }
+    expect(starTop.abilityGlowTimer ?? 0).toBeGreaterThan(0);
+    expect(starTop.speed).toBeGreaterThan(stdTop.speed + 1.0);
+
+    // 4. crystal_siphon pulls Fragmen +2.2m further and triggers boost on every 5th Shard
+    const siphonRacer = makeTestRacer({
+      s: 50,
+      d: 0,
+      fragmen: 4,
+      scoreFragmen: 4,
+      abilityId: 'crystal_siphon',
+      siphonCounter: 4,
+    });
+    const farFrag = [{ id: 77, s: 50, d: 4.5, active: true, respawnTimer: 0 }];
+    const siphonEvt = stepRacerPhysics({
+      racer: siphonRacer,
+      input: { throttle: 0, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1.0,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: farFrag,
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    expect(farFrag[0].active).toBe(false);
+    expect(siphonEvt.fragmenCollected).toBe(1);
+    expect(siphonEvt.abilityTriggered).toBe('crystal_siphon');
+    expect(siphonRacer.siphonCounter).toBe(0);
+    expect(siphonRacer.boostTimer).toBeGreaterThanOrEqual(0.65);
+    expect(siphonRacer.calloutKey).toBe('ability_crystal_siphon');
+
+    // 5. juggernaut_ram pushes rivals much harder with minimal self-recoil
+    const equalStats = { speed: 6, accel: 5, handling: 5, power: 6, boost: 6 };
+    const ramRacer = makeTestRacer({
+      id: 'ram_0',
+      s: 60,
+      d: 0.4,
+      abilityId: 'juggernaut_ram',
+      stats: { ...equalStats },
+    });
+    const normalRacer = makeTestRacer({
+      id: 'norm_0',
+      s: 60,
+      d: -0.4,
+      stats: { ...equalStats },
+    });
+    applyBumpImpulses([ramRacer, normalRacer], track);
+    const ramShift = Math.abs(ramRacer.d - 0.4);
+    const normalShift = Math.abs(normalRacer.d + 0.4);
+    expect(normalShift).toBeGreaterThan(ramShift * 3);
+    expect(ramRacer.calloutKey).toBe('ability_juggernaut_ram');
   });
 });
