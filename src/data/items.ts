@@ -49,6 +49,30 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     okabeColor: '#9B6BFF',
     symbol: '✦',
   },
+  cermin_prisma: {
+    id: 'cermin_prisma',
+    isStrong: false,
+    okabeColor: '#56B4E9',
+    symbol: '◇',
+  },
+  magnet_fragmen: {
+    id: 'magnet_fragmen',
+    isStrong: false,
+    okabeColor: '#F0E442',
+    symbol: '⊕',
+  },
+  kabut_spektrum: {
+    id: 'kabut_spektrum',
+    isStrong: false,
+    okabeColor: '#CC79A7',
+    symbol: '▒',
+  },
+  petir_dimensi: {
+    id: 'petir_dimensi',
+    isStrong: true,
+    okabeColor: '#E69F00',
+    symbol: '⚡',
+  },
 };
 
 export const ITEM_LIST: ItemId[] = Object.keys(ITEMS) as ItemId[];
