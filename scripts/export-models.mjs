@@ -314,11 +314,22 @@ try {
     });
   }
 
+  // 7. Register v1.4.0 CC0 1.0 Fleet, Animated Pilots, Wheels, Items & Stadium Props
+  const fleetMetaPath = path.resolve('scripts/cc0-fleet-meta.json');
+  if (fs.existsSync(fleetMetaPath)) {
+    const fleetEntries = JSON.parse(fs.readFileSync(fleetMetaPath, 'utf8'));
+    for (const entry of fleetEntries) {
+      if (fs.existsSync(path.join(MODELS_DIR, entry.file))) {
+        registerEntry(entry);
+      }
+    }
+  }
+
   // Dispose temporary materials cleanly
   Object.values(mats).forEach((m) => m?.dispose?.());
 
   const manifest = {
-    version: '1.2.0',
+    version: '1.4.0',
     generatedAt: new Date().toISOString(),
     totalModels: manifestItems.length,
     models: manifestItems,
