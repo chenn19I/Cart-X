@@ -1,0 +1,670 @@
+[
+  {
+    "id": "cc0_pilot_ratri",
+    "name": "Vespera Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_ratri.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.6088,
+    "offset": [
+      0,
+      0,
+      -0.0208
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_bayu",
+    "name": "Bramwell Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_bayu.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.6088,
+    "offset": [
+      0,
+      0,
+      -0.0038
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_kirana",
+    "name": "Elowen Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_kirana.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.493,
+    "offset": [
+      0,
+      0,
+      -0.0024
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_tala",
+    "name": "Kestrel Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_tala.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.3926,
+    "offset": [
+      0,
+      0,
+      -0.0587
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_gema",
+    "name": "Cadence Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_gema.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.6331,
+    "offset": [
+      0,
+      0,
+      0.0521
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_odo",
+    "name": "Orpheus Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_odo.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.3623,
+    "offset": [
+      0,
+      0,
+      0.0576
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_surya",
+    "name": "Helios Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_surya.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.4963,
+    "offset": [
+      0,
+      0,
+      -0.0035
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_nirmala",
+    "name": "Seraphina Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_nirmala.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.3926,
+    "offset": [
+      0,
+      0,
+      -0.0587
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_raka",
+    "name": "Garrick Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_raka.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.5977,
+    "offset": [
+      0,
+      0,
+      -0.0022
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_pilot_lintang",
+    "name": "Lyra Pilot (CC0)",
+    "category": "characters",
+    "file": "characters/cc0_pilot_lintang.glb",
+    "source": "Kenney Mini Characters 1",
+    "license": "CC0 1.0",
+    "scale": 1.5074,
+    "offset": [
+      0,
+      0,
+      -0.0843
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": true,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_dawnblade",
+    "name": "Dawnblade GP (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_dawnblade.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.0235,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_bastion",
+    "name": "Bastion Crusher (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_bastion.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 2.88,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_flutewing",
+    "name": "Flutewing Kart (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_flutewing.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.5969,
+    "offset": [
+      0,
+      0,
+      0.1789
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_flashrocket",
+    "name": "Flashrocket Dragster (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_flashrocket.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.9813,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_pulsator",
+    "name": "Pulsator Future GT (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_pulsator.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 0.9926,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_monolith",
+    "name": "Monolith Sprint Kart (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_monolith.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.5969,
+    "offset": [
+      0,
+      0,
+      0.1789
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_chariot",
+    "name": "Solstice Speedster (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_chariot.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 2.9257,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_frostlotus",
+    "name": "Frostlotus Aero Kart (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_frostlotus.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.5969,
+    "offset": [
+      0,
+      0,
+      0.1789
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_caldera",
+    "name": "Caldera Formula (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_caldera.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 1.9317,
+    "offset": [
+      -0.6761,
+      0.0648,
+      -1.2807
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_starorbit",
+    "name": "Starorbit Lowrider (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_starorbit.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 2.9486,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_reeftalon",
+    "name": "Reeftalon Buggy Kart (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_reeftalon.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.5969,
+    "offset": [
+      0,
+      0,
+      0.1789
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_caverngleam",
+    "name": "Caverngleam Kart (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_caverngleam.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.5969,
+    "offset": [
+      0,
+      0,
+      0.1789
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_skyarrow",
+    "name": "Skyarrow Track Racer (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_skyarrow.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 2.9486,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_sandstorm",
+    "name": "Sandstorm Vintage GP (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_sandstorm.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 2.9143,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_kart_quantumnova",
+    "name": "Quantum Nova StarCraft (CC0)",
+    "category": "karts",
+    "file": "karts/cc0_kart_quantumnova.glb",
+    "source": "Kenney Space Kit",
+    "license": "CC0 1.0",
+    "scale": 1.2835,
+    "offset": [
+      -2.567,
+      0,
+      -1.9253
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_wheel_racing",
+    "name": "Slick GP Rim (CC0)",
+    "category": "tires",
+    "file": "tires/cc0_wheel_racing.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.2,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_wheel_dark",
+    "name": "Stealth Alloy Tire (CC0)",
+    "category": "tires",
+    "file": "tires/cc0_wheel_dark.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.2,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_wheel_truck",
+    "name": "Heavy Tread Tire (CC0)",
+    "category": "tires",
+    "file": "tires/cc0_wheel_truck.glb",
+    "source": "Kenney Car Kit",
+    "license": "CC0 1.0",
+    "scale": 1.2667,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false,
+    "isAlternateCc0": true
+  },
+  {
+    "id": "cc0_item_banana",
+    "name": "Peel Hazard (CC0)",
+    "category": "items",
+    "file": "items/cc0_item_banana.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 3.9478,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "rotationY": 0,
+    "animated": false
+  },
+  {
+    "id": "cc0_item_coin_gold",
+    "name": "Gold Medal Coin (CC0)",
+    "category": "items",
+    "file": "items/cc0_item_coin_gold.glb",
+    "source": "Kenney Toy Car Kit",
+    "license": "CC0 1.0",
+    "scale": 5,
+    "offset": [
+      0.66,
+      -0.66,
+      -0.25
+    ],
+    "rotationY": 0,
+    "animated": false
+  },
+  {
+    "id": "grandstand_covered_cc0",
+    "name": "Covered Stadium Grandstand (CC0)",
+    "category": "props",
+    "file": "props/grandstand_covered_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 16,
+    "offset": [
+      2.4,
+      0.16,
+      -18.24
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false
+  },
+  {
+    "id": "grandstand_cc0",
+    "name": "Open Tiered Grandstand (CC0)",
+    "category": "props",
+    "file": "props/grandstand_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 15.5,
+    "offset": [
+      2.325,
+      0.155,
+      -17.825
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false
+  },
+  {
+    "id": "pits_garage_cc0",
+    "name": "Trackside Pit Garage (CC0)",
+    "category": "props",
+    "file": "props/pits_garage_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 14.5,
+    "offset": [
+      2.175,
+      0.145,
+      -16.0225
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false
+  },
+  {
+    "id": "racing_billboard_cc0",
+    "name": "Grand Prix Billboard (CC0)",
+    "category": "props",
+    "file": "props/racing_billboard_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 10,
+    "offset": [
+      0.862,
+      0.1,
+      -8.481
+    ],
+    "rotationY": 3.141592653589793,
+    "animated": false
+  },
+  {
+    "id": "overhead_lights_cc0",
+    "name": "Starting Gantry Floodlights (CC0)",
+    "category": "props",
+    "file": "props/overhead_lights_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 12,
+    "offset": [
+      -1.8,
+      0.12,
+      6.66
+    ],
+    "rotationY": 0,
+    "animated": false
+  },
+  {
+    "id": "flag_checkers_cc0",
+    "name": "Checkered Marshal Flag (CC0)",
+    "category": "props",
+    "file": "props/flag_checkers_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 6.2,
+    "offset": [
+      1.5587,
+      0.062,
+      4.1391
+    ],
+    "rotationY": 0,
+    "animated": false
+  },
+  {
+    "id": "banner_tower_red_cc0",
+    "name": "Crimson Sector Pylon (CC0)",
+    "category": "props",
+    "file": "props/banner_tower_red_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 9,
+    "offset": [
+      1.4166,
+      0.09,
+      7.5834
+    ],
+    "rotationY": 0,
+    "animated": false
+  },
+  {
+    "id": "banner_tower_green_cc0",
+    "name": "Emerald Sector Pylon (CC0)",
+    "category": "props",
+    "file": "props/banner_tower_green_cc0.glb",
+    "source": "Kenney Racing Kit",
+    "license": "CC0 1.0",
+    "scale": 9,
+    "offset": [
+      1.4166,
+      0.09,
+      7.5834
+    ],
+    "rotationY": 0,
+    "animated": false
+  },
+  {
+    "id": "space_crystal_cc0",
+    "name": "Giant Prism Crystal Cluster (CC0)",
+    "category": "props",
+    "file": "props/space_crystal_cc0.glb",
+    "source": "Kenney Space Kit",
+    "license": "CC0 1.0",
+    "scale": 14,
+    "offset": [
+      -28.2085,
+      0,
+      -21.0964
+    ],
+    "rotationY": 0,
+    "animated": false
+  },
+  {
+    "id": "space_dish_cc0",
+    "name": "Orbital Telemetry Dish (CC0)",
+    "category": "props",
+    "file": "props/space_dish_cc0.glb",
+    "source": "Kenney Space Kit",
+    "license": "CC0 1.0",
+    "scale": 15,
+    "offset": [
+      -30,
+      0,
+      -21.0116
+    ],
+    "rotationY": 0,
+    "animated": false
+  }
+]
