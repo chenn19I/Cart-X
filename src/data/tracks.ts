@@ -55,8 +55,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
       { fraction: 0.92, lateralFraction: -0.25 },
     ],
     ramps: [
-      { fraction: 0.38, lateralFraction: 0 },
-      { fraction: 0.84, lateralFraction: 0.2 },
+      { fraction: 0.095, lateralFraction: 0, isGlider: true },
+      { fraction: 0.38, lateralFraction: 0, isGlider: true },
+      { fraction: 0.63, lateralFraction: -0.15, isGlider: true },
+      { fraction: 0.84, lateralFraction: 0.15, isGlider: true },
     ],
     itemRows: [0.11, 0.45, 0.69, 0.89],
     fragmenArcs: [
@@ -124,8 +126,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
       { fraction: 0.90, lateralFraction: 0 },
     ],
     ramps: [
-      { fraction: 0.49, lateralFraction: 0 },
-      { fraction: 0.71, lateralFraction: -0.15 },
+      { fraction: 0.095, lateralFraction: 0, isGlider: true },
+      { fraction: 0.34, lateralFraction: 0.1, isGlider: true },
+      { fraction: 0.56, lateralFraction: 0, isGlider: true },
+      { fraction: 0.78, lateralFraction: -0.12, isGlider: true },
     ],
     itemRows: [0.10, 0.40, 0.66, 0.87],
     fragmenArcs: [
@@ -192,9 +196,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
       { fraction: 0.91, lateralFraction: -0.2 },
     ],
     ramps: [
-      { fraction: 0.31, lateralFraction: 0 },
-      { fraction: 0.54, lateralFraction: 0.2 },
-      { fraction: 0.85, lateralFraction: 0 },
+      { fraction: 0.095, lateralFraction: 0, isGlider: true },
+      { fraction: 0.31, lateralFraction: 0, isGlider: true },
+      { fraction: 0.54, lateralFraction: 0.2, isGlider: true },
+      { fraction: 0.85, lateralFraction: 0, isGlider: true },
     ],
     itemRows: [0.10, 0.42, 0.67, 0.88],
     fragmenArcs: [
@@ -261,8 +266,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
       { fraction: 0.90, lateralFraction: 0.25 },
     ],
     ramps: [
-      { fraction: 0.39, lateralFraction: 0 },
-      { fraction: 0.83, lateralFraction: -0.15 },
+      { fraction: 0.095, lateralFraction: 0, isGlider: true },
+      { fraction: 0.39, lateralFraction: 0, isGlider: true },
+      { fraction: 0.62, lateralFraction: 0.15, isGlider: true },
+      { fraction: 0.83, lateralFraction: -0.15, isGlider: true },
     ],
     itemRows: [0.11, 0.44, 0.68, 0.88],
     fragmenArcs: [
@@ -329,8 +336,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
       { fraction: 0.91, lateralFraction: 0 },
     ],
     ramps: [
-      { fraction: 0.46, lateralFraction: 0 },
-      { fraction: 0.69, lateralFraction: 0.2 },
+      { fraction: 0.095, lateralFraction: 0, isGlider: true },
+      { fraction: 0.35, lateralFraction: 0, isGlider: true },
+      { fraction: 0.58, lateralFraction: 0.15, isGlider: true },
+      { fraction: 0.79, lateralFraction: -0.1, isGlider: true },
     ],
     itemRows: [0.10, 0.41, 0.65, 0.87],
     fragmenArcs: [
@@ -397,9 +406,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
       { fraction: 0.92, lateralFraction: -0.2 },
     ],
     ramps: [
-      { fraction: 0.31, lateralFraction: 0 },
-      { fraction: 0.55, lateralFraction: -0.2 },
-      { fraction: 0.85, lateralFraction: 0 },
+      { fraction: 0.095, lateralFraction: 0, isGlider: true },
+      { fraction: 0.31, lateralFraction: 0, isGlider: true },
+      { fraction: 0.55, lateralFraction: -0.15, isGlider: true },
+      { fraction: 0.85, lateralFraction: 0, isGlider: true },
     ],
     itemRows: [0.11, 0.43, 0.67, 0.89],
     fragmenArcs: [
