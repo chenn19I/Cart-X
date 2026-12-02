@@ -180,9 +180,9 @@ export function createAsphaltRoadTextures(): {
     const py = Math.floor(rand() * size);
     const v = rand();
     const s = v > 0.85 ? 2 : 1;
-    ctx.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(12,18,36,0.16)';
+    ctx.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(12,18,36,0.20)';
     ctx.fillRect(px, py, s, s);
-    bctx.fillStyle = v > 0.5 ? 'rgb(162,162,162)' : 'rgb(96,96,96)';
+    bctx.fillStyle = v > 0.5 ? 'rgb(174,174,174)' : 'rgb(84,84,84)';
     bctx.fillRect(px, py, s, s);
   }
 
@@ -319,9 +319,9 @@ export function createPrismaLitMaterial(
   const { shininess: _ignoredShininess, ...stdParams } = params;
   const mat = new THREE.MeshStandardMaterial({
     flatShading: false,
-    roughness: 0.36,
-    metalness: 0.22,
-    envMapIntensity: 1.05,
+    roughness: 0.68,
+    metalness: 0.08,
+    envMapIntensity: 0.62,
     ...stdParams,
   });
   mat.customProgramCacheKey = () => 'prisma-lit-pbr-v4';
@@ -363,7 +363,7 @@ export function createPrismRoadMaterial(
     map: roadTextures?.map ?? null,
     roughnessMap: roadTextures?.roughnessMap ?? null,
     bumpMap: roadTextures?.bumpMap ?? null,
-    bumpScale: 0.04,
+    bumpScale: 0.055,
     roughness: 0.85,
     metalness: 0.16,
     vertexColors: true,
@@ -912,4 +912,99 @@ export function createUnderglowTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/**
+ * Procedural 256x256 chevron tire tread bump & roughness maps so rubber tires read crisp instead of smooth plastic.
+ */
+export function createTireTreadTexture(): {
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bctx = bCanvas.getContext('2d')!;
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const rctx = rCanvas.getContext('2d')!;
+
+  bctx.fillStyle = 'rgb(165,165,165)';
+  bctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = 'rgb(218,218,218)';
+  rctx.fillRect(0, 0, size, size);
+
+  bctx.strokeStyle = 'rgb(64,64,64)';
+  bctx.lineWidth = 7;
+  rctx.strokeStyle = 'rgb(238,238,238)';
+  rctx.lineWidth = 7;
+  for (let y = -32; y < size + 32; y += 32) {
+    bctx.beginPath();
+    bctx.moveTo(0, y + 18);
+    bctx.lineTo(size * 0.44, y);
+    bctx.moveTo(size, y + 18);
+    bctx.lineTo(size * 0.56, y);
+    bctx.stroke();
+
+    rctx.beginPath();
+    rctx.moveTo(0, y + 18);
+    rctx.lineTo(size * 0.44, y);
+    rctx.moveTo(size, y + 18);
+    rctx.lineTo(size * 0.56, y);
+    rctx.stroke();
+  }
+  bctx.fillStyle = 'rgb(54,54,54)';
+  bctx.fillRect(size * 0.44, 0, 8, size);
+  bctx.fillRect(size * 0.56 - 8, 0, 8, size);
+
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 2);
+
+  const roughnessMap = new THREE.CanvasTexture(rCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 2);
+
+  return { bumpMap, roughnessMap };
+}
+
+/**
+ * Procedural 256x256 machined metal seam + fine carbon twill micro-bump map for crisp hard-surface chassis panels.
+ */
+export function createChassisDetailTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = 'rgb(132,132,132)';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y += 8) {
+    for (let x = 0; x < size; x += 8) {
+      ctx.fillStyle = ((x + y) / 8) % 2 === 0 ? 'rgb(140,140,140)' : 'rgb(120,120,120)';
+      ctx.fillRect(x, y, 4, 4);
+    }
+  }
+  ctx.strokeStyle = 'rgb(76,76,76)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, size - 16, size - 16);
+  ctx.beginPath();
+  ctx.moveTo(0, size / 2);
+  ctx.lineTo(size, size / 2);
+  ctx.moveTo(size / 2, 0);
+  ctx.lineTo(size / 2, size);
+  ctx.stroke();
+
+  const bumpMap = new THREE.CanvasTexture(canvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(2, 2);
+  return bumpMap;
 }
