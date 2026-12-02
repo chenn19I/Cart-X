@@ -1,0 +1,897 @@
+{
+  "version": "1.1.0",
+  "generatedAt": "2026-12-02T02:14:05.773Z",
+  "totalModels": 52,
+  "models": [
+    {
+      "id": "ratri",
+      "name": "Vespera",
+      "category": "characters",
+      "file": "characters/ratri.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 295564
+    },
+    {
+      "id": "bayu",
+      "name": "Bramwell",
+      "category": "characters",
+      "file": "characters/bayu.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 276560
+    },
+    {
+      "id": "kirana",
+      "name": "Elowen",
+      "category": "characters",
+      "file": "characters/kirana.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 273272
+    },
+    {
+      "id": "tala",
+      "name": "Kestrel",
+      "category": "characters",
+      "file": "characters/tala.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 294192
+    },
+    {
+      "id": "gema",
+      "name": "Cadence",
+      "category": "characters",
+      "file": "characters/gema.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 273364
+    },
+    {
+      "id": "odo",
+      "name": "Orpheus",
+      "category": "characters",
+      "file": "characters/odo.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 41124
+    },
+    {
+      "id": "surya",
+      "name": "Aurelian",
+      "category": "characters",
+      "file": "characters/surya.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 271828
+    },
+    {
+      "id": "nirmala",
+      "name": "Isolde",
+      "category": "characters",
+      "file": "characters/nirmala.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 286328
+    },
+    {
+      "id": "raka",
+      "name": "Calder",
+      "category": "characters",
+      "file": "characters/raka.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 247452
+    },
+    {
+      "id": "lintang",
+      "name": "Oriel",
+      "category": "characters",
+      "file": "characters/lintang.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 271204
+    },
+    {
+      "id": "kenney_character_cc0",
+      "name": "Blocky Pilot (CC0)",
+      "category": "characters",
+      "file": "characters/kenney_character_cc0.glb",
+      "source": "Kenney Starter Kit 3D Platformer",
+      "license": "CC0 1.0",
+      "scale": 0.96,
+      "offset": [
+        0,
+        -0.2,
+        0.05
+      ],
+      "rotationY": 3.141592653589793,
+      "animated": true,
+      "isAlternateCc0": true,
+      "sizeBytes": 97112
+    },
+    {
+      "id": "belati_fajar",
+      "name": "Dawnblade",
+      "category": "karts",
+      "file": "karts/belati_fajar.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 451532
+    },
+    {
+      "id": "benteng_surya",
+      "name": "Sun Bastion",
+      "category": "karts",
+      "file": "karts/benteng_surya.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 510984
+    },
+    {
+      "id": "sayap_seruling",
+      "name": "Flute Wing",
+      "category": "karts",
+      "file": "karts/sayap_seruling.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 568988
+    },
+    {
+      "id": "roket_kilat",
+      "name": "Flash Rocket",
+      "category": "karts",
+      "file": "karts/roket_kilat.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 500396
+    },
+    {
+      "id": "gema_pulsator",
+      "name": "Beat Pulsator",
+      "category": "karts",
+      "file": "karts/gema_pulsator.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 542804
+    },
+    {
+      "id": "prisma_monolit",
+      "name": "Prism Monolith",
+      "category": "karts",
+      "file": "karts/prisma_monolit.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 499112
+    },
+    {
+      "id": "kereta_mentari",
+      "name": "Solar Chariot",
+      "category": "karts",
+      "file": "karts/kereta_mentari.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 461276
+    },
+    {
+      "id": "teratai_es",
+      "name": "Frost Lotus",
+      "category": "karts",
+      "file": "karts/teratai_es.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 527472
+    },
+    {
+      "id": "palu_kaldera",
+      "name": "Caldera Hammer",
+      "category": "karts",
+      "file": "karts/palu_kaldera.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 466388
+    },
+    {
+      "id": "bintang_orbit",
+      "name": "Orbit Star",
+      "category": "karts",
+      "file": "karts/bintang_orbit.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 481800
+    },
+    {
+      "id": "cakar_terumbu",
+      "name": "Reef Talon",
+      "category": "karts",
+      "file": "karts/cakar_terumbu.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 526100
+    },
+    {
+      "id": "kilau_gua",
+      "name": "Cavern Gleam",
+      "category": "karts",
+      "file": "karts/kilau_gua.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 498680
+    },
+    {
+      "id": "panah_langit",
+      "name": "Sky Arrow",
+      "category": "karts",
+      "file": "karts/panah_langit.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 452048
+    },
+    {
+      "id": "badai_pasir",
+      "name": "Dune Tempest",
+      "category": "karts",
+      "file": "karts/badai_pasir.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 480868
+    },
+    {
+      "id": "kuantum_nova",
+      "name": "Quantum Nova",
+      "category": "karts",
+      "file": "karts/kuantum_nova.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 506928
+    },
+    {
+      "id": "kenney_motorcycle_cc0",
+      "name": "Super Moto (CC0)",
+      "category": "karts",
+      "file": "karts/kenney_motorcycle_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 1.32,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 3.141592653589793,
+      "animated": false,
+      "isAlternateCc0": true,
+      "sizeBytes": 107324
+    },
+    {
+      "id": "kenney_truck_red_cc0",
+      "name": "Crimson Utility Rig (CC0)",
+      "category": "karts",
+      "file": "karts/kenney_truck_red_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 1.28,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 3.141592653589793,
+      "animated": false,
+      "isAlternateCc0": true,
+      "sizeBytes": 102516
+    },
+    {
+      "id": "kenney_truck_yellow_cc0",
+      "name": "Solar Hauler (CC0)",
+      "category": "karts",
+      "file": "karts/kenney_truck_yellow_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 1.28,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 3.141592653589793,
+      "animated": false,
+      "isAlternateCc0": true,
+      "sizeBytes": 103560
+    },
+    {
+      "id": "kenney_truck_green_cc0",
+      "name": "Emerald Carrier (CC0)",
+      "category": "karts",
+      "file": "karts/kenney_truck_green_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 1.28,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 3.141592653589793,
+      "animated": false,
+      "isAlternateCc0": true,
+      "sizeBytes": 114316
+    },
+    {
+      "id": "kenney_truck_purple_cc0",
+      "name": "Amethyst Roadster (CC0)",
+      "category": "karts",
+      "file": "karts/kenney_truck_purple_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 1.28,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 3.141592653589793,
+      "animated": false,
+      "isAlternateCc0": true,
+      "sizeBytes": 88628
+    },
+    {
+      "id": "standard",
+      "name": "Standard Prism",
+      "category": "tires",
+      "file": "tires/standard.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 64832
+    },
+    {
+      "id": "aero",
+      "name": "Aero Slick",
+      "category": "tires",
+      "file": "tires/aero.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 59268
+    },
+    {
+      "id": "prism_grip",
+      "name": "Faceted Grip",
+      "category": "tires",
+      "file": "tires/prism_grip.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 67132
+    },
+    {
+      "id": "delta",
+      "name": "Delta Wing",
+      "category": "gliders",
+      "file": "gliders/delta.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 37148
+    },
+    {
+      "id": "twin_fin",
+      "name": "Twin Fin",
+      "category": "gliders",
+      "file": "gliders/twin_fin.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 57580
+    },
+    {
+      "id": "crystal_halo",
+      "name": "Crystal Halo",
+      "category": "gliders",
+      "file": "gliders/crystal_halo.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 85828
+    },
+    {
+      "id": "item_box",
+      "name": "Prism Item Block (CC0)",
+      "category": "items",
+      "file": "items/item_box.glb",
+      "source": "Kenney Starter Kit 3D Platformer",
+      "license": "CC0 1.0",
+      "scale": 1.56,
+      "offset": [
+        0,
+        -0.78,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 76232
+    },
+    {
+      "id": "fragmen_ring",
+      "name": "Fragmen Coin (CC0)",
+      "category": "items",
+      "file": "items/fragmen_ring.glb",
+      "source": "Kenney Starter Kit 3D Platformer",
+      "license": "CC0 1.0",
+      "scale": 3.1,
+      "offset": [
+        0,
+        -0.64,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 32256
+    },
+    {
+      "id": "pelacak",
+      "name": "Homing Dart",
+      "category": "items",
+      "file": "items/pelacak.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 8976
+    },
+    {
+      "id": "peluru_pantul",
+      "name": "Ricochet Pulse",
+      "category": "items",
+      "file": "items/peluru_pantul.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 25968
+    },
+    {
+      "id": "ranjau",
+      "name": "Prism Mine",
+      "category": "items",
+      "file": "items/ranjau.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 13756
+    },
+    {
+      "id": "jangkar_gravitasi",
+      "name": "Gravity Anchor",
+      "category": "items",
+      "file": "items/jangkar_gravitasi.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 29740
+    },
+    {
+      "id": "garage_cc0",
+      "name": "Pit Lane Garage (CC0)",
+      "category": "props",
+      "file": "props/garage_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 11.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 29336
+    },
+    {
+      "id": "tents_cc0",
+      "name": "Paddock Team Tents (CC0)",
+      "category": "props",
+      "file": "props/tents_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 1.45,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 178252
+    },
+    {
+      "id": "flag_cc0",
+      "name": "Circuit Pennant Flag (CC0)",
+      "category": "props",
+      "file": "props/flag_cc0.glb",
+      "source": "Kenney Starter Kit 3D Platformer",
+      "license": "CC0 1.0",
+      "scale": 3.6,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 23408
+    },
+    {
+      "id": "trees_cc0",
+      "name": "Timberline Grove (CC0)",
+      "category": "props",
+      "file": "props/trees_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 9.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 57144
+    },
+    {
+      "id": "forest_cc0",
+      "name": "Trackside Forest Cluster (CC0)",
+      "category": "props",
+      "file": "props/forest_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 2.2,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 200028
+    },
+    {
+      "id": "fountain_cc0",
+      "name": "Grand Plaza Fountain (CC0)",
+      "category": "props",
+      "file": "props/fountain_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 13,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 24208
+    },
+    {
+      "id": "cloud_cc0",
+      "name": "Skyline Cloud Mass (CC0)",
+      "category": "props",
+      "file": "props/cloud_cc0.glb",
+      "source": "Kenney Starter Kit 3D Platformer",
+      "license": "CC0 1.0",
+      "scale": 14,
+      "offset": [
+        0,
+        -7,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 33928
+    },
+    {
+      "id": "blimp",
+      "name": "Broadcast Blimp",
+      "category": "props",
+      "file": "props/blimp.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 89852
+    },
+    {
+      "id": "glider_ramp",
+      "name": "Glider Wedge Ramp",
+      "category": "props",
+      "file": "props/glider_ramp.glb",
+      "source": "Project Warpdrift Original",
+      "license": "Original",
+      "scale": 1,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 26304
+    }
+  ]
+}
