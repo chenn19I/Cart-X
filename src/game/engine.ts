@@ -34,6 +34,7 @@ import {
   syncKartVisual,
   syncShowroomKartVisual,
 } from './meshes';
+import { modelLibrary } from './modelLoader';
 import {
   applyBumpImpulses,
   FIXED_DT,
@@ -211,6 +212,7 @@ export class GameEngine {
   private cam1Pos = new THREE.Vector3(0, 6, 15);
   private cam2Pos = new THREE.Vector3(0, 6, 15);
   private showPerfOverlay = false;
+  private unsubModels: (() => void) | null = null;
 
   // Scratch vectors to avoid per-frame allocations
   private readonly _vRight = new THREE.Vector3();
@@ -288,6 +290,15 @@ export class GameEngine {
     this.composer.addPass(new OutputPass());
 
     this.world.scene.add(this.previewGroup);
+    this.unsubModels = modelLibrary.subscribe(() => {
+      this.previewVisual?.syncGlbAttachments(modelLibrary);
+      for (const vis of this.racerVisuals.values()) {
+        vis.syncGlbAttachments(modelLibrary);
+      }
+      this.world.refreshGlbWorldModels();
+    });
+    void modelLibrary.init();
+
     this.setShowcaseMode({
       view: 'kart',
       charId: 'ratri',
@@ -339,6 +350,8 @@ export class GameEngine {
 
   dispose(): void {
     cancelAnimationFrame(this.rafId);
+    this.unsubModels?.();
+    this.unsubModels = null;
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
@@ -454,11 +467,15 @@ export class GameEngine {
         this.previewGroup.clear();
         this.previewVisual?.dispose();
         this.previewVisual = createKartVisual(opts.charId, this.world.mats, false, this.previewRig, nextVehicle);
+        this.previewVisual.syncGlbAttachments(modelLibrary);
         this.previewGroup.add(this.previewVisual.root);
+      } else {
+        this.previewVisual?.syncGlbAttachments(modelLibrary);
       }
       this.previewGroup.visible = true;
     } else {
       this.previewGroup.visible = false;
+      void modelLibrary.preloadCore();
       if (prevView !== 'track' || prevTrack !== opts.trackId || !this.previewTrackModel) {
         const trackDef = TRACKS[opts.trackId];
         const model = new TrackGeometryModel(trackDef);
@@ -569,6 +586,7 @@ export class GameEngine {
     this.audio.unlock();
     this.audio.setVolumes(this.progress.settings.musicVolume, this.progress.settings.sfxVolume);
     this.config = config;
+    void modelLibrary.preloadCore();
     this.previewGroup.visible = false;
     this.clearRaceVisuals();
 
@@ -798,6 +816,7 @@ export class GameEngine {
 
       this.racers.push(state);
       const vis = createKartVisual(entry.charId, this.world.mats, false, rig, entry.vehicleId);
+      vis.syncGlbAttachments(modelLibrary);
       this.racerVisuals.set(state.id, vis);
       this.world.scene.add(vis.root);
       this.world.scene.add(vis.trailGroup);
@@ -1503,6 +1522,7 @@ export class GameEngine {
           this._vTan,
           this.totalTimeSec,
           this.progress.settings.colorblindMode,
+          dt,
         );
 
         // Emit pooled particle effects (drift sparks & character aura motes)
@@ -1730,6 +1750,7 @@ export class GameEngine {
           this.previewAction,
           this.totalTimeSec,
           this.progress.settings.colorblindMode,
+          dt,
         );
         if (!this.progress.settings.reducedMotion && this.progress.settings.qualityPreset !== 'low') {
           const vCol = VEHICLES[this.previewVehicleId]?.accentColor ?? dimDef.palette.light;
