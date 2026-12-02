@@ -301,7 +301,6 @@ export class MenuController {
           ? cupTracks[gpIdx + 1]
           : null;
       const bestLapStr = s.bestLapSec > 0 ? `${s.bestLapSec.toFixed(2)}s` : '--';
-      const warpPass = s.telemetry.maxWarpFrameMs <= 33;
 
       this.root.innerHTML = `
         <div class="results-backdrop">
@@ -326,7 +325,6 @@ export class MenuController {
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <div class="pill-badge mono">${tr.results.bestLap}: ${bestLapStr} ${s.isNewRecord ? `${renderUiIcon('star', 13, '#fdd600')} ` + tr.results.newRecord : ''}</div>
-              <div class="pill-badge mono">F3 Warp Spike: ${s.telemetry.maxWarpFrameMs.toFixed(1)} ms (${warpPass ? 'OK < 33ms' : 'HEAVY'})</div>
             </div>
 
             <div>
@@ -440,7 +438,6 @@ export class MenuController {
         <div class="menu-topbar">
           <div class="brand-wrap">
             ${renderWarpdriftLogoSvg()}
-            <div class="brand-sub">${tr.subtitle}</div>
           </div>
           <div class="topbar-actions">
             ${
@@ -483,56 +480,27 @@ export class MenuController {
 
           <!-- Slim Right Hero Column leaving center viewport wide open for the 3D Machine -->
           <div class="hero-right-cta">
-            <div class="garage-stage-dock cw-frame">
-              <span class="section-label" style="margin:0 4px 0 0;font-size:0.72rem;">${tr.liveStageLabel}</span>
-              ${stageActions
-                .map(
-                  (act) => `
-                <button class="stage-pill-btn ${this.garageAction === act ? 'active' : ''}" data-garage-action="${act}">
-                  ${tr.poses[act]}
-                </button>
-              `,
-                )
-                .join('')}
-              <span style="width:1px;height:14px;background:rgba(0,204,255,0.35);margin:0 2px;"></span>
-              ${stageDims
-                .map(
-                  (d) => `
-                <button
-                  class="stage-dim-dot ${this.garageDim === d ? 'active' : ''}"
-                  title="${tr.dimensions[d].name}"
-                  aria-label="${tr.dimensions[d].name}"
-                  style="background:${DIMENSIONS[d].palette.accent};"
-                  data-garage-dim="${d}"
-                ></button>
-              `,
-                )
-                .join('')}
-            </div>
-
             <div class="hero-dossier cw-frame">
               <div class="hero-dossier-head">
                 <div class="racer-portrait-frame hero">
                   <img class="racer-portrait-img" src="${RACER_PORTRAIT_ASSETS[activeChar.id]}" alt="${tr.characters[activeChar.id].name}" />
                 </div>
                 <div style="min-width:0;flex:1;">
-                  <div class="display-font" style="font-size:1.18rem;font-weight:900;line-height:1.1;">
+                  <div class="display-font" style="font-size:1.22rem;font-weight:900;line-height:1.1;">
                     ${tr.characters[activeChar.id].name} <span style="color:#fdd600;">×</span> ${tr.vehicles[activeVeh.id].name}
                   </div>
-                  <div class="choice-desc" style="margin-top:2px;">
-                    ${tr.characters[activeChar.id].callsign} · ${tr.archetypes[activeVeh.archetype]} · 28 PTS
+                  <div style="margin-top:4px;display:flex;align-items:center;gap:6px;">
+                    <span class="biome-tag">${tr.archetypes[activeVeh.archetype]}</span>
+                    <span class="choice-desc" style="margin:0;">${tr.characters[activeChar.id].callsign}</span>
                   </div>
                 </div>
               </div>
               <div class="ability-card-highlight">
                 <div style="display:flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:900;color:#fdd600;">
                   ${renderUiIcon('ability', 13, '#fdd600')}
-                  <span>${tr.abilityLabel}: ${tr.vehicles[activeVeh.id].abilityName}</span>
+                  <span>${tr.vehicles[activeVeh.id].abilityName}</span>
                 </div>
                 <div class="choice-desc" style="color:#ffffff;margin-top:2px;">${tr.vehicles[activeVeh.id].abilityDesc}</div>
-              </div>
-              <div class="choice-desc" style="margin:6px 0 0;">
-                ${tr.wheels[this.progress.rig.wheels].name} · ${tr.wings[this.progress.rig.wing].name} · ${tr.trims[this.progress.rig.trim]}
               </div>
               ${this.renderArcadeStatBars(activeStats, tr)}
             </div>
@@ -545,9 +513,31 @@ export class MenuController {
           </div>
         </div>
 
-        <div class="menu-footer">
-          <span>[WASD / Arrows] Steer · [SPACE / Shift] Drift &amp; Trick · [E / Enter] Item · [1/2/3/V] Vote · [F3] Telemetry</span>
-          <span class="display-font" style="letter-spacing:0.06em;">CrossWorlds Definitive v0.9 // Drag Stage to Orbit</span>
+        <div class="garage-stage-floating cw-frame">
+          <span class="section-label" style="margin:0 4px 0 0;font-size:0.70rem;">${tr.liveStageLabel}</span>
+          ${stageActions
+            .map(
+              (act) => `
+            <button class="stage-pill-btn ${this.garageAction === act ? 'active' : ''}" data-garage-action="${act}">
+              ${tr.poses[act]}
+            </button>
+          `,
+            )
+            .join('')}
+          <span style="width:1px;height:14px;background:rgba(0,204,255,0.35);margin:0 3px;"></span>
+          ${stageDims
+            .map(
+              (d) => `
+            <button
+              class="stage-dim-dot ${this.garageDim === d ? 'active' : ''}"
+              title="${tr.dimensions[d].name}"
+              aria-label="${tr.dimensions[d].name}"
+              style="background:${DIMENSIONS[d].palette.accent};"
+              data-garage-dim="${d}"
+            ></button>
+          `,
+            )
+            .join('')}
         </div>
       </div>
 
@@ -689,7 +679,6 @@ export class MenuController {
                 <span>${tr.modes[m].name}</span>
                 ${renderUiIcon(MODE_ICON_MAP[m], 14, '#00ccff')}
               </div>
-              <div class="choice-desc">${tr.modes[m].desc}</div>
             </button>
           `,
             )
@@ -735,10 +724,7 @@ export class MenuController {
               <div class="world-art-wrap">
                 <img src="${WORLD_ART_ASSETS[tk.id]}" alt="${tr.tracks[tk.id].name}" class="world-art-img" loading="lazy" />
                 <span class="world-biome-chip" style="border-color:${artAccent};">${tr.biomes[tk.biome]}</span>
-              </div>
-              <div class="world-card-body">
-                <div class="choice-title">${tr.tracks[tk.id].name}</div>
-                <div class="choice-desc">${tr.tracks[tk.id].desc}</div>
+                <div class="world-overlay-title">${tr.tracks[tk.id].name}</div>
               </div>
             </button>
           `;
@@ -799,10 +785,10 @@ export class MenuController {
               <div style="min-width:0;flex:1;">
                 <div class="choice-title">
                   <span>${tr.characters[c.id].name}</span>
+                </div>
+                <div style="margin-top:3px;display:flex;align-items:center;gap:5px;">
                   <span class="biome-tag">${tr.archetypes[c.archetype]}</span>
                 </div>
-                <div class="choice-desc">${tr.characters[c.id].title}</div>
-                <div class="choice-desc" style="color:#fdd600;font-size:0.68rem;">${tr.vehicles[c.defaultVehicle].name}</div>
               </div>
             </button>
           `,
@@ -870,7 +856,6 @@ export class MenuController {
                   </div>
                 </div>
               </div>
-              <div class="choice-desc">${tr.vehicles[v.id].abilityDesc}</div>
             </button>
           `,
             )
