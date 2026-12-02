@@ -40,6 +40,7 @@ export interface LoadedGlbTemplate {
 export interface CloneOptions {
   enableAnimation?: boolean;
   clipIndex?: number;
+  preferredClipNames?: string[];
 }
 
 export interface ClonedGlbInstance {
@@ -92,7 +93,7 @@ function harmonizeLoadedScene(root: THREE.Group): boolean {
       const std = m as THREE.MeshStandardMaterial;
       if (std.isMeshStandardMaterial) {
         const isClearcoat = (std as THREE.MeshPhysicalMaterial).clearcoat > 0.05;
-        std.envMapIntensity = std.map ? 0.65 : 0.55;
+        std.envMapIntensity = std.map ? 0.85 : 0.72;
         if (!isClearcoat && std.metalness < 0.45 && std.roughness < 0.40) {
           std.roughness = 0.40;
         }
@@ -256,12 +257,20 @@ export class ModelAssetLibrary {
   async preloadCore(): Promise<void> {
     await this.init();
     const priorityWave: [ModelCategory, string][] = [
+      ['characters', 'cc0_pilot_ratri'],
+      ['karts', 'cc0_kart_dawnblade'],
       ['items', 'item_box'],
       ['items', 'fragmen_ring'],
+      ['items', 'cc0_item_coin_gold'],
       ['items', 'pelacak'],
       ['items', 'peluru_pantul'],
       ['items', 'ranjau'],
       ['items', 'jangkar_gravitasi'],
+      ['props', 'grandstand_covered_cc0'],
+      ['props', 'pits_garage_cc0'],
+      ['props', 'racing_billboard_cc0'],
+      ['props', 'overhead_lights_cc0'],
+      ['props', 'flag_checkers_cc0'],
       ['props', 'garage_cc0'],
       ['props', 'trophy_cc0'],
       ['props', 'tents_cc0'],
@@ -273,6 +282,11 @@ export class ModelAssetLibrary {
     await Promise.allSettled(priorityWave.map(([cat, id]) => this.loadModel(cat, id)));
 
     const districtWave: [ModelCategory, string][] = [
+      ['props', 'grandstand_cc0'],
+      ['props', 'banner_tower_red_cc0'],
+      ['props', 'banner_tower_green_cc0'],
+      ['props', 'space_crystal_cc0'],
+      ['props', 'space_dish_cc0'],
       ['props', 'trees_tall_cc0'],
       ['props', 'forest_cc0'],
       ['props', 'arena_tree_cc0'],
@@ -360,8 +374,18 @@ export class ModelAssetLibrary {
     const shouldAnimate = opts.enableAnimation ?? entry.animated;
     if (shouldAnimate && template.animations.length > 0) {
       mixer = new THREE.AnimationMixer(clonedObj);
-      const clipIdx = Math.min(template.animations.length - 1, opts.clipIndex ?? (template.animations.length > 1 ? 1 : 0));
-      const clip = template.animations[clipIdx];
+      let clip: THREE.AnimationClip | undefined;
+      if (opts.preferredClipNames?.length) {
+        for (const wanted of opts.preferredClipNames) {
+          const low = wanted.toLowerCase();
+          clip = template.animations.find((a) => a.name.toLowerCase() === low);
+          if (clip) break;
+        }
+      }
+      if (!clip) {
+        const clipIdx = Math.min(template.animations.length - 1, opts.clipIndex ?? (template.animations.length > 1 ? 1 : 0));
+        clip = template.animations[clipIdx];
+      }
       if (clip) {
         mixer.clipAction(clip).play();
       }
