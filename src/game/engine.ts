@@ -12,6 +12,11 @@ import {
   WHEEL_PART_LIST,
   WING_PART_LIST,
 } from '../data/characters';
+import {
+  DEFAULT_CC0_CHARACTER_MODELS,
+  DEFAULT_CC0_KART_MODELS,
+  DEFAULT_CC0_TIRE_MODELS,
+} from '../data/cc0Defaults';
 import { DIMENSIONS, LITE_PLAYABLE_DIMENSIONS } from '../data/dimensions';
 import { getCharacterName, t } from '../data/i18n';
 import { TRACKS } from '../data/tracks';
@@ -529,6 +534,9 @@ export class GameEngine {
     this.renderPass.camera = this.previewCam;
 
     if (opts.view === 'kart') {
+      void modelLibrary.loadModel('characters', DEFAULT_CC0_CHARACTER_MODELS[opts.charId]);
+      void modelLibrary.loadModel('karts', DEFAULT_CC0_KART_MODELS[nextVehicle]?.modelId ?? nextVehicle);
+      void modelLibrary.loadModel('tires', DEFAULT_CC0_TIRE_MODELS[this.previewRig.wheels]);
       if (comingFromRace || prevView !== 'kart' || !this.isShowroomStageBuilt || !this.previewVisual) {
         this.world.buildShowroomStage();
         this.isShowroomStageBuilt = true;
@@ -922,6 +930,9 @@ export class GameEngine {
       state.worldZ = frame.pos.z + frame.right.z * state.d;
 
       this.racers.push(state);
+      void modelLibrary.loadModel('characters', DEFAULT_CC0_CHARACTER_MODELS[entry.charId]);
+      void modelLibrary.loadModel('karts', DEFAULT_CC0_KART_MODELS[entry.vehicleId]?.modelId ?? entry.vehicleId);
+      void modelLibrary.loadModel('tires', DEFAULT_CC0_TIRE_MODELS[rig.wheels]);
       const vis = createKartVisual(entry.charId, this.world.mats, false, rig, entry.vehicleId);
       vis.syncGlbAttachments(modelLibrary);
       this.racerVisuals.set(state.id, vis);
