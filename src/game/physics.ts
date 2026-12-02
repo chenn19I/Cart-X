@@ -143,11 +143,13 @@ export interface PhysicsStepEvents {
   achievedMiniTurboLevel: 0 | 1 | 2 | 3;
   seamGrazeTriggered: boolean;
   airTrickTriggered: boolean;
+  airTrickCount: number;
   boostPadHit: boolean;
   rampLaunched: boolean;
   wallHit: boolean;
   hazardHit: boolean;
   landedFromJump: boolean;
+  overdriveActivated: boolean;
   abilityTriggered: VehicleAbilityId | null;
   lapCompleted: number | null;
   crossedPrismaGate: boolean;
@@ -191,11 +193,13 @@ export function stepRacerPhysics(params: {
     achievedMiniTurboLevel: 0,
     seamGrazeTriggered: false,
     airTrickTriggered: false,
+    airTrickCount: 0,
     boostPadHit: false,
     rampLaunched: false,
     wallHit: false,
     hazardHit: false,
     landedFromJump: false,
+    overdriveActivated: false,
     abilityTriggered: null,
     lapCompleted: null,
     crossedPrismaGate: false,
@@ -224,7 +228,19 @@ export function stepRacerPhysics(params: {
   if ((racer.lapDeltaTimer ?? 0) > 0) {
     racer.lapDeltaTimer = Math.max(0, racer.lapDeltaTimer! - dt);
   }
+  if ((racer.overdriveTimer ?? 0) > 0) {
+    racer.overdriveTimer = Math.max(0, (racer.overdriveTimer ?? 0) - dt);
+  }
+  if ((racer.airTrickCooldown ?? 0) > 0) {
+    racer.airTrickCooldown = Math.max(0, (racer.airTrickCooldown ?? 0) - dt);
+  }
   racer.suspensionDip = (racer.suspensionDip ?? 0) * Math.max(0, 1 - 11 * dt);
+
+  const addOverdrive = (amt: number): void => {
+    if ((racer.overdriveTimer ?? 0) <= 0) {
+      racer.overdriveCharge = Math.min(100, (racer.overdriveCharge ?? 0) + amt);
+    }
+  };
 
   const spectrum = getSpectrumEffects(racer);
   const spline = track.getSpline(racer.activeFork);
@@ -238,7 +254,7 @@ export function stepRacerPhysics(params: {
   const scEndS = sc.endFraction * trackLen;
   const scSideSign = sc.lateralOffset >= 0 ? 1 : -1;
   if (racer.lap >= 3 && !racer.onShortcut && !racer.finished) {
-    const nearMouth = Math.abs(racer.s - scStartS) < 12;
+    const nearMouth = Math.abs(signedDistanceDiff(racer.s, scStartS, trackLen)) < 14;
     const onInnerEdge = racer.d * scSideSign > halfWidth * 0.25 && Math.abs(racer.d) <= halfWidth + 2;
     if (nearMouth && onInnerEdge) {
       racer.onShortcut = true;
@@ -263,6 +279,18 @@ export function stepRacerPhysics(params: {
   const stunned = racer.spinOutTimer > 0;
   if (racer.spinOutTimer > 0) {
     racer.spinOutTimer = Math.max(0, racer.spinOutTimer - dt);
+  }
+
+  // Cross-Boost Overdrive activation at 100% meter
+  if (input.overdriveJustPressed && (racer.overdriveCharge ?? 0) >= 100 && !stunned) {
+    racer.overdriveCharge = 0;
+    racer.overdriveTimer = 2.6;
+    racer.boostTimer = Math.max(racer.boostTimer, 2.6);
+    racer.boostStrength = Math.max(racer.boostStrength, 0.42);
+    racer.abilityGlowTimer = Math.max(racer.abilityGlowTimer ?? 0, 2.6);
+    racer.calloutKey = 'cross_overdrive';
+    racer.calloutTimer = 2.0;
+    events.overdriveActivated = true;
   }
 
   // Stat scaling & vehicle passive abilities
@@ -292,11 +320,14 @@ export function stepRacerPhysics(params: {
   const targetMaxSpeed =
     baseMaxSpeed * (1 + fragmenBonus + rubberBandBonus) * offRoadMult * boostMult * gliderBonus * starlightMult;
 
-  // Acceleration / braking
+  // Acceleration / brake-drift / braking
   const snapBonus = ability === 'reef_snap' && racer.speed < targetMaxSpeed * 0.88 ? 1.25 : 1.0;
   const accelRate = (28 + racer.stats.accel * 2.8) * snapBonus;
+  const isBrakeDrifting = !stunned && racer.isDrifting && input.brake > 0.15;
   if (stunned) {
     racer.speed = Math.max(8, racer.speed - 24 * dt);
+  } else if (isBrakeDrifting) {
+    racer.speed = Math.max(24, racer.speed - 16 * input.brake * dt);
   } else if (rawThrottle > 0.05) {
     if (racer.speed < targetMaxSpeed) {
       const boostKick = racer.boostTimer > 0 ? 2.2 : 1.0;
@@ -316,7 +347,7 @@ export function stepRacerPhysics(params: {
   racer.isSeamGrazing = false;
 
   if (!racer.isAirborne && !stunned) {
-    if (!racer.isDrifting && input.driftHeld && Math.abs(steerInput) > 0.22 && racer.speed > baseMaxSpeed * 0.36) {
+    if (!racer.isDrifting && input.driftHeld && Math.abs(steerInput) > 0.16 && racer.speed > baseMaxSpeed * 0.32) {
       racer.isDrifting = true;
       racer.driftDir = steerInput > 0 ? 1 : -1;
       racer.driftChargeSec = 0;
@@ -343,6 +374,7 @@ export function stepRacerPhysics(params: {
           } else if (ability === 'beat_overdrive') {
             racer.abilityGlowTimer = Math.max(racer.abilityGlowTimer ?? 0, 1.2);
           }
+          addOverdrive(lvl === 1 ? 12 : lvl === 2 ? 20 : 30);
           events.achievedMiniTurboLevel = lvl;
         }
         racer.isDrifting = false;
@@ -378,38 +410,51 @@ export function stepRacerPhysics(params: {
           mutator,
         });
         racer.driftChargeSec += dt * rate;
+        addOverdrive((8 + (nearEdge ? 10 : 0)) * dt);
         if (racer.driftChargeSec >= DRIFT_THRESHOLDS.lv3) racer.driftLevel = 3;
         else if (racer.driftChargeSec >= DRIFT_THRESHOLDS.lv2) racer.driftLevel = 2;
         else if (racer.driftChargeSec >= DRIFT_THRESHOLDS.lv1) racer.driftLevel = 1;
       }
     }
-  } else if (racer.isAirborne && !racer.airTrickUsed && input.driftJustPressed && racer.height > 0.85) {
-    // v0.3 Air Trick (Facet Spin) + v0.6 Trick Ascend (+3 Fragmen)
+  } else if (
+    !stunned &&
+    racer.isAirborne &&
+    input.driftJustPressed &&
+    racer.height > 0.85 &&
+    (racer.airTrickCount ?? 0) < 3 &&
+    (racer.airTrickCooldown ?? 0) <= 0
+  ) {
+    // v1.3 Multi-Trick Aerial Stunt Chain (up to 3 tricks per flight)
+    const count = (racer.airTrickCount ?? 0) + 1;
     const trickShards = ability === 'trick_ascend' ? 3 : 2;
+    racer.airTrickCount = count;
     racer.airTrickUsed = true;
-    racer.airTrickTimer = 0.55;
+    racer.airTrickCooldown = 0.36;
+    racer.airTrickTimer = 0.48;
     racer.fragmen = Math.min(30, racer.fragmen + trickShards);
     racer.scoreFragmen += trickShards;
     if (spectrum.airTrickBonus > 0) {
       racer.fragmen = Math.min(30, racer.fragmen + 1);
       racer.scoreFragmen += 1;
     }
+    addOverdrive(16);
     if (ability === 'trick_ascend') {
       events.abilityTriggered = 'trick_ascend';
       racer.abilityGlowTimer = 1.5;
       racer.calloutKey = 'ability_trick_ascend';
     } else {
-      racer.calloutKey = 'air_trick';
+      racer.calloutKey = count >= 3 ? 'air_trick_x3' : count === 2 ? 'air_trick_x2' : 'air_trick';
     }
     racer.calloutTimer = 1.3;
     events.airTrickTriggered = true;
+    events.airTrickCount = count;
   }
 
   if (racer.airTrickTimer > 0) {
     racer.airTrickTimer = Math.max(0, racer.airTrickTimer - dt);
   }
 
-  // Turning & Lateral Dynamics
+  // Turning & Lateral Dynamics (True Manual Cornering Authority — zero auto-steer)
   const handlingFactor = (0.86 + racer.stats.handling * 0.045) * (ability === 'frost_carve' && racer.isDrifting ? 1.12 : 1.0);
   const frostSlipFix = ability === 'frost_carve' && mutator.gripMult < 1 ? (1 - mutator.gripMult) * 0.5 : 0;
   const gripFactor = Math.max(0.55, mutator.gripMult + frostSlipFix + spectrum.gripOffset);
@@ -420,29 +465,27 @@ export function stepRacerPhysics(params: {
   let targetYawRate = 0;
   if (!stunned && !racer.onShortcut) {
     if (racer.isDrifting) {
-      const driftSteerBias = racer.driftDir * 0.52 + steerInput * 0.36;
-      targetYawRate = driftSteerBias * 1.48 * handlingFactor;
+      const brakeTighten = input.brake > 0.15 ? 1.24 : 1.0;
+      const driftSteerBias = racer.driftDir * 0.58 + steerInput * 0.62;
+      targetYawRate = driftSteerBias * 1.90 * handlingFactor * brakeTighten;
     } else {
-      targetYawRate = steerInput * 1.25 * handlingFactor * airTurnScale;
+      targetYawRate = steerInput * 1.92 * handlingFactor * airTurnScale;
     }
   }
 
-  // Note: spline curvature (+ = left turn, - = right turn). Positive headingOffset turns right (increases d)
-  // Wait: let's verify! R is RIGHT (+X when T=-Z). So positive d is RIGHT.
-  // If steerInput > 0 (Steer RIGHT), headingOffset should move toward POSITIVE, increasing d via sin(headingOffset).
-  // When curve turns LEFT (curvature > 0), a straight-moving car drifts RIGHT (+d), so headingOffset increases relative to tangent by +curvature * v_s!
-  // Let's verify: if tangent rotates left by dTheta = +curvature * ds, a car holding fixed world yaw sees tangent move left, so headingOffset (carYaw - tangentYaw) becomes MORE RIGHT (+dTheta)!
-  const maxHeading = 0.72;
+  // Spline curvature (+ = left turn, - = right turn). Positive headingOffset turns right (+d).
+  // Without active manual steering/drifting, full spline curvature builds headingOffset and pushes straight into outer wall!
+  const maxHeading = 1.45;
   const forwardComp = Math.cos(racer.headingOffset);
-  const vsEstimate = racer.speed * forwardComp;
-  const roadFollowAssist = racer.isHuman && settings.steerAssist ? 0.35 : 0.0;
+  const arcMetric = Math.max(0.55, 1 + frame.curvature * racer.d);
+  const vsEstimate = (racer.speed * forwardComp) / arcMetric;
+  const curvatureCoupling = racer.isHuman && settings.steerAssist ? 0.52 : 1.0;
 
   racer.headingOffset += targetYawRate * dt;
-  // Track curvature naturally turns headingOffset unless compensated, damped gently by tire grip
-  racer.headingOffset += frame.curvature * vsEstimate * (0.28 / gripFactor) * dt;
-  // Lateral grip self-aligns heading slightly when not steering
-  if (Math.abs(steerInput) < 0.08 && !racer.isDrifting) {
-    racer.headingOffset *= Math.max(0, 1 - (2.8 + roadFollowAssist * 2.0) * gripFactor * dt);
+  racer.headingOffset += frame.curvature * vsEstimate * curvatureCoupling * dt;
+  // Gentle spline centering applies ONLY when steerAssist is explicitly enabled by human player
+  if (racer.isHuman && settings.steerAssist && Math.abs(steerInput) < 0.08 && !racer.isDrifting) {
+    racer.headingOffset *= Math.max(0, 1 - 1.35 * gripFactor * dt);
   }
   racer.headingOffset = Math.max(-maxHeading, Math.min(maxHeading, racer.headingOffset));
 
@@ -451,11 +494,13 @@ export function stepRacerPhysics(params: {
     mutator.windStrength > 0 && ability !== 'offroad_nomad'
       ? Math.sin(raceTimeSec * 1.35) * mutator.windStrength
       : 0;
+  const driftSlip = racer.isDrifting && !racer.isAirborne ? -racer.driftDir * (1.35 / gripFactor) : 0;
 
-  // Advance curvilinear (s, d)
+  // Advance curvilinear (s, d) using true Frenet arc-length metric
   const prevS = racer.s;
-  const ds = racer.speed * Math.cos(racer.headingOffset) * dt;
-  const dd = (racer.speed * Math.sin(racer.headingOffset) + windLateral) * dt;
+  const prevD = racer.d;
+  const ds = (racer.speed * Math.cos(racer.headingOffset) * dt) / arcMetric;
+  const dd = (racer.speed * Math.sin(racer.headingOffset) + windLateral + driftSlip) * dt;
 
   if (racer.onShortcut) {
     // Guide smoothly along Lap 3 shortcut chord toward scEndS
@@ -475,15 +520,22 @@ export function stepRacerPhysics(params: {
     racer.d += dd;
   }
 
-  // Hard outer track guardrail collision so karts physically cannot leave the arena
+  // Non-auto-turning outer guardrail impact: clamps position, bleeds cornering speed smoothly over dt, preserves manual exit angle
   const barrierLimit = halfWidth + TRACK_BARRIER_MARGIN;
   if (!racer.onShortcut && Math.abs(racer.d) > barrierLimit) {
     const side = Math.sign(racer.d);
+    const wasAtBarrier = Math.abs(prevD) >= barrierLimit - 0.08;
     racer.d = side * barrierLimit;
-    if (racer.headingOffset * side > -0.05) {
-      racer.headingOffset = -side * Math.max(0.14, Math.abs(racer.headingOffset) * 0.45);
+    if (racer.headingOffset * side > 0) {
+      const impactAngle = Math.abs(racer.headingOffset);
+      if (!wasAtBarrier && impactAngle > 0.14) {
+        racer.speed = Math.max(15, racer.speed * Math.max(0.58, 1 - Math.sin(impactAngle) * 0.36));
+      }
+      const wallDragRate = 0.95 + Math.sin(impactAngle) * 1.65;
+      racer.speed = Math.max(15, racer.speed - (18 + racer.speed * wallDragRate) * dt);
+      // Wall reaction damps normal heading angle toward parallel, NEVER auto-turns inward toward the corner!
+      racer.headingOffset = side * Math.max(0.04, impactAngle * Math.exp(-4.2 * dt));
     }
-    racer.speed = Math.max(12, racer.speed * 0.90);
     events.wallHit = true;
   }
 
@@ -545,16 +597,24 @@ export function stepRacerPhysics(params: {
         if (wasAirborne) {
           racer.suspensionDip = -0.28;
           events.landedFromJump = true;
-          // Landing bonus from Air Trick, Trick Ascend, or Pendaratan Mulus Lens
+          // Landing bonus from Multi-Trick chains, Trick Ascend, or Pendaratan Mulus Lens
           const hasSmoothLanding = racer.loadout.laju === 'pendaratan_mulus';
+          const tc = Math.max(1, racer.airTrickCount ?? (racer.airTrickUsed ? 1 : 0));
           if (racer.airTrickUsed || hasSmoothLanding) {
             const tierMult = hasSmoothLanding ? LENS_TIER_MULTIPLIER[racer.lensTiers.pendaratan_mulus] : 1.0;
-            const dur = (racer.airTrickUsed ? 0.9 : 0.65) * mutator.airTrickBoostMult * (hasSmoothLanding ? tierMult : 1.0);
-            const trickBaseStr = racer.airTrickUsed && ability === 'trick_ascend' ? 0.3 : 0.24;
+            const dur =
+              (racer.airTrickUsed ? 0.85 + (tc - 1) * 0.35 : 0.65) *
+              mutator.airTrickBoostMult *
+              (hasSmoothLanding ? tierMult : 1.0);
+            const trickBaseStr = racer.airTrickUsed
+              ? (ability === 'trick_ascend' ? 0.3 : 0.24) + (tc - 1) * 0.06
+              : 0.24;
             racer.boostTimer = Math.max(racer.boostTimer, dur);
             racer.boostStrength = Math.max(racer.boostStrength, trickBaseStr + spectrum.airTrickBonus * 0.25);
           }
           racer.airTrickUsed = false;
+          racer.airTrickCount = 0;
+          racer.airTrickCooldown = 0;
         }
         racer.rampPitch = (racer.rampPitch ?? 0) * Math.max(0, 1 - 14 * dt);
       } else if (racer.height > 0.35) {
@@ -606,13 +666,11 @@ export function stepRacerPhysics(params: {
   racer.totalProgress = (racer.finished ? totalLaps + 1 : racer.lap) * trackLen + racer.s;
 
   // Feature Checks (Boost Pads, Fragmen, Item Boxes, Hazards)
-  const currFrac = racer.s / trackLen;
-
   // Boost Pads (+22% duration with Beat Overdrive)
   for (const pad of track.def.boostPads) {
     const padD = pad.lateralFraction * halfWidth;
-    const fracDist = Math.abs(currFrac - pad.fraction);
-    if (fracDist < 0.012 && Math.abs(racer.d - padD) < 2.8 && racer.height < 1.2) {
+    const dsPad = Math.abs(signedDistanceDiff(racer.s, pad.fraction * trackLen, trackLen));
+    if (dsPad < 6.5 && Math.abs(racer.d - padD) < 3.0 && racer.height < 1.2) {
       const beatBonus = mutator.beatSyncBoost && (beatPhase < 0.25 || beatPhase > 0.75) ? 0.14 : 0;
       const dur =
         1.05 *
@@ -621,6 +679,7 @@ export function stepRacerPhysics(params: {
         (ability === 'beat_overdrive' ? 1.22 : 1.0);
       if (racer.boostTimer < 0.85) {
         events.boostPadHit = true;
+        addOverdrive(10);
       }
       if (ability === 'beat_overdrive') {
         racer.abilityGlowTimer = Math.max(racer.abilityGlowTimer ?? 0, 1.2);
@@ -649,6 +708,7 @@ export function stepRacerPhysics(params: {
       racer.fragmen = Math.min(30, racer.fragmen + 1);
       racer.scoreFragmen += 1;
       events.fragmenCollected += 1;
+      addOverdrive(3);
       if (ability === 'crystal_siphon') {
         const nextCount = (racer.siphonCounter ?? 0) + 1;
         if (nextCount >= 5) {
@@ -745,6 +805,9 @@ export function updateSlipstream(
         r.slipstreamCharge = 0;
         r.boostTimer = Math.max(r.boostTimer, r.abilityId === 'slipstream_surge' ? 1.6 : 1.4);
         r.boostStrength = Math.max(r.boostStrength, r.abilityId === 'slipstream_surge' ? 0.25 : 0.18);
+        if ((r.overdriveTimer ?? 0) <= 0) {
+          r.overdriveCharge = Math.min(100, (r.overdriveCharge ?? 0) + 14);
+        }
         if (r.abilityId === 'slipstream_surge') {
           r.abilityGlowTimer = 1.6;
           r.calloutKey = 'ability_slipstream_surge';
