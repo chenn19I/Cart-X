@@ -72,7 +72,7 @@ export function renderWarpdriftLogoSvg(): string {
       <!-- Sub-badge Checkered Accent -->
       <polygon points="62,38 258,38 252,49 56,49" fill="#0d1e68" stroke="#00ccff" stroke-width="1.2" />
       <polygon points="62,38 92,38 86,49 56,49" fill="url(#cw-gold)" />
-      <text x="172" y="46.2" text-anchor="middle" font-family="var(--font-display)" font-weight="800" font-style="italic" font-size="9.2" letter-spacing="2.6" fill="#ffffff">CROSSWORLDS // V0.9</text>
+      <text x="172" y="46.2" text-anchor="middle" font-family="var(--font-display)" font-weight="800" font-style="italic" font-size="9.2" letter-spacing="2.6" fill="#ffffff">CROSSWORLDS</text>
     </g>
   </svg>`;
 }
