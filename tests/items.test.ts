@@ -259,4 +259,42 @@ describe('Anti-Sandbagging Item System (PRD 7.3 & v0.3 Prism Burst)', () => {
     expect(magma.boostStrength).toBeGreaterThanOrEqual(0.18);
     expect(magma.calloutKey).toBe('ability_magma_armor');
   });
+
+  it('invokes stepProjectiles onHit callback on impact and prevents kait_tarik backward start-line wrap', () => {
+    const track = new TrackGeometryModel(TRACKS.lembah_prisma);
+    const projectiles: ActiveProjectile[] = [
+      {
+        id: 201,
+        kind: 'pelacak',
+        ownerId: 'atk',
+        fork: 'main',
+        s: 150,
+        d: 0,
+        height: 0.7,
+        speed: 80,
+        lateralSpeed: 0,
+        bouncesLeft: 0,
+        ttl: 3,
+        radius: 2.0,
+        isGiant: false,
+      },
+    ];
+    const attacker = makeRacer({ id: 'atk', s: 120 });
+    const victim = makeRacer({ id: 'vic', s: 151 });
+    const hits: { attackerId: string; victimId: string; outcome: string }[] = [];
+
+    const reflected = stepProjectiles(projectiles, [attacker, victim], track, 0.016, (hit) => {
+      hits.push({ attackerId: hit.attackerId, victimId: hit.victimId, outcome: hit.outcome });
+    });
+    expect(reflected).toBe(false);
+    expect(hits).toEqual([{ attackerId: 'atk', victimId: 'vic', outcome: 'stunned' }]);
+
+    // kait_tarik near s=1.0 must NOT wrap backwards past 0 to totalLength - 1.5!
+    const chaser = makeRacer({ id: 'ch', s: track.mainSpline.totalLength - 8, heldItem: 'kait_tarik' });
+    const nearLine = makeRacer({ id: 'nl', s: 1.0, d: 2 });
+    const nextProjId = { value: 300 };
+    useHeldItem(chaser, [chaser, nearLine], track, [], nextProjId);
+    expect(chaser.s).toBeGreaterThanOrEqual(0);
+    expect(chaser.s).toBeLessThan(3);
+  });
 });
