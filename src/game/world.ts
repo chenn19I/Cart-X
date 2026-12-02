@@ -25,7 +25,7 @@ import {
   createWaterMirrorMaterial,
   SharedRimUniforms,
 } from './shaders';
-import { ClosedSpline, SplineSample, TrackGeometryModel } from './spline';
+import { ClosedSpline, signedDistanceDiff, SplineSample, TrackGeometryModel } from './spline';
 import type { ActiveProjectile, DimensionId, ForkId, HazardInstance, QualityPreset } from './types';
 import { PrismParticlePool } from './vfx';
 
@@ -323,7 +323,7 @@ export class RaceWorld3D {
     this.scene = new THREE.Scene();
     const base = DIMENSIONS.base.palette;
     this.scene.background = this.currSky.clone();
-    this.scene.fog = new THREE.Fog(base.sky, 150, 580);
+    this.scene.fog = new THREE.Fog(base.sky, 260, 1280);
 
     this.rimUniforms = {
       uRimColor: { value: new THREE.Color(base.light) },
@@ -491,7 +491,7 @@ export class RaceWorld3D {
       }),
     };
 
-    const skyGeo = new THREE.SphereGeometry(560, 28, 18);
+    const skyGeo = new THREE.SphereGeometry(1750, 28, 18);
     this.persistentGeos.push(skyGeo);
     this.skyDome = new THREE.Mesh(skyGeo, this.mats.skyMat);
     this.scene.add(this.skyDome);
@@ -553,6 +553,14 @@ export class RaceWorld3D {
     return Object.keys(this.mats).length;
   }
 
+  isShowroomVisible(): boolean {
+    return this.showroomGroup.visible && this.showroomGroup.children.length > 0;
+  }
+
+  getTrackChildCount(): number {
+    return this.trackGroup.children.length;
+  }
+
   private buildClouds(): void {
     const cloudParts: THREE.BufferGeometry[] = [];
     const offsets: [number, number, number, number][] = [
@@ -572,13 +580,13 @@ export class RaceWorld3D {
     const cloudGeo = mergeColoredParts(cloudParts);
     this.persistentGeos.push(cloudGeo);
 
-    for (let i = 0; i < 14; i++) {
-      const ang = (i / 14) * Math.PI * 2;
-      const rad = 185 + (i % 3) * 70;
+    for (let i = 0; i < 26; i++) {
+      const ang = (i / 26) * Math.PI * 2;
+      const rad = 380 + (i % 4) * 190;
       const m = new THREE.Mesh(cloudGeo, this.mats.propMat);
-      m.position.set(Math.cos(ang) * rad, 88 + (i % 4) * 12, Math.sin(ang) * rad);
+      m.position.set(Math.cos(ang) * rad, 138 + (i % 4) * 20, Math.sin(ang) * rad);
       m.rotation.y = ang + 0.5;
-      m.scale.setScalar(0.95 + (i % 3) * 0.35);
+      m.scale.setScalar(2.1 + (i % 3) * 0.65);
       this.cloudGroup.add(m);
     }
   }
@@ -815,17 +823,17 @@ export class RaceWorld3D {
     const def = model.def;
 
     // Smooth vertex-colored vista terrain (compute vertex normals BEFORE converting to non-indexed!)
-    const groundGeo = new THREE.PlaneGeometry(1160, 1160, 48, 48);
+    const groundGeo = new THREE.PlaneGeometry(3600, 3600, 72, 72);
     groundGeo.rotateX(-Math.PI / 2);
     const idxPos = groundGeo.getAttribute('position');
     for (let i = 0; i < idxPos.count; i++) {
       const gx = idxPos.getX(i);
       const gz = idxPos.getZ(i);
       const dist = Math.hypot(gx, gz);
-      let rim = -4.8;
-      if (dist > 235) {
-        const ridge = Math.abs(Math.sin(gx * 0.024 + gz * 0.015)) * 28 + Math.cos(gz * 0.032) * 10;
-        rim = -4.8 + (dist - 235) * 0.22 + ridge;
+      let rim = -14.5;
+      if (dist > 1050) {
+        const ridge = Math.abs(Math.sin(gx * 0.008 + gz * 0.005)) * 52 + Math.cos(gz * 0.011) * 18;
+        rim = -14.5 + (dist - 1050) * 0.24 + ridge;
       }
       idxPos.setY(i, rim);
     }
@@ -856,11 +864,11 @@ export class RaceWorld3D {
     this.forkStartFrac = fStart;
     this.forkEndFrac = fEnd;
 
-    const segPre = createRoadSegmentGeometry(model.mainSpline, 0, fStart, 72, '#ff2a4d', '#ffffff');
-    const segPost = createRoadSegmentGeometry(model.mainSpline, fEnd, 1, 112, '#ff2a4d', '#ffffff');
-    const segMidMain = createRoadSegmentGeometry(model.mainSpline, fStart, fEnd, 80, '#ff2a4d', '#ffffff');
-    const segMidA = createRoadSegmentGeometry(model.forkASpline, fStart, fEnd, 80, '#00ccff', '#fdd600');
-    const segMidB = createRoadSegmentGeometry(model.forkBSpline, fStart, fEnd, 80, '#fdd600', '#1733a1');
+    const segPre = createRoadSegmentGeometry(model.mainSpline, 0, fStart, 180, '#ff2a4d', '#ffffff');
+    const segPost = createRoadSegmentGeometry(model.mainSpline, fEnd, 1, 280, '#ff2a4d', '#ffffff');
+    const segMidMain = createRoadSegmentGeometry(model.mainSpline, fStart, fEnd, 190, '#ff2a4d', '#ffffff');
+    const segMidA = createRoadSegmentGeometry(model.forkASpline, fStart, fEnd, 190, '#00ccff', '#fdd600');
+    const segMidB = createRoadSegmentGeometry(model.forkBSpline, fStart, fEnd, 190, '#fdd600', '#1733a1');
 
     for (const seg of [segPre, segPost, segMidMain, segMidA, segMidB]) {
       this.disposableGeos.push(seg.roadGeo, seg.seamGeo);
@@ -1155,7 +1163,7 @@ export class RaceWorld3D {
 
     const isClearOfTracks = (px: number, pz: number, clearance: number): boolean => {
       for (const sp of [model.mainSpline, model.forkASpline, model.forkBSpline]) {
-        for (let k = 0; k < sp.samples.length; k += 6) {
+        for (let k = 0; k < sp.samples.length; k += 14) {
           const s = sp.samples[k];
           if (Math.hypot(px - s.pos.x, pz - s.pos.z) < s.width * 0.5 + clearance) {
             return false;
@@ -1168,13 +1176,13 @@ export class RaceWorld3D {
     const mainLen = model.mainSpline.totalLength;
     const biome = model.def.biome;
 
-    // 1. Paddock Garages & Team Tents near Start/Finish straight
+    // 1. Paddock Garages, Team Tents, Championship Trophy & Race Banners near Start/Finish Straight
     for (const [sideIdx, side] of [-1, 1].entries()) {
       const sf = model.sampleFrame(20, 'main');
-      const lat = side * (sf.width * 0.5 + 16.5);
+      const lat = side * (sf.width * 0.5 + 17.5);
       const px = sf.pos.x + sf.right.x * lat;
       const pz = sf.pos.z + sf.right.z * lat;
-      if (isClearOfTracks(px, pz, 7.5)) {
+      if (isClearOfTracks(px, pz, 8.5)) {
         const garageInst = modelLibrary.cloneModel('props', 'garage_cc0', { enableAnimation: false });
         if (garageInst) {
           this.placeOnFrame(garageInst.root, sf, lat, 0);
@@ -1183,11 +1191,11 @@ export class RaceWorld3D {
         }
       }
 
-      const tf = model.sampleFrame(sideIdx === 0 ? mainLen - 22 : 42, 'main');
-      const tLat = side * (tf.width * 0.5 + 17.5);
+      const tf = model.sampleFrame(sideIdx === 0 ? mainLen - 28 : 48, 'main');
+      const tLat = side * (tf.width * 0.5 + 18.5);
       const tPx = tf.pos.x + tf.right.x * tLat;
       const tPz = tf.pos.z + tf.right.z * tLat;
-      if (isClearOfTracks(tPx, tPz, 8.0)) {
+      if (isClearOfTracks(tPx, tPz, 8.5)) {
         const tentsInst = modelLibrary.cloneModel('props', 'tents_cc0', { enableAnimation: false });
         if (tentsInst) {
           this.placeOnFrame(tentsInst.root, tf, tLat, 0);
@@ -1195,10 +1203,42 @@ export class RaceWorld3D {
           this.glbWorldGroup.add(tentsInst.root);
         }
       }
+
+      const bnrF = model.sampleFrame(sideIdx === 0 ? 14 : 62, 'main');
+      const bnrLat = side * (bnrF.width * 0.5 + 5.0);
+      const bnrInst = modelLibrary.cloneModel('props', 'banner_cc0', { enableAnimation: false });
+      if (bnrInst) {
+        this.placeOnFrame(bnrInst.root, bnrF, bnrLat, 0);
+        bnrInst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+        this.glbWorldGroup.add(bnrInst.root);
+      }
+    }
+
+    // Giant Golden Championship Trophy visible ahead of the starting grid (s = 44)
+    const trF = model.sampleFrame(44, 'main');
+    const trLat = -(trF.width * 0.5 + 15);
+    if (isClearOfTracks(trF.pos.x + trF.right.x * trLat, trF.pos.z + trF.right.z * trLat, 8)) {
+      const trInst = modelLibrary.cloneModel('props', 'trophy_cc0', { enableAnimation: false });
+      if (trInst) {
+        this.placeOnFrame(trInst.root, trF, trLat, 0);
+        this.glbWorldGroup.add(trInst.root);
+      }
+    }
+
+    // Overhead Sector CC0 Finish / Sector Arches along major straightaways
+    for (const aFrac of [0.15, 0.56, 0.90]) {
+      const af = model.mainSpline.sampleAtDistance(aFrac * mainLen);
+      const archInst = modelLibrary.cloneModel('props', aFrac > 0.5 ? 'wall_gate_cc0' : 'finish_arch_cc0', {
+        enableAnimation: false,
+      });
+      if (archInst) {
+        this.placeOnFrame(archInst.root, af, 0, 0);
+        this.glbWorldGroup.add(archInst.root);
+      }
     }
 
     // 2. CC0 Waving Circuit Flags lining Start Straight & Early Curves
-    for (const [fIdx, sPos] of [12, 32, 52, mainLen * 0.14].entries()) {
+    for (const [fIdx, sPos] of [12, 32, 52, 95, mainLen * 0.14, mainLen * 0.52, mainLen * 0.85].entries()) {
       const ff = model.sampleFrame(sPos, 'main');
       const side = fIdx % 2 === 0 ? -1 : 1;
       const fLat = side * (ff.width * 0.5 + 3.2);
@@ -1218,43 +1258,88 @@ export class RaceWorld3D {
       }
     }
 
-    // 3. Plaza Fountain Landmark near Turn 1 (clearance checked)
-    const pFrame = model.mainSpline.sampleAtDistance(0.20 * mainLen);
-    const pLat = pFrame.width * 0.5 + 22;
-    if (isClearOfTracks(pFrame.pos.x + pFrame.right.x * pLat, pFrame.pos.z + pFrame.right.z * pLat, 9)) {
-      const fInst = modelLibrary.cloneModel('props', 'fountain_cc0', { enableAnimation: false });
-      if (fInst) {
-        this.placeOnFrame(fInst.root, pFrame, pLat, biome === 'skyline' ? -2.0 : 0);
-        this.glbWorldGroup.add(fInst.root);
+    // 3. Multi-District CC0 Architecture, Plazas, Statues & Columns along 6km Circuit
+    const districtBuildings = ['building_a_cc0', 'building_b_cc0', 'building_c_cc0', 'building_d_cc0'];
+    const plazaProps = ['fountain_cc0', 'statue_cc0', 'column_cc0', 'tents_cc0'];
+    for (let i = 0; i < 42; i++) {
+      const frac = ((i + 0.4) / 42) * 0.94 + 0.03;
+      const pf = model.mainSpline.sampleAtDistance(frac * mainLen);
+      const side = i % 2 === 0 ? 1 : -1;
+      const lat = side * (pf.width * 0.5 + 24 + (i % 3) * 8);
+      const px = pf.pos.x + pf.right.x * lat;
+      const pz = pf.pos.z + pf.right.z * lat;
+      if (!isClearOfTracks(px, pz, 14)) continue;
+
+      const isUrban = biome === 'skyline' || biome === 'nusantara' || biome === 'astral' || i % 3 === 0;
+      const propId =
+        i % 5 === 0
+          ? plazaProps[(i / 5) % plazaProps.length]
+          : isUrban
+            ? districtBuildings[i % districtBuildings.length]
+            : biome === 'cavern' || biome === 'kaldera'
+              ? 'column_cc0'
+              : districtBuildings[i % districtBuildings.length];
+
+      const inst = modelLibrary.cloneModel('props', propId, { enableAnimation: false });
+      if (inst) {
+        const yOff = biome === 'skyline' ? -10 : -1.2;
+        this.placeOnFrame(inst.root, pf, lat, yOff);
+        inst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+        this.glbWorldGroup.add(inst.root);
       }
     }
 
-    // 4. CC0 Scenic Trees & Forest Clusters outside track guardrails
-    const treeCount = 12;
+    // 4. CC0 Scenic Groves, Tall Trees & Sanctuary Trees across Mega-Circuit
+    const treeProps =
+      biome === 'nusantara' || biome === 'reef'
+        ? ['forest_cc0', 'trees_tall_cc0', 'trees_cc0', 'arena_tree_cc0']
+        : ['trees_cc0', 'trees_tall_cc0', 'arena_tree_cc0'];
+    const treeCount = 38;
     for (let i = 0; i < treeCount; i++) {
-      const frac = ((i + 0.5) / treeCount) * 0.92;
+      const frac = ((i + 0.5) / treeCount) * 0.94 + 0.02;
       const tf = model.mainSpline.sampleAtDistance(frac * mainLen);
       const side = i % 2 === 0 ? 1 : -1;
-      const dist = tf.width * 0.5 + 19 + (i % 3) * 6;
+      const dist = tf.width * 0.5 + 20 + (i % 4) * 7;
       const px = tf.pos.x + tf.right.x * side * dist;
       const pz = tf.pos.z + tf.right.z * side * dist;
-      if (!isClearOfTracks(px, pz, 9)) continue;
-      const propId = biome === 'nusantara' || biome === 'reef' ? (i % 2 === 0 ? 'forest_cc0' : 'trees_cc0') : 'trees_cc0';
+      if (!isClearOfTracks(px, pz, 11)) continue;
+      const propId = treeProps[i % treeProps.length];
       const inst = modelLibrary.cloneModel('props', propId, { enableAnimation: false });
       if (inst) {
-        inst.root.position.set(px, biome === 'skyline' ? tf.pos.y - 8 : Math.max(-2.5, tf.pos.y - 1.5), pz);
+        inst.root.position.set(px, biome === 'skyline' ? tf.pos.y - 12 : Math.max(-14.5, tf.pos.y - 2.0), pz);
         inst.root.rotation.y = i * 1.37;
         this.glbWorldGroup.add(inst.root);
       }
     }
 
-    // 5. High Sky CC0 Clouds
-    for (let cIdx = 0; cIdx < 6; cIdx++) {
+    // 5. Animated Hovering CC0 Patrol Drones in Scenic Sectors
+    for (const [dIdx, dFrac] of [0.11, 0.29, 0.48, 0.66, 0.82].entries()) {
+      const df = model.mainSpline.sampleAtDistance(dFrac * mainLen);
+      const droneInst = modelLibrary.cloneModel('props', 'drone_cc0', { enableAnimation: false });
+      if (droneInst) {
+        const dSide = dIdx % 2 === 0 ? 1 : -1;
+        const dy = df.pos.y + 9.5 + (dIdx % 3) * 2.2;
+        droneInst.root.position.set(df.pos.x + df.right.x * dSide * 11, dy, df.pos.z + df.right.z * dSide * 11);
+        this.glbWorldGroup.add(droneInst.root);
+        this.animatedWorldNodes.push({
+          mesh: droneInst.root,
+          mode: 'bob',
+          baseY: dy,
+          speed: 2.4,
+          phase: dIdx * 1.4,
+          isGlbProp: true,
+        });
+      }
+    }
+
+    // 6. High Sky CC0 Clouds Spanning Mega-Arena
+    for (let cIdx = 0; cIdx < 14; cIdx++) {
       const cInst = modelLibrary.cloneModel('props', 'cloud_cc0', { enableAnimation: false });
       if (cInst) {
-        const ang = (cIdx / 6) * Math.PI * 2 + 0.35;
-        const rad = 175 + (cIdx % 3) * 35;
-        cInst.root.position.set(Math.cos(ang) * rad, 95 + (cIdx % 3) * 14, Math.sin(ang) * rad);
+        const ang = (cIdx / 14) * Math.PI * 2 + 0.35;
+        const rad = 420 + (cIdx % 4) * 145;
+        cInst.root.position.set(Math.cos(ang) * rad, 148 + (cIdx % 4) * 20, Math.sin(ang) * rad);
+        cInst.root.scale.multiplyScalar(1.85);
         cInst.root.rotation.y = ang;
         this.glbWorldGroup.add(cInst.root);
       }
@@ -1310,8 +1395,11 @@ export class RaceWorld3D {
         const stripCol = i % 2 === 0 ? cA : cB;
 
         for (const side of [-1, 1]) {
-          // Leave opening into Lap-3 shortcut portal mouth
-          if (side === scSide && f0 >= sc.startFraction - 0.022 && f0 <= sc.startFraction + 0.022) {
+          // Leave opening into Lap-3 shortcut portal mouth (~22m clear)
+          if (
+            side === scSide &&
+            Math.abs(signedDistanceDiff(f0 * spline.totalLength, sc.startFraction * spline.totalLength, spline.totalLength)) <= 22
+          ) {
             continue;
           }
           const d0 = side * (s0.width * 0.5 + 1.32);
@@ -1376,18 +1464,17 @@ export class RaceWorld3D {
       }
     };
 
-    addSpan(this.trackGroup, model.mainSpline, 0, fStart, 54, '#e11d48', '#f8fafc', '#00ccff');
-    addSpan(this.trackGroup, model.mainSpline, fEnd, 1, 84, '#e11d48', '#f8fafc', '#00ccff');
-    addSpan(this.mainMiddleGroup, model.mainSpline, fStart, fEnd, 60, '#e11d48', '#f8fafc', '#00ccff');
-    addSpan(this.forkAMiddleGroup, model.forkASpline, fStart, fEnd, 60, '#00a3ff', '#fdd600', '#fdd600');
-    addSpan(this.forkBMiddleGroup, model.forkBSpline, fStart, fEnd, 60, '#fdd600', '#1d4ed8', '#fb2669');
+    addSpan(this.trackGroup, model.mainSpline, 0, fStart, 140, '#e11d48', '#f8fafc', '#00ccff');
+    addSpan(this.trackGroup, model.mainSpline, fEnd, 1, 220, '#e11d48', '#f8fafc', '#00ccff');
+    addSpan(this.mainMiddleGroup, model.mainSpline, fStart, fEnd, 150, '#e11d48', '#f8fafc', '#00ccff');
+    addSpan(this.forkAMiddleGroup, model.forkASpline, fStart, fEnd, 150, '#00a3ff', '#fdd600', '#fdd600');
+    addSpan(this.forkBMiddleGroup, model.forkBSpline, fStart, fEnd, 150, '#fdd600', '#1d4ed8', '#fb2669');
   }
 
   private buildNpcsAndAccessories(model: TrackGeometryModel): void {
     const mainLen = model.mainSpline.totalLength;
 
-    // 1. Cheering Spectator NPCs in Start-Straight Grandstands (s = 20, both sides)
-    const standFrame = model.sampleFrame(20, 'main');
+    // 1. Cheering Spectator NPCs in 3 Sector Grandstands (start straight + 2 vista sectors)
     const jerseyCols = ['#fb2669', '#00ccff', '#fdd600', '#22c55e', '#f97316', '#f8fafc'];
     const specGeo = mergeColoredParts([
       transformedWorldPart(new THREE.CapsuleGeometry(0.24, 0.34, 6, 10), '#ffffff', 0, 0.35, 0),
@@ -1397,30 +1484,34 @@ export class RaceWorld3D {
     ]);
     this.disposableGeos.push(specGeo);
 
-    const specCount = 48;
+    const standPositions = [20, mainLen * 0.36, mainLen * 0.74];
+    const specCount = 48 * standPositions.length;
     const specInst = new THREE.InstancedMesh(specGeo, this.mats.fabricMat, specCount);
     const dummy = new THREE.Object3D();
     const specCol = new THREE.Color();
     let idx = 0;
-    for (const side of [-1, 1]) {
-      for (let row = 0; row < 2; row++) {
-        for (let seat = 0; seat < 12; seat++) {
-          const along = -6.6 + seat * 1.2;
-          const lat = side * (standFrame.width * 0.5 + 3.4 + row * 1.35);
-          const elev = 1.9 + row * 1.5;
-          dummy.position.set(
-            standFrame.pos.x + standFrame.right.x * lat + standFrame.tangent.x * along,
-            standFrame.pos.y + elev,
-            standFrame.pos.z + standFrame.right.z * lat + standFrame.tangent.z * along,
-          );
-          const yaw = Math.atan2(-standFrame.tangent.x, -standFrame.tangent.z);
-          dummy.rotation.set(0, yaw + (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5), 0);
-          dummy.scale.setScalar(0.92 + (seat % 3) * 0.08);
-          dummy.updateMatrix();
-          specInst.setMatrixAt(idx, dummy.matrix);
-          specCol.set(jerseyCols[(seat + row * 2 + (side > 0 ? 1 : 0)) % jerseyCols.length]);
-          specInst.setColorAt(idx, specCol);
-          idx++;
+    for (const sPos of standPositions) {
+      const standFrame = model.sampleFrame(sPos, 'main');
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 2; row++) {
+          for (let seat = 0; seat < 12; seat++) {
+            const along = -6.6 + seat * 1.2;
+            const lat = side * (standFrame.width * 0.5 + 3.4 + row * 1.35);
+            const elev = 1.9 + row * 1.5;
+            dummy.position.set(
+              standFrame.pos.x + standFrame.right.x * lat + standFrame.tangent.x * along,
+              standFrame.pos.y + elev,
+              standFrame.pos.z + standFrame.right.z * lat + standFrame.tangent.z * along,
+            );
+            const yaw = Math.atan2(-standFrame.tangent.x, -standFrame.tangent.z);
+            dummy.rotation.set(0, yaw + (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5), 0);
+            dummy.scale.setScalar(0.92 + (seat % 3) * 0.08);
+            dummy.updateMatrix();
+            specInst.setMatrixAt(idx, dummy.matrix);
+            specCol.set(jerseyCols[(seat + row * 2 + (side > 0 ? 1 : 0)) % jerseyCols.length]);
+            specInst.setColorAt(idx, specCol);
+            idx++;
+          }
         }
       }
     }
@@ -1429,7 +1520,7 @@ export class RaceWorld3D {
     this.trackGroup.add(specInst);
     this.animatedWorldNodes.push({ mesh: specInst, mode: 'cheer', baseY: 0, speed: 6.5, phase: 0 });
 
-    // 2. Animated Flag Marshal NPCs near Start Straight & Turn 1
+    // 2. Animated Flag Marshal NPCs around track sectors
     const marshalBodyGeo = mergeColoredParts([
       transformedWorldPart(new THREE.BoxGeometry(1.4, 0.9, 1.4), '#112275', 0, 0.45, 0),
       transformedWorldPart(new THREE.CapsuleGeometry(0.22, 0.42, 6, 10), '#fdd600', 0, 1.28, 0),
@@ -1442,7 +1533,7 @@ export class RaceWorld3D {
     ]);
     this.disposableGeos.push(marshalBodyGeo, flagGeo);
 
-    for (const [mIdx, mFrac] of [0.048, 0.165, 0.74].entries()) {
+    for (const [mIdx, mFrac] of [0.022, 0.14, 0.32, 0.54, 0.72, 0.88].entries()) {
       const mf = model.mainSpline.sampleAtDistance(mFrac * mainLen);
       const mSide = mIdx % 2 === 0 ? 1 : -1;
       const mg = new THREE.Group();
@@ -1462,7 +1553,7 @@ export class RaceWorld3D {
       transformedWorldPart(new THREE.ConeGeometry(0.50, 1.35, 4), '#fdd600', 0, 3.65, -0.65, Math.PI * 0.5, 0, Math.PI * 0.25),
     ]);
     this.disposableGeos.push(pennantPoleGeo);
-    for (const ps of [8, 16, 28, 40, 56]) {
+    for (const ps of [8, 16, 28, 40, 56, 76]) {
       const pf = model.sampleFrame(ps, 'main');
       for (const side of [-1, 1]) {
         const pm = new THREE.Mesh(pennantPoleGeo, this.mats.fabricMat);
@@ -1473,33 +1564,33 @@ export class RaceWorld3D {
 
     // 4. Orbiting CrossWorlds Broadcast Blimps / Airships + Camera Drones
     const blimpHullGeo = mergeColoredParts([
-      transformedWorldPart(new THREE.CapsuleGeometry(3.8, 13.0, 10, 20), '#f8fafc', 0, 0, 0, Math.PI / 2, 0, 0),
-      transformedWorldPart(new THREE.BoxGeometry(1.4, 1.6, 5.4), '#1733a1', 0, -4.1, 0),
-      transformedWorldPart(new THREE.BoxGeometry(0.32, 3.8, 3.2), '#fb2669', 0, 2.2, 6.2),
-      transformedWorldPart(new THREE.BoxGeometry(4.4, 0.32, 3.0), '#fb2669', 0, 0, 6.2),
+      transformedWorldPart(new THREE.CapsuleGeometry(4.4, 15.0, 10, 20), '#f8fafc', 0, 0, 0, Math.PI / 2, 0, 0),
+      transformedWorldPart(new THREE.BoxGeometry(1.6, 1.8, 6.0), '#1733a1', 0, -4.7, 0),
+      transformedWorldPart(new THREE.BoxGeometry(0.35, 4.2, 3.6), '#fb2669', 0, 2.5, 7.0),
+      transformedWorldPart(new THREE.BoxGeometry(5.0, 0.35, 3.4), '#fb2669', 0, 0, 7.0),
     ]);
     const blimpLedGeo = mergeColoredParts([
-      transformedWorldPart(new THREE.TorusGeometry(4.0, 0.24, 10, 28), '#00ccff', 0, 0, 0, 0, 0, 0, 1.85),
-      transformedWorldPart(new THREE.TorusGeometry(4.0, 0.20, 10, 28), '#fdd600', 0, 0, -2.8, 0, 0, 0, 1.85),
+      transformedWorldPart(new THREE.TorusGeometry(4.6, 0.26, 10, 28), '#00ccff', 0, 0, 0, 0, 0, 0, 1.85),
+      transformedWorldPart(new THREE.TorusGeometry(4.6, 0.22, 10, 28), '#fdd600', 0, 0, -3.2, 0, 0, 0, 1.85),
     ]);
     this.disposableGeos.push(blimpHullGeo, blimpLedGeo);
 
-    for (let bIdx = 0; bIdx < 2; bIdx++) {
+    for (let bIdx = 0; bIdx < 4; bIdx++) {
       const blimp = new THREE.Group();
       blimp.add(new THREE.Mesh(blimpHullGeo, this.mats.propMat), new THREE.Mesh(blimpLedGeo, this.mats.ledGlowMat));
-      const baseY = 58 + bIdx * 16;
+      const baseY = 98 + (bIdx % 2) * 24;
       blimp.position.set(0, baseY, 0);
       this.trackGroup.add(blimp);
       this.animatedWorldNodes.push({
         mesh: blimp,
         mode: 'orbit',
         baseY,
-        speed: 0.14 + bIdx * 0.05,
-        phase: bIdx * Math.PI,
+        speed: 0.08 + bIdx * 0.025,
+        phase: (bIdx / 4) * Math.PI * 2,
       });
     }
 
-    // Hovering Broadcast Camera Drones near Start Gate & First Glider Ramp
+    // Hovering Broadcast Camera Drones along mega-circuit
     const droneBodyGeo = mergeColoredParts([
       transformedWorldPart(new THREE.SphereGeometry(0.75, 14, 10), '#0f172a', 0, 0, 0),
       transformedWorldPart(new THREE.TorusGeometry(1.35, 0.09, 8, 22), '#cbd7eb', 0, 0.12, 0, Math.PI / 2, 0, 0),
@@ -1509,11 +1600,11 @@ export class RaceWorld3D {
       transformedWorldPart(new THREE.TorusGeometry(1.38, 0.04, 6, 22), '#00ccff', 0, 0.15, 0, Math.PI / 2, 0, 0, 1.8),
     ]);
     this.disposableGeos.push(droneBodyGeo, droneLedGeo);
-    for (const [dIdx, dFrac] of [0.025, 0.092, 0.37].entries()) {
+    for (const [dIdx, dFrac] of [0.012, 0.09, 0.21, 0.35, 0.49, 0.64, 0.79, 0.92].entries()) {
       const df = model.mainSpline.sampleAtDistance(dFrac * mainLen);
       const dg = new THREE.Group();
       dg.add(new THREE.Mesh(droneBodyGeo, this.mats.propMat), new THREE.Mesh(droneLedGeo, this.mats.ledGlowMat));
-      const dSide = dIdx === 1 ? -1 : 1;
+      const dSide = dIdx % 2 === 1 ? -1 : 1;
       const dy = df.pos.y + 8.5 + (dIdx % 2) * 2.5;
       dg.position.set(df.pos.x + df.right.x * dSide * 9.5, dy, df.pos.z + df.right.z * dSide * 9.5);
       this.trackGroup.add(dg);
@@ -1523,14 +1614,14 @@ export class RaceWorld3D {
 
   private buildViaductPillars(spline: ClosedSpline): void {
     const pillarGeo = mergeColoredParts([
-      transformedWorldPart(new THREE.CylinderGeometry(1.25, 1.85, 34, 14), '#17285e', 0, -17, 0),
-      transformedWorldPart(new THREE.BoxGeometry(5.8, 1.3, 2.8), '#263e85', 0, -1.6, 0),
+      transformedWorldPart(new THREE.CylinderGeometry(1.4, 2.2, 76, 12), '#17285e', 0, -38, 0),
+      transformedWorldPart(new THREE.BoxGeometry(6.4, 1.4, 3.0), '#263e85', 0, -1.6, 0),
     ]);
     this.disposableGeos.push(pillarGeo);
 
     const spots: THREE.Object3D[] = [];
-    const stepFrac = 0.032;
-    for (let f = 0.04; f < 0.96; f += stepFrac) {
+    const stepFrac = 55 / Math.max(100, spline.totalLength);
+    for (let f = 0.02; f < 0.98; f += stepFrac) {
       const s = spline.sampleAtDistance(f * spline.totalLength);
       if (s.pos.y > 2.2) {
         const d = new THREE.Object3D();
@@ -1566,7 +1657,7 @@ export class RaceWorld3D {
 
     for (let i = 0; i < samples.length; i += 10) {
       const s = samples[i];
-      if (Math.abs(s.curvature) < 0.015) continue;
+      if (Math.abs(s.curvature) < 0.008) continue;
       const side = Math.sign(s.curvature);
       const dist = s.width * 0.5 + 1.9;
       dummy.position.set(
@@ -1604,8 +1695,8 @@ export class RaceWorld3D {
 
     const matrices: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 24; i++) {
-      const frac = i / 24;
+    for (let i = 0; i < 96; i++) {
+      const frac = i / 96;
       const f = model.mainSpline.sampleAtDistance(frac * model.mainSpline.totalLength);
       const side = i % 2 === 0 ? 1 : -1;
       const dist = f.width * 0.5 + 1.55;
@@ -1694,7 +1785,7 @@ export class RaceWorld3D {
 
     this.trackGroup.add(gateGroup);
 
-    // Tiered Start-Straight Spectator Grandstands (s = 20)
+    // Tiered Spectator Grandstands (s = 20 and two scenic sector bleachers)
     const standGeo = mergeColoredParts([
       transformedWorldPart(new THREE.BoxGeometry(3.8, 2.2, 16), '#0d1a52', 0, 1.1, 0),
       transformedWorldPart(new THREE.BoxGeometry(2.8, 3.8, 15.6), '#1733a1', 0.6, 2.8, 0),
@@ -1704,13 +1795,16 @@ export class RaceWorld3D {
     ]);
     const standGlowGeo = bakeEmissiveColor(new THREE.BoxGeometry(0.24, 0.22, 15.8).translate(-1.95, 2.1, 0), '#00ccff', 1.5);
     this.disposableGeos.push(standGeo, standGlowGeo);
-    const standFrame = model.sampleFrame(20, 'main');
-    for (const side of [-1, 1]) {
-      const sg = new THREE.Group();
-      sg.add(new THREE.Mesh(standGeo, this.mats.propMat), new THREE.Mesh(standGlowGeo, this.mats.ledGlowMat));
-      this.placeOnFrame(sg, standFrame, side * (standFrame.width * 0.5 + 4.4), 0);
-      if (side < 0) sg.rotateY(Math.PI);
-      this.trackGroup.add(sg);
+    const mainLen = model.mainSpline.totalLength;
+    for (const sPos of [20, mainLen * 0.36, mainLen * 0.74]) {
+      const standFrame = model.sampleFrame(sPos, 'main');
+      for (const side of [-1, 1]) {
+        const sg = new THREE.Group();
+        sg.add(new THREE.Mesh(standGeo, this.mats.propMat), new THREE.Mesh(standGlowGeo, this.mats.ledGlowMat));
+        this.placeOnFrame(sg, standFrame, side * (standFrame.width * 0.5 + 4.4), 0);
+        if (side < 0) sg.rotateY(Math.PI);
+        this.trackGroup.add(sg);
+      }
     }
 
     // Trackside Course Jumbotron Billboards at s = 48 showing course key art
@@ -1874,7 +1968,7 @@ export class RaceWorld3D {
     const archGeo = mergeColoredParts(archParts);
     this.disposableGeos.push(archGeo);
 
-    for (const frac of [0.18, 0.42, 0.67, 0.88]) {
+    for (const frac of [0.08, 0.16, 0.24, 0.32, 0.40, 0.48, 0.56, 0.64, 0.72, 0.80, 0.88, 0.95]) {
       const f = model.mainSpline.sampleAtDistance(frac * model.mainSpline.totalLength);
       const m = new THREE.Mesh(archGeo, this.mats.propMat);
       m.castShadow = true;
@@ -1884,32 +1978,32 @@ export class RaceWorld3D {
 
     // 2. Centerpieces & Dynamic Animated Landmarks
     if (biome === 'kaldera' || biome === 'cavern' || biome === 'reef') {
-      const cx = biome === 'cavern' ? 118 : -115;
-      const cz = biome === 'cavern' ? -25 : -15;
-      const lakeRad = biome === 'reef' ? 320 : 190;
+      const cx = biome === 'cavern' ? 240 : -220;
+      const cz = biome === 'cavern' ? -45 : -30;
+      const lakeRad = biome === 'reef' ? 860 : 460;
       const lakeGeo = new THREE.CircleGeometry(lakeRad, 44);
       lakeGeo.rotateX(-Math.PI / 2);
       this.disposableGeos.push(lakeGeo);
       const lakeMesh = new THREE.Mesh(lakeGeo, this.mats.waterMat);
-      lakeMesh.position.set(cx, biome === 'cavern' ? -1.8 : biome === 'reef' ? -1.6 : -1.2, cz);
+      lakeMesh.position.set(cx, biome === 'cavern' ? -13.5 : biome === 'reef' ? -2.2 : -2.0, cz);
       this.trackGroup.add(lakeMesh);
 
       const islandParts =
         biome === 'cavern'
           ? [
-              transformedWorldPart(new THREE.CylinderGeometry(8, 12, 4, 14), '#261f3a', 0, 0, 0),
-              transformedWorldPart(new THREE.ConeGeometry(4.2, 16, 7), '#00ccff', 0, 9.5, 0),
-              transformedWorldPart(new THREE.ConeGeometry(2.6, 11, 7), '#fb2669', 4.5, 6.2, 2.2, 0, 0, -0.22),
+              transformedWorldPart(new THREE.CylinderGeometry(16, 24, 8, 14), '#261f3a', 0, 0, 0),
+              transformedWorldPart(new THREE.ConeGeometry(8.5, 32, 7), '#00ccff', 0, 19, 0),
+              transformedWorldPart(new THREE.ConeGeometry(5.2, 22, 7), '#fb2669', 9.0, 12.4, 4.4, 0, 0, -0.22),
             ]
           : biome === 'reef'
             ? [
-                transformedWorldPart(new THREE.CylinderGeometry(10, 14, 3.6, 18), '#f0e2ca', 0, 0, 0),
-                transformedWorldPart(new THREE.CylinderGeometry(2.4, 3.4, 15, 16), '#fdd600', 0, 8.5, 0),
-                transformedWorldPart(new THREE.SphereGeometry(2.4, 16, 12), '#00ccff', 0, 18.2, 0),
+                transformedWorldPart(new THREE.CylinderGeometry(18, 26, 7, 18), '#f0e2ca', 0, 0, 0),
+                transformedWorldPart(new THREE.CylinderGeometry(4.5, 6.2, 28, 16), '#fdd600', 0, 16, 0),
+                transformedWorldPart(new THREE.SphereGeometry(4.5, 16, 12), '#00ccff', 0, 34, 0),
               ]
             : [
-                transformedWorldPart(new THREE.CylinderGeometry(9, 13, 4, 14), '#2b2433', 0, 0, 0),
-                transformedWorldPart(new THREE.OctahedronGeometry(4.5, 0), '#ff6a33', 0, 9.5, 0),
+                transformedWorldPart(new THREE.CylinderGeometry(18, 26, 8, 14), '#2b2433', 0, 0, 0),
+                transformedWorldPart(new THREE.OctahedronGeometry(9.0, 0), '#ff6a33', 0, 19, 0),
               ];
       const islandGeo = mergeColoredParts(islandParts);
       this.disposableGeos.push(islandGeo);
@@ -1917,78 +2011,78 @@ export class RaceWorld3D {
       island.position.set(cx, 0, cz);
       this.trackGroup.add(island);
       if (biome === 'reef') {
-        const beaconGeo = bakeEmissiveColor(new THREE.SphereGeometry(2.5, 16, 12), '#fff8e0', 1.85);
+        const beaconGeo = bakeEmissiveColor(new THREE.SphereGeometry(4.5, 16, 12), '#fff8e0', 1.85);
         const beamGeo = mergeColoredParts([
-          transformedWorldPart(new THREE.ConeGeometry(4.2, 26, 14, 1, true), '#fff8e0', 13, 0, 0, 0, 0, Math.PI / 2),
-          transformedWorldPart(new THREE.ConeGeometry(4.2, 26, 14, 1, true), '#00ccff', -13, 0, 0, 0, 0, -Math.PI / 2),
+          transformedWorldPart(new THREE.ConeGeometry(7.2, 48, 14, 1, true), '#fff8e0', 24, 0, 0, 0, 0, Math.PI / 2),
+          transformedWorldPart(new THREE.ConeGeometry(7.2, 48, 14, 1, true), '#00ccff', -24, 0, 0, 0, 0, -Math.PI / 2),
         ]);
         this.disposableGeos.push(beaconGeo, beamGeo);
         const beaconGroup = new THREE.Group();
-        beaconGroup.position.set(cx, 19.8, cz);
+        beaconGroup.position.set(cx, 36, cz);
         beaconGroup.add(new THREE.Mesh(beaconGeo, this.mats.ledGlowMat));
         beaconGroup.add(new THREE.Mesh(beamGeo, this.mats.shieldMat));
         this.trackGroup.add(beaconGroup);
-        this.animatedWorldNodes.push({ mesh: beaconGroup, mode: 'spinY', baseY: 19.8, speed: 1.4, phase: 0 });
+        this.animatedWorldNodes.push({ mesh: beaconGroup, mode: 'spinY', baseY: 36, speed: 1.4, phase: 0 });
       } else {
         this.animatedWorldNodes.push({ mesh: island, mode: 'spinY', baseY: 0, speed: 0.35, phase: 0 });
         if (biome === 'kaldera') {
-          const magmaShardGeo = bakeEmissiveColor(new THREE.OctahedronGeometry(2.1, 0), '#ff5436', 1.8);
+          const magmaShardGeo = bakeEmissiveColor(new THREE.OctahedronGeometry(4.2, 0), '#ff5436', 1.8);
           this.disposableGeos.push(magmaShardGeo);
           for (let k = 0; k < 4; k++) {
             const ang = (k / 4) * Math.PI * 2;
             const ms = new THREE.Mesh(magmaShardGeo, this.mats.ledGlowMat);
-            const sy = 10 + (k % 2) * 3;
-            ms.position.set(cx + Math.cos(ang) * 14, sy, cz + Math.sin(ang) * 14);
+            const sy = 20 + (k % 2) * 6;
+            ms.position.set(cx + Math.cos(ang) * 26, sy, cz + Math.sin(ang) * 26);
             this.trackGroup.add(ms);
             this.animatedWorldNodes.push({ mesh: ms, mode: 'bob', baseY: sy, speed: 1.9, phase: k * 1.4 });
           }
         }
       }
     } else if (biome === 'nusantara') {
-      // Glowing Nusantara Sky-Lanterns & Floating Golden Rings along valley
+      // Glowing Nusantara Sky-Lanterns along valley
       const lanternGeo = mergeColoredParts([
         transformedWorldPart(new THREE.CylinderGeometry(1.4, 1.0, 2.4, 12), '#fe8d00', 0, 0, 0, 0, 0, 0, 1.5),
         transformedWorldPart(new THREE.SphereGeometry(0.85, 12, 10), '#fff6d1', 0, -0.4, 0, 0, 0, 0, 1.8),
       ]);
       this.disposableGeos.push(lanternGeo);
-      for (let i = 0; i < 16; i++) {
-        const f = model.mainSpline.sampleAtDistance((i / 16) * model.mainSpline.totalLength);
+      for (let i = 0; i < 42; i++) {
+        const f = model.mainSpline.sampleAtDistance((i / 42) * model.mainSpline.totalLength);
         const side = i % 2 === 0 ? 1 : -1;
         const m = new THREE.Mesh(lanternGeo, this.mats.flameMat);
-        const ly = f.pos.y + 10 + (i % 4) * 3.5;
-        m.position.set(f.pos.x + f.right.x * side * 22, ly, f.pos.z + f.right.z * side * 22);
+        const ly = f.pos.y + 12 + (i % 4) * 3.5;
+        m.position.set(f.pos.x + f.right.x * side * 24, ly, f.pos.z + f.right.z * side * 24);
         this.trackGroup.add(m);
         this.animatedWorldNodes.push({ mesh: m, mode: 'bob', baseY: ly, speed: 1.4, phase: i * 0.9 });
       }
     } else if (biome === 'skyline') {
-      const skyRingGeo = bakeEmissiveColor(new THREE.TorusGeometry(24, 0.55, 12, 36), '#00ccff', 1.6);
+      const skyRingGeo = bakeEmissiveColor(new THREE.TorusGeometry(28, 0.65, 12, 36), '#00ccff', 1.6);
       this.disposableGeos.push(skyRingGeo);
-      for (const [idx, frac] of [0.15, 0.56, 0.84].entries()) {
+      for (const [idx, frac] of [0.12, 0.34, 0.56, 0.78, 0.92].entries()) {
         const f = model.mainSpline.sampleAtDistance(frac * model.mainSpline.totalLength);
         const ring = new THREE.Mesh(skyRingGeo, this.mats.ledGlowMat);
-        this.placeOnFrame(ring, f, 0, 4.5);
+        this.placeOnFrame(ring, f, 0, 5.5);
         this.trackGroup.add(ring);
         this.animatedWorldNodes.push({ mesh: ring, mode: 'spinY', baseY: ring.position.y, speed: 0.9, phase: idx });
       }
     } else if (biome === 'astral') {
       // Celestial Ringed Exoplanet + 3-Axis Golden Armillary Spheres
       const planetGeo = mergeColoredParts([
-        transformedWorldPart(new THREE.SphereGeometry(12, 24, 18), '#262e7a', 0, 0, 0),
-        transformedWorldPart(new THREE.TorusGeometry(20, 1.15, 12, 42), '#fdd600', 0, 0, 0, Math.PI * 0.42, 0.25, 0),
+        transformedWorldPart(new THREE.SphereGeometry(24, 24, 18), '#262e7a', 0, 0, 0),
+        transformedWorldPart(new THREE.TorusGeometry(40, 2.2, 12, 42), '#fdd600', 0, 0, 0, Math.PI * 0.42, 0.25, 0),
       ]);
       this.disposableGeos.push(planetGeo);
       const planet = new THREE.Mesh(planetGeo, this.mats.propMat);
-      planet.position.set(128, 76, -32);
+      planet.position.set(320, 145, -110);
       this.trackGroup.add(planet);
-      this.animatedWorldNodes.push({ mesh: planet, mode: 'spinY', baseY: 76, speed: 0.22, phase: 0 });
+      this.animatedWorldNodes.push({ mesh: planet, mode: 'spinY', baseY: 145, speed: 0.22, phase: 0 });
 
-      const armillaryRadii = [32, 42, 52];
+      const armillaryRadii = [64, 84, 104];
       for (let i = 0; i < armillaryRadii.length; i++) {
-        const ringGeo = new THREE.TorusGeometry(armillaryRadii[i], 0.65, 12, 44);
+        const ringGeo = new THREE.TorusGeometry(armillaryRadii[i], 1.25, 12, 44);
         this.disposableGeos.push(ringGeo);
         const ring = new THREE.Mesh(ringGeo, i === 1 ? this.mats.chromeMat : this.mats.seamMat);
-        const ry = 76;
-        ring.position.set(128, ry, -32);
+        const ry = 145;
+        ring.position.set(320, ry, -110);
         ring.rotation.set(0.35 + i * 0.42, i * 0.6, 0.25);
         this.trackGroup.add(ring);
         this.animatedWorldNodes.push({ mesh: ring, mode: 'spinXYZ', baseY: ry, speed: 0.28 + i * 0.14, phase: i * 1.1 });
@@ -2053,23 +2147,23 @@ export class RaceWorld3D {
 
     const monoMatrices: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 56; i++) {
-      const frac = i / 56;
+    for (let i = 0; i < 160; i++) {
+      const frac = i / 160;
       const sample = model.mainSpline.sampleAtDistance(frac * model.mainSpline.totalLength);
       const side = i % 2 === 0 ? 1 : -1;
-      const dist = sample.width * 0.5 + 24 + (i % 3) * 14;
+      const dist = sample.width * 0.5 + 26 + (i % 4) * 16;
       let px = sample.pos.x + sample.right.x * side * dist;
       let pz = sample.pos.z + sample.right.z * side * dist;
-      if (!isClearOfTracks(px, pz, 11)) {
+      if (!isClearOfTracks(px, pz, 14)) {
         px = sample.pos.x - sample.right.x * side * dist;
         pz = sample.pos.z - sample.right.z * side * dist;
-        if (!isClearOfTracks(px, pz, 11)) continue;
+        if (!isClearOfTracks(px, pz, 14)) continue;
       }
-      const baseY = biome === 'skyline' ? sample.pos.y - 12 : Math.max(-3.5, sample.pos.y - 3.5);
+      const baseY = biome === 'skyline' ? sample.pos.y - 16 : Math.max(-14.5, sample.pos.y - 4.0);
       dummy.position.set(px, baseY, pz);
       dummy.rotation.y = i * 1.13;
-      const scale = 0.8 + (i % 4) * 0.35;
-      dummy.scale.set(scale, scale * (1 + (i % 2) * 0.32), scale);
+      const scale = 0.9 + (i % 4) * 0.38;
+      dummy.scale.set(scale, scale * (1 + (i % 2) * 0.35), scale);
       dummy.updateMatrix();
       monoMatrices.push(dummy.matrix.clone());
     }
@@ -2123,25 +2217,25 @@ export class RaceWorld3D {
     this.disposableGeos.push(secondaryGeo);
 
     const secMatrices: THREE.Matrix4[] = [];
-    for (let i = 0; i < 84; i++) {
-      const frac = (i + 0.35) / 84;
+    for (let i = 0; i < 240; i++) {
+      const frac = (i + 0.35) / 240;
       const sample = model.mainSpline.sampleAtDistance(frac * model.mainSpline.totalLength);
       const side = i % 2 === 0 ? -1 : 1;
-      const dist = sample.width * 0.5 + 16 + (i % 4) * 8;
+      const dist = sample.width * 0.5 + 17 + (i % 5) * 9;
       let px = sample.pos.x + sample.right.x * side * dist;
       let pz = sample.pos.z + sample.right.z * side * dist;
-      if (!isClearOfTracks(px, pz, 8.5)) {
+      if (!isClearOfTracks(px, pz, 10)) {
         px = sample.pos.x - sample.right.x * side * dist;
         pz = sample.pos.z - sample.right.z * side * dist;
-        if (!isClearOfTracks(px, pz, 8.5)) continue;
+        if (!isClearOfTracks(px, pz, 10)) continue;
       }
       const posY =
         biome === 'skyline' || biome === 'astral'
           ? sample.pos.y + 4 + ((i % 3) - 1) * 5
-          : Math.max(-3.5, sample.pos.y - 2.6);
+          : Math.max(-14.5, sample.pos.y - 2.6);
       dummy.position.set(px, posY, pz);
       dummy.rotation.y = i * 2.17;
-      dummy.scale.setScalar(0.85 + (i % 3) * 0.25);
+      dummy.scale.setScalar(0.88 + (i % 3) * 0.28);
       dummy.updateMatrix();
       secMatrices.push(dummy.matrix.clone());
     }
@@ -2406,6 +2500,7 @@ export class RaceWorld3D {
     if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.copy(this.currSky);
     }
+    this.skyDome.position.copy(cameraPos);
 
     this.mats.skyMat.uniforms.uHorizon.value.copy(this.currSky);
     this.mats.skyMat.uniforms.uTop.value.copy(this.currSkyTop);
@@ -2497,9 +2592,9 @@ export class RaceWorld3D {
       } else if (node.mode === 'orbit') {
         const ang = timeSec * node.speed + node.phase;
         node.mesh.position.set(
-          Math.cos(ang) * 112,
-          node.baseY + Math.sin(timeSec * 0.8 + node.phase) * 3.5,
-          Math.sin(ang) * 112,
+          Math.cos(ang) * 420,
+          node.baseY + Math.sin(timeSec * 0.8 + node.phase) * 5.5,
+          Math.sin(ang) * 420,
         );
         node.mesh.rotation.y = -ang;
       }
