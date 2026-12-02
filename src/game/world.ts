@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD_ART_ASSETS } from '../data/assets';
 import { DIMENSIONS } from '../data/dimensions';
 import { bakeEmissiveColor, bakeVertexColor, mergeColoredParts, SharedSceneMaterials } from './meshes';
+import { modelLibrary, safeDisposeObject } from './modelLoader';
 import { RAMP_HALF_WIDTH, RAMP_LENGTH, RAMP_LIP_HEIGHT } from './physics';
 import {
   createAmbientParticlesMaterial,
@@ -199,11 +200,13 @@ function createRoadSegmentGeometry(
 }
 
 interface ForkAnchoredMeta {
-  group: THREE.Object3D;
+  group: THREE.Group;
   fraction: number;
   lateralOffset: number;
   heightOffset: number;
   inForkZone: boolean;
+  procMesh?: THREE.Mesh;
+  glbSlot?: THREE.Group;
 }
 
 interface HazardVisualNode {
@@ -219,6 +222,7 @@ interface ItemBoxVisualNode {
   group: THREE.Group;
   outerCube: THREE.Mesh;
   innerCore: THREE.Mesh;
+  glbSlot: THREE.Group;
   fraction: number;
   lateralOffset: number;
   inForkZone: boolean;
@@ -237,6 +241,7 @@ interface AnimatedWorldNode {
   baseY: number;
   speed: number;
   phase: number;
+  isGlbProp?: boolean;
 }
 
 const _tSky = new THREE.Color();
@@ -279,6 +284,7 @@ export class RaceWorld3D {
   private forkAMiddleGroup = new THREE.Group();
   private forkBMiddleGroup = new THREE.Group();
   private shortcutGroup = new THREE.Group();
+  private glbWorldGroup = new THREE.Group();
   private showroomHalos: THREE.Object3D[] = [];
   private gatePillar: THREE.Mesh | null = null;
   private gateCrystal: THREE.Mesh | null = null;
@@ -626,6 +632,7 @@ export class RaceWorld3D {
 
   clearTrack(): void {
     this.trackGroup.clear();
+    this.glbWorldGroup.clear();
     this.showroomGroup.clear();
     this.showroomHalos = [];
     this.animatedWorldNodes = [];
@@ -635,6 +642,7 @@ export class RaceWorld3D {
     this.forkAMiddleGroup = new THREE.Group();
     this.forkBMiddleGroup = new THREE.Group();
     this.shortcutGroup = new THREE.Group();
+    this.glbWorldGroup = new THREE.Group();
     this.itemBoxNodes = [];
     this.fragmenNodes = [];
     this.hazardNodes = [];
@@ -648,11 +656,7 @@ export class RaceWorld3D {
 
     for (const grp of this.projectileMeshes.values()) {
       this.scene.remove(grp);
-      grp.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          (child as THREE.Mesh).geometry.dispose();
-        }
-      });
+      safeDisposeObject(grp);
     }
     this.projectileMeshes.clear();
 
@@ -1029,13 +1033,15 @@ export class RaceWorld3D {
       const outerCube = new THREE.Mesh(outerBoxGeo, this.mats.propMat);
       outerCube.castShadow = false;
       const innerCore = new THREE.Mesh(innerBoxCoreGeo, this.mats.ledGlowMat);
-      grp.add(outerCube, innerCore);
+      const glbSlot = new THREE.Group();
+      grp.add(outerCube, innerCore, glbSlot);
       this.placeOnFrame(grp, f, latOff, 1.35);
 
       this.itemBoxNodes.push({
         group: grp,
         outerCube,
         innerCore,
+        glbSlot,
         fraction: frac,
         lateralOffset: latOff,
         inForkZone: frac >= fStart && frac <= fEnd,
@@ -1056,7 +1062,9 @@ export class RaceWorld3D {
       const latOff = frag.lateralFraction !== undefined ? frag.lateralFraction * (f.width * 0.5) : frag.d;
 
       const grp = new THREE.Group();
-      grp.add(new THREE.Mesh(fragCombinedGeo, this.mats.ledGlowMat));
+      const procMesh = new THREE.Mesh(fragCombinedGeo, this.mats.ledGlowMat);
+      const glbSlot = new THREE.Group();
+      grp.add(procMesh, glbSlot);
       this.placeOnFrame(grp, f, latOff, 1.15);
 
       this.fragmenNodes.push({
@@ -1065,6 +1073,8 @@ export class RaceWorld3D {
         lateralOffset: latOff,
         heightOffset: 1.15,
         inForkZone: frac >= fStart && frac <= fEnd,
+        procMesh,
+        glbSlot,
       });
       this.trackGroup.add(grp);
     }
@@ -1107,6 +1117,148 @@ export class RaceWorld3D {
 
     this.buildBiomeLandmarks(model);
     this.buildNpcsAndAccessories(model);
+    this.trackGroup.add(this.glbWorldGroup);
+    this.refreshGlbWorldModels();
+  }
+
+  /**
+   * Hydrates item boxes, Fragmen coins, and CC0 trackside props from loaded GLB templates.
+   */
+  refreshGlbWorldModels(): void {
+    const model = this.currentTrackModel;
+    if (!model) return;
+
+    for (let i = 0; i < this.itemBoxNodes.length; i++) {
+      const node = this.itemBoxNodes[i];
+      if (node.glbSlot.children.length === 0) {
+        const inst = modelLibrary.cloneModel('items', 'item_box', { enableAnimation: false });
+        if (inst) {
+          node.glbSlot.add(inst.root);
+          node.outerCube.visible = false;
+        }
+      }
+    }
+
+    for (let i = 0; i < this.fragmenNodes.length; i++) {
+      const node = this.fragmenNodes[i];
+      if (node.glbSlot && node.glbSlot.children.length === 0) {
+        const inst = modelLibrary.cloneModel('items', 'fragmen_ring', { enableAnimation: false });
+        if (inst) {
+          node.glbSlot.add(inst.root);
+          if (node.procMesh) node.procMesh.visible = false;
+        }
+      }
+    }
+
+    this.animatedWorldNodes = this.animatedWorldNodes.filter((n) => !n.isGlbProp);
+    this.glbWorldGroup.clear();
+
+    const isClearOfTracks = (px: number, pz: number, clearance: number): boolean => {
+      for (const sp of [model.mainSpline, model.forkASpline, model.forkBSpline]) {
+        for (let k = 0; k < sp.samples.length; k += 6) {
+          const s = sp.samples[k];
+          if (Math.hypot(px - s.pos.x, pz - s.pos.z) < s.width * 0.5 + clearance) {
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+
+    const mainLen = model.mainSpline.totalLength;
+    const biome = model.def.biome;
+
+    // 1. Paddock Garages & Team Tents near Start/Finish straight
+    for (const [sideIdx, side] of [-1, 1].entries()) {
+      const sf = model.sampleFrame(20, 'main');
+      const lat = side * (sf.width * 0.5 + 16.5);
+      const px = sf.pos.x + sf.right.x * lat;
+      const pz = sf.pos.z + sf.right.z * lat;
+      if (isClearOfTracks(px, pz, 7.5)) {
+        const garageInst = modelLibrary.cloneModel('props', 'garage_cc0', { enableAnimation: false });
+        if (garageInst) {
+          this.placeOnFrame(garageInst.root, sf, lat, 0);
+          garageInst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+          this.glbWorldGroup.add(garageInst.root);
+        }
+      }
+
+      const tf = model.sampleFrame(sideIdx === 0 ? mainLen - 22 : 42, 'main');
+      const tLat = side * (tf.width * 0.5 + 17.5);
+      const tPx = tf.pos.x + tf.right.x * tLat;
+      const tPz = tf.pos.z + tf.right.z * tLat;
+      if (isClearOfTracks(tPx, tPz, 8.0)) {
+        const tentsInst = modelLibrary.cloneModel('props', 'tents_cc0', { enableAnimation: false });
+        if (tentsInst) {
+          this.placeOnFrame(tentsInst.root, tf, tLat, 0);
+          tentsInst.root.rotateY(side > 0 ? Math.PI : 0);
+          this.glbWorldGroup.add(tentsInst.root);
+        }
+      }
+    }
+
+    // 2. CC0 Waving Circuit Flags lining Start Straight & Early Curves
+    for (const [fIdx, sPos] of [12, 32, 52, mainLen * 0.14].entries()) {
+      const ff = model.sampleFrame(sPos, 'main');
+      const side = fIdx % 2 === 0 ? -1 : 1;
+      const fLat = side * (ff.width * 0.5 + 3.2);
+      const inst = modelLibrary.cloneModel('props', 'flag_cc0', { enableAnimation: false });
+      if (inst) {
+        this.placeOnFrame(inst.root, ff, fLat, 0);
+        inst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+        this.glbWorldGroup.add(inst.root);
+        this.animatedWorldNodes.push({
+          mesh: inst.root,
+          mode: 'wave',
+          baseY: ff.pos.y,
+          speed: 3.4,
+          phase: fIdx * 1.1,
+          isGlbProp: true,
+        });
+      }
+    }
+
+    // 3. Plaza Fountain Landmark near Turn 1 (clearance checked)
+    const pFrame = model.mainSpline.sampleAtDistance(0.20 * mainLen);
+    const pLat = pFrame.width * 0.5 + 22;
+    if (isClearOfTracks(pFrame.pos.x + pFrame.right.x * pLat, pFrame.pos.z + pFrame.right.z * pLat, 9)) {
+      const fInst = modelLibrary.cloneModel('props', 'fountain_cc0', { enableAnimation: false });
+      if (fInst) {
+        this.placeOnFrame(fInst.root, pFrame, pLat, biome === 'skyline' ? -2.0 : 0);
+        this.glbWorldGroup.add(fInst.root);
+      }
+    }
+
+    // 4. CC0 Scenic Trees & Forest Clusters outside track guardrails
+    const treeCount = 12;
+    for (let i = 0; i < treeCount; i++) {
+      const frac = ((i + 0.5) / treeCount) * 0.92;
+      const tf = model.mainSpline.sampleAtDistance(frac * mainLen);
+      const side = i % 2 === 0 ? 1 : -1;
+      const dist = tf.width * 0.5 + 19 + (i % 3) * 6;
+      const px = tf.pos.x + tf.right.x * side * dist;
+      const pz = tf.pos.z + tf.right.z * side * dist;
+      if (!isClearOfTracks(px, pz, 9)) continue;
+      const propId = biome === 'nusantara' || biome === 'reef' ? (i % 2 === 0 ? 'forest_cc0' : 'trees_cc0') : 'trees_cc0';
+      const inst = modelLibrary.cloneModel('props', propId, { enableAnimation: false });
+      if (inst) {
+        inst.root.position.set(px, biome === 'skyline' ? tf.pos.y - 8 : Math.max(-2.5, tf.pos.y - 1.5), pz);
+        inst.root.rotation.y = i * 1.37;
+        this.glbWorldGroup.add(inst.root);
+      }
+    }
+
+    // 5. High Sky CC0 Clouds
+    for (let cIdx = 0; cIdx < 6; cIdx++) {
+      const cInst = modelLibrary.cloneModel('props', 'cloud_cc0', { enableAnimation: false });
+      if (cInst) {
+        const ang = (cIdx / 6) * Math.PI * 2 + 0.35;
+        const rad = 175 + (cIdx % 3) * 35;
+        cInst.root.position.set(Math.cos(ang) * rad, 95 + (cIdx % 3) * 14, Math.sin(ang) * rad);
+        cInst.root.rotation.y = ang;
+        this.glbWorldGroup.add(cInst.root);
+      }
+    }
   }
 
   private buildTrackGuardrails(model: TrackGeometryModel, fStart: number, fEnd: number): void {
@@ -2357,6 +2509,12 @@ export class RaceWorld3D {
 
   private buildProjectileVisual(p: ActiveProjectile): THREE.Group {
     const grp = new THREE.Group();
+    const glbItem = modelLibrary.cloneModel('items', p.kind, { enableAnimation: false });
+    if (glbItem) {
+      if (p.isGiant) glbItem.root.scale.setScalar(1.85);
+      grp.add(glbItem.root);
+      return grp;
+    }
     if (p.kind === 'pelacak') {
       const s = p.isGiant ? 1.85 : 1.0;
       const body = mergeColoredParts([
@@ -2417,6 +2575,8 @@ export class RaceWorld3D {
       if (active) {
         node.outerCube.rotation.y = timeSec * 1.6 + i;
         node.outerCube.rotation.x = Math.sin(timeSec * 1.4 + i) * 0.25;
+        node.glbSlot.rotation.y = timeSec * 1.6 + i;
+        node.glbSlot.rotation.x = Math.sin(timeSec * 1.4 + i) * 0.22;
         node.innerCore.rotation.y = -timeSec * 2.8 - i;
       }
     }
@@ -2464,11 +2624,7 @@ export class RaceWorld3D {
     for (const [id, grp] of this.projectileMeshes.entries()) {
       if (!activeIds.has(id)) {
         this.scene.remove(grp);
-        grp.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            (child as THREE.Mesh).geometry.dispose();
-          }
-        });
+        safeDisposeObject(grp);
         this.projectileMeshes.delete(id);
       }
     }
