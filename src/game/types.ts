@@ -251,6 +251,7 @@ export interface TrackFeatureZone {
   fraction: number;
   lateralFraction: number; // -0.7 .. +0.7 of halfWidth
   lengthFraction?: number;
+  isGlider?: boolean;
 }
 
 export interface ShortcutBridgeDef {
@@ -392,6 +393,7 @@ export interface RacerState {
   lastLapDeltaSec?: number | null;
   lapDeltaTimer?: number;
   suspensionDip?: number;
+  rampPitch?: number;
   isBraking?: boolean;
   abilityGlowTimer?: number;
   siphonCounter?: number;
