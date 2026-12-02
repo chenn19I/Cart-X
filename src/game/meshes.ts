@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHARACTERS, DEFAULT_VEHICLE_RIG, resolveRigColors } from '../data/characters';
+import {
+  DEFAULT_CC0_CHARACTER_MODELS,
+  DEFAULT_CC0_KART_MODELS,
+  DEFAULT_CC0_TIRE_MODELS,
+} from '../data/cc0Defaults';
 import { DEFAULT_VEHICLE_ID, VEHICLES } from '../data/vehicles';
 import { ModelAssetLibrary } from './modelLoader';
 import type { CharacterId, RacerState, VehicleId, VehicleRig, WheelPartId, WingPartId } from './types';
@@ -1386,33 +1391,33 @@ export function createKartVisual(
         vis.mixers = Object.values(mixes).filter((m): m is THREE.AnimationMixer => Boolean(m));
       };
 
-      // 1. Driver / Character GLB Slot (keeps procedural animated mascots unless overridden)
+      // 1. Driver / Character GLB Slot (defaults to animated CC0 pilots; keeps procedural mascot while loading)
       const charOv = lib.getOverride('character');
-      const charKey = charOv ?? 'procedural';
+      const targetCharId = charOv ?? DEFAULT_CC0_CHARACTER_MODELS[charId] ?? charId;
+      const charKey = `glb:${targetCharId}`;
       if (vis.appliedKeys.character !== charKey) {
         driverGlbSlot.clear();
         mixes.character?.stopAllAction();
         delete mixes.character;
-        if (charOv) {
-          const inst = lib.cloneModel('characters', charOv, { enableAnimation: true });
-          if (inst) {
-            driverGlbSlot.add(inst.root);
-            if (inst.mixer) mixes.character = inst.mixer;
-            driverProceduralGroup.visible = false;
-            vis.appliedKeys.character = charKey;
-          } else {
-            driverProceduralGroup.visible = true;
-          }
+        const inst = lib.cloneModel('characters', targetCharId, {
+          enableAnimation: true,
+          preferredClipNames: ['drive', 'sit', 'idle'],
+        });
+        if (inst) {
+          driverGlbSlot.add(inst.root);
+          if (inst.mixer) mixes.character = inst.mixer;
+          driverProceduralGroup.visible = false;
+          vis.appliedKeys.character = charKey;
         } else {
           driverProceduralGroup.visible = true;
-          vis.appliedKeys.character = charKey;
         }
       }
 
-      // 2. Kart Chassis GLB Slot (uses loaded GLB unless custom trim palette applies to un-overridden kart)
+      // 2. Kart Chassis GLB Slot (defaults to curated CC0 racing chassis; procedural mesh while loading)
       const kartOv = lib.getOverride('kart');
-      const useKartGlb = Boolean(kartOv) || rig.trim === 'signature';
-      const kartKey = useKartGlb ? `glb:${kartOv ?? resolvedVehicleId}` : 'procedural';
+      const mountSpec = DEFAULT_CC0_KART_MODELS[resolvedVehicleId];
+      const targetKartId = kartOv ?? mountSpec?.modelId ?? resolvedVehicleId;
+      const kartKey = `glb:${targetKartId}`;
       if (vis.appliedKeys.kart !== kartKey) {
         chassisGlbSlot.clear();
         vis.integratedFrontWheels = [];
@@ -1422,36 +1427,54 @@ export function createKartVisual(
         mixes.kart?.stopAllAction();
         delete mixes.kart;
 
-        if (useKartGlb) {
-          const targetKartId = kartOv ?? resolvedVehicleId;
-          const inst = lib.cloneModel('karts', targetKartId, { enableAnimation: true });
-          if (inst) {
-            chassisGlbSlot.add(inst.root);
-            if (inst.mixer) mixes.kart = inst.mixer;
+        const inst = lib.cloneModel('karts', targetKartId, { enableAnimation: true });
+        if (inst) {
+          // Hide built-in driver node on kart-oo* models so the selectable pilot sits cleanly
+          const builtInChar = inst.root.getObjectByName('character');
+          if (builtInChar) builtInChar.visible = false;
 
-            const wfL = inst.root.getObjectByName('wheel-front-left');
-            const wfR = inst.root.getObjectByName('wheel-front-right');
-            const wbL = inst.root.getObjectByName('wheel-back-left');
-            const wbR = inst.root.getObjectByName('wheel-back-right');
-            const wfSingle = inst.root.getObjectByName('wheel-front');
-            const wbSingle = inst.root.getObjectByName('wheel-back');
-            const forkNode = inst.root.getObjectByName('fork') ?? null;
+          chassisGlbSlot.add(inst.root);
+          if (inst.mixer) mixes.kart = inst.mixer;
 
-            for (const n of [wfL, wfR, wfSingle]) {
-              if (n) vis.integratedFrontWheels.push(n);
-            }
-            for (const n of [wbL, wbR, wbSingle]) {
-              if (n) vis.integratedBackWheels.push(n);
-            }
-            vis.integratedFork = forkNode;
-            vis.hasIntegratedGlbWheels =
-              vis.integratedFrontWheels.length > 0 || vis.integratedBackWheels.length > 0;
+          const frontNames = [
+            'wheel-front-left',
+            'wheel-front-right',
+            'wheel-fl',
+            'wheel-fr',
+            'wheelFrontLeft',
+            'wheelFrontRight',
+            'wheel-front',
+          ];
+          const backNames = [
+            'wheel-back-left',
+            'wheel-back-right',
+            'wheel-bl',
+            'wheel-br',
+            'wheelBackLeft',
+            'wheelBackRight',
+            'wheel-back',
+          ];
+          for (const wn of frontNames) {
+            const node = inst.root.getObjectByName(wn);
+            if (node) vis.integratedFrontWheels.push(node);
+          }
+          for (const wn of backNames) {
+            const node = inst.root.getObjectByName(wn);
+            if (node) vis.integratedBackWheels.push(node);
+          }
+          vis.integratedFork = inst.root.getObjectByName('fork') ?? null;
+          vis.hasIntegratedGlbWheels =
+            vis.integratedFrontWheels.length > 0 || vis.integratedBackWheels.length > 0;
 
-            const isAltCc0 = Boolean(inst.template.entry.isAlternateCc0 || inst.template.entry.isLocal);
-            chassisProceduralGroup.visible = false;
-            canopyMesh.visible = false;
-            steeringWheel.visible = !isAltCc0;
-            coreMesh.visible = !isAltCc0;
+          const isAltCc0 = Boolean(inst.template.entry.isAlternateCc0 || inst.template.entry.isLocal);
+          chassisProceduralGroup.visible = false;
+          canopyMesh.visible = false;
+          steeringWheel.visible = !isAltCc0;
+          coreMesh.visible = !isAltCc0;
+
+          if (kartOv) {
+            driverGroup.visible = true;
+            driverGlbSlot.scale.setScalar(1);
             if (targetKartId.includes('motorcycle')) {
               vis.driverBaseY = 0.90;
               driverGroup.position.set(0, 0.90, 0.08);
@@ -1462,45 +1485,47 @@ export function createKartVisual(
               vis.driverBaseY = 0.86;
               driverGroup.position.set(0, 0.86, 0.14);
             }
-            vis.appliedKeys.kart = kartKey;
+          } else if (mountSpec) {
+            driverGroup.visible = !mountSpec.hideDriver;
+            vis.driverBaseY = mountSpec.driverPos[1];
+            driverGroup.position.set(mountSpec.driverPos[0], mountSpec.driverPos[1], mountSpec.driverPos[2]);
+            driverGlbSlot.scale.setScalar(mountSpec.driverScale);
           } else {
-            chassisProceduralGroup.visible = true;
-            canopyMesh.visible = true;
-            steeringWheel.visible = true;
-            coreMesh.visible = true;
+            driverGroup.visible = true;
+            driverGlbSlot.scale.setScalar(1);
+            vis.driverBaseY = 0.86;
+            driverGroup.position.set(0, 0.86, 0.14);
           }
+          vis.appliedKeys.kart = kartKey;
         } else {
           chassisProceduralGroup.visible = true;
           canopyMesh.visible = true;
           steeringWheel.visible = true;
           coreMesh.visible = true;
+          driverGroup.visible = true;
+          driverGlbSlot.scale.setScalar(1);
           vis.driverBaseY = 0.86;
           driverGroup.position.set(0, 0.86, 0.14);
-          vis.appliedKeys.kart = kartKey;
         }
       }
 
-      // Sync external vs integrated wheel visibility
+      // Sync external vs integrated / hover-craft wheel visibility
+      const hideWheels = vis.hasIntegratedGlbWheels || vis.appliedKeys.kart.endsWith('quantumnova');
       for (let i = 0; i < wheels.length; i++) {
-        wheels[i].visible = !vis.hasIntegratedGlbWheels;
+        wheels[i].visible = !hideWheels;
       }
 
       // 3. Tires GLB Slot
       const tireOv = lib.getOverride('tire');
-      const useTireGlb = Boolean(tireOv) || rig.trim === 'signature';
-      const tireKey = vis.hasIntegratedGlbWheels
-        ? 'integrated'
-        : useTireGlb
-          ? `glb:${tireOv ?? rig.wheels}`
-          : 'procedural';
+      const targetTireId = tireOv ?? DEFAULT_CC0_TIRE_MODELS[rig.wheels] ?? rig.wheels;
+      const tireKey = hideWheels ? 'integrated' : `glb:${targetTireId}`;
       if (vis.appliedKeys.tire !== tireKey) {
         for (let i = 0; i < wheelGlbSlots.length; i++) {
           wheelGlbSlots[i].clear();
         }
-        if (vis.hasIntegratedGlbWheels) {
+        if (hideWheels) {
           vis.appliedKeys.tire = tireKey;
-        } else if (useTireGlb) {
-          const targetTireId = tireOv ?? rig.wheels;
+        } else {
           let attachedAll = true;
           for (let i = 0; i < wheelGlbSlots.length; i++) {
             const inst = lib.cloneModel('tires', targetTireId, { enableAnimation: false });
@@ -1515,11 +1540,6 @@ export function createKartVisual(
           if (attachedAll) {
             vis.appliedKeys.tire = tireKey;
           }
-        } else {
-          for (let i = 0; i < wheelProceduralNodes.length; i++) {
-            wheelProceduralNodes[i].visible = true;
-          }
-          vis.appliedKeys.tire = tireKey;
         }
       }
 
