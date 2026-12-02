@@ -26,7 +26,7 @@ describe('Modular 3D Model Library & GLB Manifest', () => {
     expect(fs.existsSync(MANIFEST_PATH)).toBe(true);
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')) as ModelManifest;
     expect(manifest.totalModels).toBe(manifest.models.length);
-    expect(manifest.models.length).toBeGreaterThanOrEqual(66);
+    expect(manifest.models.length).toBeGreaterThanOrEqual(106);
 
     const byCat = new Map<string, Set<string>>();
     for (const m of manifest.models) {
@@ -55,6 +55,16 @@ describe('Modular 3D Model Library & GLB Manifest', () => {
     expect(byCat.get('props')!.has('trophy_cc0')).toBe(true);
     expect(byCat.get('props')!.has('drone_cc0')).toBe(true);
     expect(byCat.get('props')!.has('finish_arch_cc0')).toBe(true);
+    expect(byCat.get('characters')!.has('cc0_pilot_ratri')).toBe(true);
+    expect(byCat.get('karts')!.has('cc0_kart_dawnblade')).toBe(true);
+    expect(byCat.get('karts')!.has('cc0_kart_quantumnova')).toBe(true);
+    expect(byCat.get('tires')!.has('cc0_wheel_racing')).toBe(true);
+    expect(byCat.get('items')!.has('cc0_item_coin_gold')).toBe(true);
+    expect(byCat.get('props')!.has('grandstand_covered_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('pits_garage_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('racing_billboard_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('space_crystal_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('space_dish_cc0')).toBe(true);
   });
 
   it('verifies every GLB file and rendered PNG thumbnail exists on disk with valid binary magic headers and embedded images', () => {
