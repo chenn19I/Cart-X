@@ -259,6 +259,20 @@ try {
     ['forest_cc0', 'Trackside Forest Cluster (CC0)', 2.2, [0, 0, 0], 'Kenney Starter Kit Racing'],
     ['fountain_cc0', 'Grand Plaza Fountain (CC0)', 13.0, [0, 0, 0], 'Kenney Starter Kit City Builder'],
     ['cloud_cc0', 'Skyline Cloud Mass (CC0)', 14.0, [0, -7.0, 0], 'Kenney Starter Kit 3D Platformer'],
+    ['building_a_cc0', 'District Tower A (CC0)', 13.0, [0, 0, 0], 'Kenney Starter Kit City Builder'],
+    ['building_b_cc0', 'District Tower B (CC0)', 14.0, [0, 0, 0], 'Kenney Starter Kit City Builder'],
+    ['building_c_cc0', 'Commercial Block C (CC0)', 14.5, [0, 0, 0], 'Kenney Starter Kit City Builder'],
+    ['building_d_cc0', 'Metro Pavilion D (CC0)', 13.5, [0, 0, 0], 'Kenney Starter Kit City Builder'],
+    ['trees_tall_cc0', 'Tall Woodland Grove (CC0)', 11.5, [0, 0, 0], 'Kenney Starter Kit City Builder'],
+    ['lightposts_cc0', 'Boulevard Lightposts (CC0)', 8.5, [0, 0, 0], 'Kenney Starter Kit City Builder'],
+    ['banner_cc0', 'Arena Pennant Banner (CC0)', 4.8, [0, 0, 0], 'Kenney Starter Kit Basic Scene'],
+    ['column_cc0', 'Grand Citadel Column (CC0)', 9.0, [0, 0, 0], 'Kenney Starter Kit Basic Scene'],
+    ['statue_cc0', 'Victory Monument Statue (CC0)', 7.5, [0, 0, 0], 'Kenney Starter Kit Basic Scene'],
+    ['trophy_cc0', 'Grand Prix Trophy Monument (CC0)', 5.2, [0, 0, 0], 'Kenney Starter Kit Basic Scene'],
+    ['wall_gate_cc0', 'Fortress Sector Gate (CC0)', 11.5, [0, 0, 0], 'Kenney Starter Kit Basic Scene'],
+    ['arena_tree_cc0', 'Sanctuary Tree (CC0)', 7.5, [0, 0, 0], 'Kenney Starter Kit Basic Scene'],
+    ['drone_cc0', 'Broadcast Recon Drone (CC0)', 2.2, [0, 0, 0], 'Kenney Starter Kit FPS'],
+    ['finish_arch_cc0', 'Circuit Sector Arch (CC0)', 1.85, [0, 0, 0], 'Kenney Starter Kit Racing'],
   ];
   for (const [id, name, scale, offset, source] of cc0Props) {
     const file = `props/${id}.glb`;
@@ -304,7 +318,7 @@ try {
   Object.values(mats).forEach((m) => m?.dispose?.());
 
   const manifest = {
-    version: '1.1.0',
+    version: '1.2.0',
     generatedAt: new Date().toISOString(),
     totalModels: manifestItems.length,
     models: manifestItems,
