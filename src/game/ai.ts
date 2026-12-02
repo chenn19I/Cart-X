@@ -30,23 +30,23 @@ export function computeAiInput(params: {
   const spline = track.getSpline(racer.activeFork);
   const trackLen = spline.totalLength;
   const currSample = spline.sampleAtDistance(racer.s);
-  const lookAhead = spline.sampleAtDistance(racer.s + 24);
+  const lookAheadNear = spline.sampleAtDistance(racer.s + 26);
+  const lookAheadFar = spline.sampleAtDistance(racer.s + 68);
   const halfW = currSample.width * 0.5;
 
   // Periodic lane variation per lap/segment
   racer.aiLineTimer -= dt;
   if (racer.aiLineTimer <= 0) {
     racer.aiLineTimer = 2.4 + Math.random() * 2.5;
-    racer.aiLineOffset = (Math.random() - 0.5) * currSample.width * 0.52;
+    racer.aiLineOffset = (Math.random() - 0.5) * currSample.width * 0.48;
   }
 
   let targetD = racer.aiLineOffset;
 
-  // Aim toward boost pad if close ahead
-  const currFrac = racer.s / trackLen;
+  // Aim toward boost pad using meter-based distance (works on mega-tracks)
   for (const pad of track.def.boostPads) {
-    const fDiff = ((pad.fraction - currFrac + 1) % 1);
-    if (fDiff > 0.005 && fDiff < 0.045) {
+    const aheadM = wrapDistanceDiff(racer.s, pad.fraction * trackLen, trackLen);
+    if (aheadM > 6 && aheadM < 72) {
       targetD = pad.lateralFraction * halfW;
       break;
     }
@@ -56,7 +56,7 @@ export function computeAiInput(params: {
   for (const h of hazards) {
     if (!h.active && h.telegraph < 0.35) continue;
     const ahead = wrapDistanceDiff(racer.s, h.s, trackLen);
-    if (ahead > 0 && ahead < 26 && Math.abs(h.d - targetD) < 3.6) {
+    if (ahead > 0 && ahead < 34 && Math.abs(h.d - targetD) < 3.8) {
       targetD = h.d > 0 ? -halfW * 0.48 : halfW * 0.48;
     }
   }
@@ -64,25 +64,55 @@ export function computeAiInput(params: {
   // Aim for Lap 3 Prism Shortcut occasionally when on fast AI
   if (racer.lap >= 3 && racer.aiSkill > 0.92) {
     const sc = track.def.shortcut;
-    const fDiff = ((sc.startFraction - currFrac + 1) % 1);
-    if (fDiff < 0.04) {
+    const aheadSc = wrapDistanceDiff(racer.s, sc.startFraction * trackLen, trackLen);
+    if (aheadSc > 4 && aheadSc < 80) {
       targetD = (sc.lateralOffset >= 0 ? 1 : -1) * halfW * 0.55;
     }
   }
 
-  const desiredHeading = Math.max(-0.5, Math.min(0.5, (targetD - racer.d) * 0.095));
+  // Feedforward + lane-tracking steering for full curvature-coupled physics
+  const handlingFactor =
+    (0.86 + racer.stats.handling * 0.045) * (racer.abilityId === 'frost_carve' && racer.isDrifting ? 1.12 : 1.0);
+  const avgCurv = currSample.curvature * 0.55 + lookAheadNear.curvature * 0.45;
+  const desiredHeading = Math.max(-0.52, Math.min(0.52, (targetD - racer.d) * 0.085));
   const headingErr = desiredHeading - racer.headingOffset;
-  const steer = Math.max(-1, Math.min(1, headingErr * 2.6));
+  const desiredYawRate = -avgCurv * racer.speed + headingErr * 3.8;
 
-  // Drift on sharp corners!
-  const cornerSharpness = Math.abs(lookAhead.curvature);
-  const shouldDrift =
-    !racer.isAirborne &&
-    racer.speed > 32 &&
-    (cornerSharpness > 0.013 || (racer.isDrifting && racer.driftLevel < 1 && cornerSharpness > 0.007));
+  const enterSharp = Math.abs(lookAheadNear.curvature) > 0.0075 || Math.abs(lookAheadFar.curvature) > 0.009;
+  const curveStraight = Math.abs(lookAheadNear.curvature) < 0.004;
+  const reversedCurve = racer.isDrifting && lookAheadNear.curvature * racer.driftDir > 0.002;
+  const nearWall = Math.abs(racer.d) > halfW * 0.78;
 
-  // Air Trick in mid-air
-  const driftJustPressed = racer.isAirborne && !racer.airTrickUsed && racer.height > 1.8;
+  let shouldDrift = false;
+  if (!racer.isAirborne && racer.speed > 34) {
+    if (racer.isDrifting) {
+      shouldDrift = !curveStraight && !reversedCurve && !nearWall && (racer.driftLevel < 2 || enterSharp);
+    } else if (enterSharp && !nearWall) {
+      shouldDrift = true;
+    }
+  }
+
+  let steer: number;
+  if (!racer.isDrifting && shouldDrift) {
+    // Initiation frame requires steer > 0.16 in the corner turn direction (+ steer = right = -curvature)
+    const dirCurv = Math.abs(lookAheadNear.curvature) >= Math.abs(lookAheadFar.curvature) ? lookAheadNear.curvature : lookAheadFar.curvature;
+    const turnSign = -Math.sign(dirCurv || desiredYawRate || 1);
+    steer = Math.max(-1, Math.min(1, turnSign * 0.78));
+  } else if (racer.isDrifting && shouldDrift) {
+    const rawDriftSteer = (desiredYawRate / (1.90 * handlingFactor) - racer.driftDir * 0.58) / 0.62;
+    steer = Math.max(-1, Math.min(1, rawDriftSteer));
+  } else {
+    steer = Math.max(-1, Math.min(1, desiredYawRate / (1.92 * handlingFactor)));
+  }
+
+  // Multi-trick Aerial Stunt chain in mid-air
+  const driftJustPressed =
+    racer.isAirborne &&
+    racer.height > 1.8 &&
+    (racer.airTrickCount ?? 0) < 2 &&
+    (racer.airTrickCooldown ?? 0) <= 0;
+  const overdriveJustPressed =
+    (racer.overdriveCharge ?? 0) >= 100 && Math.abs(avgCurv) < 0.006 && !racer.isAirborne;
 
   // Item usage logic
   let useItemJustPressed = false;
@@ -125,6 +155,7 @@ export function computeAiInput(params: {
     driftHeld: shouldDrift,
     driftJustPressed,
     useItemJustPressed,
+    overdriveJustPressed,
   };
 }
 
