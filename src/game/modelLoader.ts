@@ -255,7 +255,7 @@ export class ModelAssetLibrary {
 
   async preloadCore(): Promise<void> {
     await this.init();
-    const coreList: [ModelCategory, string][] = [
+    const priorityWave: [ModelCategory, string][] = [
       ['items', 'item_box'],
       ['items', 'fragmen_ring'],
       ['items', 'pelacak'],
@@ -263,14 +263,32 @@ export class ModelAssetLibrary {
       ['items', 'ranjau'],
       ['items', 'jangkar_gravitasi'],
       ['props', 'garage_cc0'],
+      ['props', 'trophy_cc0'],
       ['props', 'tents_cc0'],
       ['props', 'flag_cc0'],
+      ['props', 'banner_cc0'],
       ['props', 'trees_cc0'],
+      ['props', 'finish_arch_cc0'],
+    ];
+    await Promise.allSettled(priorityWave.map(([cat, id]) => this.loadModel(cat, id)));
+
+    const districtWave: [ModelCategory, string][] = [
+      ['props', 'trees_tall_cc0'],
       ['props', 'forest_cc0'],
+      ['props', 'arena_tree_cc0'],
       ['props', 'fountain_cc0'],
       ['props', 'cloud_cc0'],
+      ['props', 'building_a_cc0'],
+      ['props', 'building_b_cc0'],
+      ['props', 'building_c_cc0'],
+      ['props', 'building_d_cc0'],
+      ['props', 'lightposts_cc0'],
+      ['props', 'column_cc0'],
+      ['props', 'statue_cc0'],
+      ['props', 'wall_gate_cc0'],
+      ['props', 'drone_cc0'],
     ];
-    await Promise.allSettled(coreList.map(([cat, id]) => this.loadModel(cat, id)));
+    void Promise.allSettled(districtWave.map(([cat, id]) => this.loadModel(cat, id)));
   }
 
   async loadModel(category: ModelCategory, id: string): Promise<LoadedGlbTemplate | null> {
