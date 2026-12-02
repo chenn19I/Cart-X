@@ -1150,7 +1150,9 @@ export class RaceWorld3D {
     for (let i = 0; i < this.fragmenNodes.length; i++) {
       const node = this.fragmenNodes[i];
       if (node.glbSlot && node.glbSlot.children.length === 0) {
-        const inst = modelLibrary.cloneModel('items', 'fragmen_ring', { enableAnimation: false });
+        const inst =
+          modelLibrary.cloneModel('items', 'cc0_item_coin_gold', { enableAnimation: false }) ??
+          modelLibrary.cloneModel('items', 'fragmen_ring', { enableAnimation: false });
         if (inst) {
           node.glbSlot.add(inst.root);
           if (node.procMesh) node.procMesh.visible = false;
@@ -1176,7 +1178,7 @@ export class RaceWorld3D {
     const mainLen = model.mainSpline.totalLength;
     const biome = model.def.biome;
 
-    // 1. Paddock Garages, Team Tents, Championship Trophy & Race Banners near Start/Finish Straight
+    // 1. Paddock Garages, Stadium Grandstands, Pit Bays, Billboards & Floodlights near Start Straight
     for (const [sideIdx, side] of [-1, 1].entries()) {
       const sf = model.sampleFrame(20, 'main');
       const lat = side * (sf.width * 0.5 + 17.5);
@@ -1212,6 +1214,62 @@ export class RaceWorld3D {
         bnrInst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
         this.glbWorldGroup.add(bnrInst.root);
       }
+
+      // Trackside TankCo Racing Billboards facing oncoming drivers
+      const bbF = model.sampleFrame(sideIdx === 0 ? 44 : 88, 'main');
+      const bbLat = side * (bbF.width * 0.5 + 7.5);
+      const bbInst = modelLibrary.cloneModel('props', 'racing_billboard_cc0', { enableAnimation: false });
+      if (bbInst) {
+        this.placeOnFrame(bbInst.root, bbF, bbLat, 0);
+        bbInst.root.rotateY(Math.PI + (side > 0 ? 0.22 : -0.22));
+        this.glbWorldGroup.add(bbInst.root);
+      }
+
+      // Sector Pylons (Red left / Green right) flanking grid launch
+      const pyF = model.sampleFrame(52, 'main');
+      const pyLat = side * (pyF.width * 0.5 + 4.4);
+      const pyId = side < 0 ? 'banner_tower_red_cc0' : 'banner_tower_green_cc0';
+      const pyInst = modelLibrary.cloneModel('props', pyId, { enableAnimation: false });
+      if (pyInst) {
+        this.placeOnFrame(pyInst.root, pyF, pyLat, 0);
+        this.glbWorldGroup.add(pyInst.root);
+      }
+    }
+
+    // Covered Spectator Grandstands (left side) & Pit Garages (right side) along Start Straight
+    for (const sStand of [30, 58, 86]) {
+      const stF = model.sampleFrame(sStand, 'main');
+      const stLat = -(stF.width * 0.5 + 15.5);
+      if (isClearOfTracks(stF.pos.x + stF.right.x * stLat, stF.pos.z + stF.right.z * stLat, 9)) {
+        const stInst = modelLibrary.cloneModel('props', 'grandstand_covered_cc0', { enableAnimation: false });
+        if (stInst) {
+          this.placeOnFrame(stInst.root, stF, stLat, 0);
+          stInst.root.rotateY(-Math.PI * 0.5);
+          this.glbWorldGroup.add(stInst.root);
+        }
+      }
+    }
+    for (const sPit of [12, 36]) {
+      const pF = model.sampleFrame(sPit, 'main');
+      const pLat = pF.width * 0.5 + 15.5;
+      if (isClearOfTracks(pF.pos.x + pF.right.x * pLat, pF.pos.z + pF.right.z * pLat, 9)) {
+        const pInst = modelLibrary.cloneModel('props', 'pits_garage_cc0', { enableAnimation: false });
+        if (pInst) {
+          this.placeOnFrame(pInst.root, pF, pLat, 0);
+          pInst.root.rotateY(Math.PI * 0.5);
+          this.glbWorldGroup.add(pInst.root);
+        }
+      }
+    }
+
+    // Overhead Racing Floodlight Gantry down the Start Straight
+    const flF = model.sampleFrame(72, 'main');
+    const flInst = modelLibrary.cloneModel('props', 'overhead_lights_cc0', { enableAnimation: false });
+    if (flInst) {
+      this.placeOnFrame(flInst.root, flF, 0, 0);
+      const spanScale = Math.max(1.05, (flF.width + 4.2) / 14.5);
+      flInst.root.scale.multiplyScalar(spanScale);
+      this.glbWorldGroup.add(flInst.root);
     }
 
     // Giant Golden Championship Trophy visible ahead of the starting grid (s = 44)
@@ -1237,12 +1295,13 @@ export class RaceWorld3D {
       }
     }
 
-    // 2. CC0 Waving Circuit Flags lining Start Straight & Early Curves
+    // 2. CC0 Checkered & Waving Circuit Flags lining Start Straight & Early Curves
     for (const [fIdx, sPos] of [12, 32, 52, 95, mainLen * 0.14, mainLen * 0.52, mainLen * 0.85].entries()) {
       const ff = model.sampleFrame(sPos, 'main');
       const side = fIdx % 2 === 0 ? -1 : 1;
       const fLat = side * (ff.width * 0.5 + 3.2);
-      const inst = modelLibrary.cloneModel('props', 'flag_cc0', { enableAnimation: false });
+      const flagId = fIdx % 2 === 0 ? 'flag_checkers_cc0' : 'flag_cc0';
+      const inst = modelLibrary.cloneModel('props', flagId, { enableAnimation: false });
       if (inst) {
         this.placeOnFrame(inst.root, ff, fLat, 0);
         inst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
@@ -1258,33 +1317,49 @@ export class RaceWorld3D {
       }
     }
 
-    // 3. Multi-District CC0 Architecture, Plazas, Statues & Columns along 6km Circuit
+    // 3. Multi-District CC0 Architecture, Stadium Grandstands, Billboards & Biome Landmarks along 6km Circuit
     const districtBuildings = ['building_a_cc0', 'building_b_cc0', 'building_c_cc0', 'building_d_cc0'];
-    const plazaProps = ['fountain_cc0', 'statue_cc0', 'column_cc0', 'tents_cc0'];
-    for (let i = 0; i < 42; i++) {
-      const frac = ((i + 0.4) / 42) * 0.94 + 0.03;
+    const plazaProps = ['fountain_cc0', 'statue_cc0', 'column_cc0', 'grandstand_cc0', 'racing_billboard_cc0'];
+    for (let i = 0; i < 48; i++) {
+      const frac = ((i + 0.4) / 48) * 0.92 + 0.04;
       const pf = model.mainSpline.sampleAtDistance(frac * mainLen);
       const side = i % 2 === 0 ? 1 : -1;
-      const lat = side * (pf.width * 0.5 + 24 + (i % 3) * 8);
+      const isBillboard = i % 7 === 0;
+      const isStand = i % 6 === 0 && !isBillboard;
+      const lat = side * (pf.width * 0.5 + (isBillboard ? 9.5 : 22 + (i % 3) * 8));
       const px = pf.pos.x + pf.right.x * lat;
       const pz = pf.pos.z + pf.right.z * lat;
-      if (!isClearOfTracks(px, pz, 14)) continue;
+      if (!isClearOfTracks(px, pz, isBillboard ? 6.5 : 13)) continue;
 
       const isUrban = biome === 'skyline' || biome === 'nusantara' || biome === 'astral' || i % 3 === 0;
-      const propId =
-        i % 5 === 0
-          ? plazaProps[(i / 5) % plazaProps.length]
-          : isUrban
-            ? districtBuildings[i % districtBuildings.length]
-            : biome === 'cavern' || biome === 'kaldera'
-              ? 'column_cc0'
-              : districtBuildings[i % districtBuildings.length];
+      const propId = isBillboard
+        ? 'racing_billboard_cc0'
+        : isStand
+          ? 'grandstand_cc0'
+          : (biome === 'cavern' || biome === 'kaldera') && i % 4 === 0
+            ? 'space_crystal_cc0'
+            : (biome === 'astral' || biome === 'skyline') && i % 8 === 0
+              ? 'space_dish_cc0'
+              : i % 5 === 0
+                ? plazaProps[Math.floor(i / 5) % plazaProps.length]
+                : isUrban
+                  ? districtBuildings[i % districtBuildings.length]
+                  : i % 2 === 0
+                    ? 'banner_tower_red_cc0'
+                    : 'banner_tower_green_cc0';
 
       const inst = modelLibrary.cloneModel('props', propId, { enableAnimation: false });
       if (inst) {
-        const yOff = biome === 'skyline' ? -10 : -1.2;
+        const groundProps = propId === 'racing_billboard_cc0' || propId === 'grandstand_cc0' || propId.startsWith('banner_tower');
+        const yOff = groundProps ? 0 : biome === 'skyline' ? -10 : -1.2;
         this.placeOnFrame(inst.root, pf, lat, yOff);
-        inst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+        if (propId === 'racing_billboard_cc0') {
+          inst.root.rotateY(Math.PI);
+        } else if (propId === 'grandstand_cc0') {
+          inst.root.rotateY(side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+        } else {
+          inst.root.rotateY(side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+        }
         this.glbWorldGroup.add(inst.root);
       }
     }
@@ -2510,8 +2585,8 @@ export class RaceWorld3D {
 
     this.hemiLight.color.copy(this.currSky);
     this.hemiLight.groundColor.copy(this.currGround);
-    this.hemiLight.intensity = isShowroomStage ? 0.58 : 1.05;
-    this.sunLight.intensity = isShowroomStage ? 1.35 : 1.75;
+    this.hemiLight.intensity = isShowroomStage ? 0.78 : 1.18;
+    this.sunLight.intensity = isShowroomStage ? 1.65 : 1.98;
     this.mats.groundMat.color.copy(this.currGround);
     // Tint procedural asphalt smoothly around satin charcoal slate so lane lines & kerbs pop
     this.mats.roadMat.color.set('#ffffff').lerp(this.currRoad, 0.48);
