@@ -1,8 +1,11 @@
 import { RACER_PORTRAIT_ASSETS, UI_ASSETS } from '../data/assets';
+import { CHARACTERS } from '../data/characters';
 import { DIMENSIONS } from '../data/dimensions';
 import { getCharacterName, t } from '../data/i18n';
 import { ITEMS } from '../data/items';
+import type { CrosstalkMessage } from '../game/crosstalk';
 import type { EngineHudSnapshot } from '../game/engine';
+import type { CommentatorState } from '../game/commentator';
 import type { AccessibilitySettings, CharacterId, ForkId, Language, RacerState, TrackId } from '../game/types';
 import { computeVoteTotals } from '../game/voting';
 import { renderDimensionIcon, renderItemIcon, renderUiIcon } from './icons';
@@ -12,6 +15,14 @@ function formatRankOrdinal(rank: number): string {
   if (rank === 2) return 'ND';
   if (rank === 3) return 'RD';
   return 'TH';
+}
+
+function formatRaceTimer(sec: number): string {
+  const safe = Math.max(0, sec);
+  if (safe < 60) return `${safe.toFixed(1)}s`;
+  const mins = Math.floor(safe / 60);
+  const rem = (safe - mins * 60).toFixed(1).padStart(4, '0');
+  return `${mins}:${rem}`;
 }
 
 interface PerfOverlayRefs {
@@ -65,6 +76,23 @@ interface SoloHudRefs {
   perf: PerfOverlayRefs;
   minimapCanvas: HTMLCanvasElement;
   minimapCtx: CanvasRenderingContext2D | null;
+  commTicker: HTMLElement;
+  commProvider: HTMLElement;
+  commText: HTMLElement;
+  commWave: HTMLElement;
+  rivalStrip: HTMLElement;
+  cornerWarn: HTMLElement;
+  crosstalkCard: HTMLElement;
+  crosstalkAvatar: HTMLImageElement;
+  crosstalkName: HTMLElement;
+  crosstalkTag: HTMLElement;
+  crosstalkLine: HTMLElement;
+  crosstalkRivalChip: HTMLElement;
+  crosstalkRivalAvatar: HTMLImageElement;
+  crosstalkRivalName: HTMLElement;
+  overdriveRow: HTMLElement;
+  overdriveLabel: HTMLElement;
+  overdriveFill: HTMLElement;
 }
 
 interface SplitPlayerRefs {
@@ -89,6 +117,10 @@ interface SplitHudRefs {
   launchHint: HTMLElement;
   launchFill: HTMLElement;
   perf: PerfOverlayRefs;
+  commTicker: HTMLElement;
+  commProvider: HTMLElement;
+  commText: HTMLElement;
+  commWave: HTMLElement;
 }
 
 export class HudController {
@@ -109,6 +141,8 @@ export class HudController {
   private lastSplitLapKeyP2 = '';
   private lastAccent = '';
   private lastDriverAvatarId: CharacterId | '' = '';
+  private lastCrosstalkKey = '';
+  private lastRivalKey = '';
 
   // Cached minimap projection per track (avoids 720-sample bounds scan per frame)
   private minimapTrackId: TrackId | null = null;
@@ -140,6 +174,8 @@ export class HudController {
     this.lastSplitLapKeyP1 = '';
     this.lastSplitLapKeyP2 = '';
     this.lastDriverAvatarId = '';
+    this.lastCrosstalkKey = '';
+    this.lastRivalKey = '';
     this.minimapTrackId = null;
   }
 
@@ -166,6 +202,8 @@ export class HudController {
       this.lastSplitLapKeyP1 = '';
       this.lastSplitLapKeyP2 = '';
       this.lastDriverAvatarId = '';
+      this.lastCrosstalkKey = '';
+      this.lastRivalKey = '';
       if (mode === 'split') {
         this.mountSplit(tr);
       } else {
@@ -191,6 +229,13 @@ export class HudController {
         tr,
       );
       this.updatePerfOverlay(this.split.perf, snap);
+      this.updateCommentatorTicker(
+        this.split.commTicker,
+        this.split.commProvider,
+        this.split.commText,
+        this.split.commWave,
+        snap.commentator,
+      );
       return;
     }
 
@@ -208,7 +253,7 @@ export class HudController {
         : snap.isFragmenRush
           ? snap.fragmenRushRemaining
           : snap.raceTimeSec - p1.lapStartSec;
-      s.timerText.textContent = `${Math.max(0, timeVal).toFixed(1)}s`;
+      s.timerText.textContent = formatRaceTimer(timeVal);
 
       if ((p1.lapDeltaTimer ?? 0) > 0 && p1.lastLapDeltaSec !== null && p1.lastLapDeltaSec !== undefined) {
         const d = p1.lastLapDeltaSec;
@@ -244,11 +289,23 @@ export class HudController {
       s.peakBanner.style.display = isPeakBias ? 'block' : 'none';
 
       const showTip =
+        !snap.cornerWarning &&
         p1.lap === 1 &&
         snap.telemetry.firstMiniTurboSec === null &&
         snap.raceTimeSec > 2 &&
         snap.raceTimeSec < 32;
       s.tipBanner.style.display = showTip ? 'block' : 'none';
+
+      if (snap.cornerWarning) {
+        s.cornerWarn.style.display = 'inline-flex';
+        s.cornerWarn.textContent = snap.cornerWarning === 'left' ? tr.hud.sharpLeft : tr.hud.sharpRight;
+        s.cornerWarn.classList.toggle('is-left', snap.cornerWarning === 'left');
+        s.cornerWarn.classList.toggle('is-right', snap.cornerWarning === 'right');
+      } else {
+        s.cornerWarn.style.display = 'none';
+      }
+
+      this.updateRivalStrip(s.rivalStrip, snap);
 
       s.threatBanner.style.display = p1.incomingThreat ? 'inline-flex' : 'none';
 
@@ -297,6 +354,17 @@ export class HudController {
       s.slipRow.style.opacity = slipPct > 2 ? '1' : '0.35';
       s.slipFill.style.width = `${slipPct.toFixed(0)}%`;
 
+      // Cross-Boost Overdrive bar
+      const ovActive = (p1.overdriveTimer ?? 0) > 0;
+      const ovReady = !ovActive && (p1.overdriveCharge ?? 0) >= 100;
+      const ovPct = ovActive
+        ? Math.min(100, ((p1.overdriveTimer ?? 0) / 2.6) * 100)
+        : Math.max(0, Math.min(100, p1.overdriveCharge ?? 0));
+      s.overdriveFill.style.width = `${ovPct.toFixed(0)}%`;
+      s.overdriveRow.classList.toggle('ready', ovReady);
+      s.overdriveRow.classList.toggle('active', ovActive);
+      s.overdriveLabel.textContent = ovActive ? 'OVERDRIVE!' : ovReady ? tr.hud.overdriveReady : tr.hud.overdrive;
+
       s.seamPill.style.display = p1.isSeamGrazing ? 'inline-block' : 'none';
       s.mt1.classList.toggle('active', p1.driftLevel >= 1);
       s.mt2.classList.toggle('active', p1.driftLevel >= 2);
@@ -324,6 +392,8 @@ export class HudController {
         tr,
       );
       this.updatePerfOverlay(s.perf, snap);
+      this.updateCommentatorTicker(s.commTicker, s.commProvider, s.commText, s.commWave, snap.commentator);
+      this.updateCrosstalkCard(s, snap.crosstalk, tr);
       this.drawMinimap(s.minimapCanvas, s.minimapCtx, snap);
     }
   }
@@ -370,6 +440,7 @@ export class HudController {
             <span data-ref="timer-text">0.0s</span>
           </div>
           <div class="lap-delta-badge mono" data-ref="lap-delta-badge" style="display:none;"></div>
+          <div class="rival-gap-strip" data-ref="rival-strip" style="display:none;"></div>
         </div>
 
         <!-- Top-Right: Lap & Active Dimension -->
@@ -389,10 +460,17 @@ export class HudController {
           </div>
         </div>
 
-        <!-- Top-Center: Gate Voting & Drift Tip -->
+        <!-- Top-Center: Gate Voting, Corner Warning, Drift Tip & Live Commentator Broadcast Ticker -->
         <div class="hud-top-center">
           <div data-ref="voting-root"></div>
+          <div class="corner-warning-banner display-font" data-ref="corner-warn" style="display:none;"></div>
           <div class="tip-banner" data-ref="tip-banner" style="display:none;">${tr.hud.driftTip}</div>
+          <div class="commentator-ticker" data-ref="comm-ticker" style="display:none;">
+            <span class="on-air-dot"></span>
+            <span class="comm-badge mono" data-ref="comm-provider">LIVE VOICE</span>
+            <span class="waveform-bars" data-ref="comm-wave"><i></i><i></i><i></i><i></i></span>
+            <span class="comm-caption" data-ref="comm-text"></span>
+          </div>
         </div>
 
         <!-- Bottom-Center: Threat Alert, Callout & Item Slots -->
@@ -408,10 +486,27 @@ export class HudController {
           </div>
         </div>
 
-        <!-- Bottom-Left: Sleek Floating Minimap -->
+        <!-- Bottom-Left: CrossWorlds Crosstalk Dialogue Card + Floating Minimap -->
         <div class="hud-corner-bl">
+          <div class="crosstalk-card" data-ref="crosstalk-card" style="display:none;">
+            <div class="crosstalk-portrait-wrap">
+              <img data-ref="crosstalk-avatar" class="crosstalk-portrait" alt="" />
+            </div>
+            <div class="crosstalk-body">
+              <div class="crosstalk-head">
+                <span class="crosstalk-name display-font" data-ref="crosstalk-name"></span>
+                <span class="crosstalk-tag mono" data-ref="crosstalk-tag"></span>
+                <span class="crosstalk-rival-chip" data-ref="crosstalk-rival-chip" style="display:none;">
+                  <span class="mono" style="opacity:0.75;">VS</span>
+                  <img data-ref="crosstalk-rival-avatar" class="crosstalk-rival-img" alt="" />
+                  <span data-ref="crosstalk-rival-name"></span>
+                </span>
+              </div>
+              <div class="crosstalk-line" data-ref="crosstalk-line"></div>
+            </div>
+          </div>
           <div class="minimap-frame">
-            <canvas data-ref="minimap" width="150" height="150"></canvas>
+            <canvas data-ref="minimap" width="168" height="168"></canvas>
           </div>
         </div>
 
@@ -453,6 +548,11 @@ export class HudController {
               <div class="slip-bar-row" data-ref="slip-row">
                 <span>${tr.hud.slipstream}</span>
                 <div class="slip-track"><div class="slip-fill" data-ref="slip-fill" style="width:0%;"></div></div>
+              </div>
+
+              <div class="overdrive-bar-row" data-ref="overdrive-row">
+                <span data-ref="overdrive-label">${tr.hud.overdrive}</span>
+                <div class="overdrive-track"><div class="overdrive-fill" data-ref="overdrive-fill" style="width:0%;"></div></div>
               </div>
 
               <div class="mt-pills">
@@ -526,6 +626,23 @@ export class HudController {
       perf: this.grabPerfRefs(q),
       minimapCanvas,
       minimapCtx: minimapCanvas.getContext('2d'),
+      commTicker: q('[data-ref="comm-ticker"]'),
+      commProvider: q('[data-ref="comm-provider"]'),
+      commText: q('[data-ref="comm-text"]'),
+      commWave: q('[data-ref="comm-wave"]'),
+      rivalStrip: q('[data-ref="rival-strip"]'),
+      cornerWarn: q('[data-ref="corner-warn"]'),
+      crosstalkCard: q('[data-ref="crosstalk-card"]'),
+      crosstalkAvatar: q<HTMLImageElement>('[data-ref="crosstalk-avatar"]'),
+      crosstalkName: q('[data-ref="crosstalk-name"]'),
+      crosstalkTag: q('[data-ref="crosstalk-tag"]'),
+      crosstalkLine: q('[data-ref="crosstalk-line"]'),
+      crosstalkRivalChip: q('[data-ref="crosstalk-rival-chip"]'),
+      crosstalkRivalAvatar: q<HTMLImageElement>('[data-ref="crosstalk-rival-avatar"]'),
+      crosstalkRivalName: q('[data-ref="crosstalk-rival-name"]'),
+      overdriveRow: q('[data-ref="overdrive-row"]'),
+      overdriveLabel: q('[data-ref="overdrive-label"]'),
+      overdriveFill: q('[data-ref="overdrive-fill"]'),
     };
   }
 
@@ -576,6 +693,12 @@ export class HudController {
           <span>${tr.hud.prismLaunchHint}</span>
           <div class="launch-meter-track"><div class="launch-meter-fill" data-ref="launch-fill"></div></div>
         </div>
+        <div class="commentator-ticker" data-ref="comm-ticker" style="display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:26;">
+          <span class="on-air-dot"></span>
+          <span class="comm-badge mono" data-ref="comm-provider">LIVE VOICE</span>
+          <span class="waveform-bars" data-ref="comm-wave"><i></i><i></i><i></i><i></i></span>
+          <span class="comm-caption" data-ref="comm-text"></span>
+        </div>
         ${this.renderPerfOverlayHtml()}
       </div>
     `;
@@ -603,6 +726,10 @@ export class HudController {
       launchHint: q('[data-ref="launch-hint"]'),
       launchFill: q('[data-ref="launch-fill"]'),
       perf: this.grabPerfRefs(q),
+      commTicker: q('[data-ref="comm-ticker"]'),
+      commProvider: q('[data-ref="comm-provider"]'),
+      commText: q('[data-ref="comm-text"]'),
+      commWave: q('[data-ref="comm-wave"]'),
     };
   }
 
@@ -743,6 +870,83 @@ export class HudController {
       el.style.display = 'none';
       arenaEl.style.display = 'none';
       hintEl.style.display = 'none';
+    }
+  }
+
+  private updateCommentatorTicker(
+    tickerEl: HTMLElement | null,
+    providerEl: HTMLElement | null,
+    textEl: HTMLElement | null,
+    waveEl: HTMLElement | null,
+    comm: CommentatorState,
+  ): void {
+    if (!tickerEl || !providerEl || !textEl || !waveEl) return;
+    const active = Boolean(comm.text) && (comm.speaking || Date.now() < comm.visibleUntilMs);
+    if (!active) {
+      tickerEl.style.display = 'none';
+      return;
+    }
+    tickerEl.style.display = 'flex';
+    providerEl.textContent = comm.providerLabel;
+    textEl.textContent = comm.text;
+    waveEl.classList.toggle('speaking', comm.speaking);
+  }
+
+  private updateRivalStrip(container: HTMLElement, snap: EngineHudSnapshot): void {
+    if (!snap.rivals || snap.rivals.length <= 1) {
+      if (this.lastRivalKey !== 'none') {
+        this.lastRivalKey = 'none';
+        container.style.display = 'none';
+        container.innerHTML = '';
+      }
+      return;
+    }
+    const key = snap.rivals.map((r) => `${r.id}:${r.rank}:${r.gapMeters}`).join('|');
+    if (this.lastRivalKey === key) return;
+    this.lastRivalKey = key;
+    container.style.display = 'flex';
+    container.innerHTML = snap.rivals
+      .map((r) => {
+        const gapStr = r.isHuman ? 'YOU' : `${r.gapMeters >= 0 ? '+' : ''}${r.gapMeters}m`;
+        return `
+          <div class="rival-row ${r.isHuman ? 'is-human' : ''}">
+            <span class="mono rival-pos">P${r.rank}</span>
+            <img class="rival-avatar" src="${RACER_PORTRAIT_ASSETS[r.characterId]}" alt="" />
+            <span class="rival-name">${r.name}</span>
+            <span class="mono rival-gap">${gapStr}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  private updateCrosstalkCard(s: SoloHudRefs, msg: CrosstalkMessage | null, tr: ReturnType<typeof t>): void {
+    if (!msg) {
+      if (this.lastCrosstalkKey !== 'none') {
+        this.lastCrosstalkKey = 'none';
+        s.crosstalkCard.style.display = 'none';
+      }
+      return;
+    }
+    s.crosstalkCard.style.display = 'flex';
+    const key = `${msg.seq}:${msg.speakerId}:${msg.rivalId ?? ''}:${msg.mood}`;
+    if (this.lastCrosstalkKey === key) return;
+    this.lastCrosstalkKey = key;
+
+    const charDef = CHARACTERS[msg.speakerId];
+    s.crosstalkCard.style.setProperty('--ct-accent', charDef?.primaryColor ?? '#00ccff');
+    s.crosstalkCard.className = `crosstalk-card mood-${msg.mood}`;
+    s.crosstalkAvatar.src = RACER_PORTRAIT_ASSETS[msg.speakerId];
+    s.crosstalkName.textContent = tr.characters[msg.speakerId]?.name ?? msg.speakerId;
+    s.crosstalkTag.textContent = msg.tag;
+    s.crosstalkLine.textContent = msg.line;
+
+    if (msg.rivalId) {
+      s.crosstalkRivalChip.style.display = 'inline-flex';
+      s.crosstalkRivalAvatar.src = RACER_PORTRAIT_ASSETS[msg.rivalId];
+      s.crosstalkRivalName.textContent = tr.characters[msg.rivalId]?.name ?? msg.rivalId;
+    } else {
+      s.crosstalkRivalChip.style.display = 'none';
     }
   }
 
@@ -888,7 +1092,8 @@ export class HudController {
 
     const sampleToPts = (arr: typeof samples) => {
       const out: { x: number; y: number }[] = [];
-      for (let i = 0; i < arr.length; i += 6) {
+      const stride = Math.max(1, Math.floor(arr.length / 180));
+      for (let i = 0; i < arr.length; i += stride) {
         out.push(toPx(arr[i].pos.x, arr[i].pos.z));
       }
       return out;
