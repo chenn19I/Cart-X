@@ -226,7 +226,7 @@ export class TrackGeometryModel {
 
   constructor(def: TrackDef) {
     this.def = def;
-    const sampleCount = 720;
+    const sampleCount = 2000;
     const mainRaw: { pos: Vec3; bank: number; width: number }[] = [];
     for (let i = 0; i < sampleCount; i++) {
       mainRaw.push(sampleRawPoints(def.points, i / sampleCount));
