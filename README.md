@@ -1,29 +1,28 @@
-# Project Warpdrift v1.1 — *CrossWorlds Evolution* Arcade Kart Racer
+# Project Warpdrift v1.3 — *CrossWorlds Evolution* Arcade Kart Racer
 
 > **“One track, six dimensions to conquer.”**
 
-A fast, tactile 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, featuring a **modular runtime `.glb` / `glTF` asset pipeline (`GLTFLoader` + `DRACOLoader` + `SkeletonUtils`)**, **52 binary `.glb` models** (combining verified **CC0 1.0 Public Domain** KenneyNL packs with **100% Original** Warpdrift designs), rendered **3D PNG UI thumbnails**, an in-game **`3D Assets` library + local `.GLB` uploader**, hard guardrail physics, sloped 3D wedge glider ramps, cheering NPC crowds, and adaptive 60 FPS rendering.
+A fast, tactile 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, featuring **100% manual sharp-corner physics & wall-scrape handling (`steerAssist: false` default)**, **Cross-Boost Overdrive**, **3× Multi-Trick aerial stunt chains**, **CrossWorlds-style live Crosstalk HUD & Rival Proximity Strip**, **six ~2-minute grand circuits (`5.8–6.1 km`)**, **66 binary `.glb` models** (**CC0 1.0 Public Domain** KenneyNL packs + **100% Original** Warpdrift models), **36 genuine CC0 recorded SFX**, and a **live broadcast race commentator** supporting **Browser Web Speech API**, **Gemini TTS**, and **ElevenLabs TTS**.
+
+> **IP & Licensing Note**: Every distributed asset in Project Warpdrift is either 100% original or verified **CC0 1.0 Public Domain** (`KenneyNL/*` and `Calinou/kenney-interface-sounds`). Proprietary third-party IP (Nintendo / *Mario Kart* / SEGA / Sonic Retro / GameBanana / Spriters Resource / AlphaCoders) is strictly excluded.
 
 ---
 
-## Key Features (v1.1.0)
+## Key Features (v1.3.0)
 
-- **Modular `.glb` / `glTF` Pipeline (`src/game/modelLoader.ts` & `public/assets/models/`)**:
-  - Runtime `ModelAssetLibrary` (`GLTFLoader` + `DRACOLoader` + `SkeletonUtils` + `THREE.Cache`) loading models from [`public/assets/models/manifest.json`](./public/assets/models/manifest.json) across 6 categories: `characters/`, `karts/`, `tires/`, `gliders/`, `items/`, and `props/`.
-  - Includes **52 verified binary `.glb` models** ([`public/assets/models/LICENSE.md`](./public/assets/models/LICENSE.md)):
-    - **15 CC0 1.0 KenneyNL `.glb` assets** (with matching CC0 `colormap.png` palettes embedded directly inside each binary `.glb`): *Blocky Pilot*, *Super Moto*, 4 utility rigs, *Prism Item Block*, *Fragmen Coin*, *Pit Lane Garage*, *Paddock Team Tents*, *Circuit Pennant Flag*, *Timberline Grove*, *Forest Cluster*, *Grand Plaza Fountain*, and *Skyline Cloud Mass*.
-    - **37 Original Project Warpdrift `.glb` models** exported via `pnpm export:models` ([`scripts/export-models.mjs`](./scripts/export-models.mjs)) with welded indexed geometry: all 10 drivers, all 15 vehicles, 3 wheels, 3 gliders, 4 projectiles, broadcast blimp, and glider wedge ramp.
-  - **In-Game `3D Assets` Modal & Local `.GLB` Importer (`src/ui/MenuController.ts`)**: Browse all 52 models with rendered 3D thumbnails and license badges (`CC0 1.0` / `Original` / `Local`), swap CC0 or original characters/vehicles/parts on the live turntable with `EQUIP` / `ACTIVE`, or import custom local `.glb`/`.gltf` files directly into any slot (`character`, `kart`, `tire`, `glider`).
-  - **Real 3D Rendered UI Thumbnails (`public/assets/thumbnails/` & `src/game/thumbStudio.ts`)**: All machine, wheel, wing, item, prop, and CC0 character cards display WebGL studio-rendered `256×256` PNG thumbnails mapped in [`src/data/assets.ts`](./src/data/assets.ts).
-- **True Arena Boundaries & Sloped Wedge Glider Ramp Physics (`src/game/physics.ts`)**:
-  - Tight outer guardrail boundary collision (`TRACK_BARRIER_MARGIN = 0.15`) inside `stepRacerPhysics` & `applyBumpImpulses` with metallic wall sparks (`emitWallSparks`), inward deflection, and scrape audio (`playWallScrape`).
-  - Continuous `12m` sloped ramp climb (`RAMP_LIP_HEIGHT = 2.65m`), crisp lip launch (`events.rampLaunched`), dynamic pitch (`rampPitch`), auto-deploying Glider Wings with wingtip trails, air-trick stunts, landing shockwave rings, and 4 ramps placed per circuit (including an immediate early ramp at `fraction: 0.095`).
-- **Hard-Surface Non-Jelly 3D Visuals & Expressive Stylized Drivers (`src/game/shaders.ts` & `src/game/meshes.ts`)**:
-  - Matte vulcanized rubber tires (`rubberMat`) with procedural chevron tread bump/roughness maps (`createTireTreadTexture`), machined chassis shutline detail, sharp angular Formula aero nose cowlings, and matte-satin scenery materials.
-  - Integrated Kenney wheel & fork animation support (`wheel-front`, `wheel-back`, `fork`, `wheel-front-left`..`wheel-back-right`) plus `AnimationMixer` playback for rigged `.glb` pilots.
-- **10 Original Drivers, 15 Unique-Ability Machines, 6 Worlds & 12 Items**:
-  - **10 Drivers**: **Vespera**, **Bramwell**, **Elowen**, **Kestrel**, **Cadence**, **Orpheus**, **Aurelian**, **Isolde**, **Calder**, **Oriel** (+ **Blocky Pilot CC0**).
-  - **15 Vehicles (28-pt Stat Budget)** (+ **Super Moto** & 4 **Utility Rigs CC0**), **3-part Wheels/Wings/Trim Rigs**, across **Prism Cup** (**Prism Valley**, **Mirror Caldera**, **Spectrum Spire**) and **Horizon Cup** (**Crystal Cavern**, **Radiant Reef**, **Star Observatory**).
+- **True Manual Sharp-Corner Physics & Gameplay Upgrades (`src/game/physics.ts`, `src/game/ai.ts`, `src/game/meshes.ts`)**:
+  - Zero auto-turn assist on corners (`steerAssist: false` default) and non-auto-turning barrier scrape physics: barrier hits absorb velocity cleanly (`wallDragRate`) without flipping `headingOffset` inward along walls or forcing the kart around hairpins automatically.
+  - **Brake-Drift Tightening**: Tapping or holding brake while drifting carves tighter apex angles (`1.24×` yaw rate) at a controlled speed cost (`-16 * dt`), while **Frenet `arcMetric`** path-length scaling prevents speed drift near banked curves.
+  - **3× Multi-Trick Aerial Stunts**: Perform up to 3 stacked glider/ramp stunts in mid-air (`Space` / `Shift` / `RB` / `X`), chaining pitch-flip and double barrel-roll animations plus bonus Overdrive charge and boost duration.
+  - **Cross-Boost Overdrive (`[Q]` / `Right Ctrl` / `,` / Gamepad `LB`)**: Drift sparks, trick chains, and pickups charge the Overdrive meter to `100%`; firing triggers a 2.6 s high-output surge with gold trail VFX, shield flare, camera FOV kick, and Crosstalk/Commentator callouts.
+- **CrossWorlds-Style Live Crosstalk HUD & Broadcast Commentator (`src/game/crosstalk.ts`, `src/game/commentator.ts`, `src/ui/HudController.ts`)**:
+  - Event-driven portrait dialogue card above the minimap reacting to grid starts, holeshots, overtakes, rival chases, Overdrive surges, 3× aerial stunts, projectile hits/deflections, Travel Ring warps, and Final Lap (`10` distinct drivers + optional `VS` rival badge).
+  - Top-left **Rival Proximity Strip** (`+ / - m` gaps + driver avatars), top-center **Sharp Corner Warning Banner** ahead of tight bends, curved SVG speedometer + **Overdrive Gauge** bottom-right, and countdown-anchored captions (`extendActive` / `extendCaption`).
+- **Clean Return-to-Menu Lifecycle & Bug Fixes (`src/game/engine.ts`, `src/ui/MenuController.ts`, `src/game/itemSystem.ts`)**:
+  - Returning to Main Menu from Solo Pause, Results, 2P Split-Screen, or `?showcase=race` deterministically clears track geometry, racers, voting state, input queues, and WebGL scissor/viewport before rebuilding the 3D Garage Showroom stage.
+  - Split-Screen HUD `.commentator-ticker` null safety, `Modal` `Escape` isolation (`stopImmediatePropagation`), `M:SS.dd` results formatting for `>= 60 s` laps, `kait_tarik` start-line wrap fix, projectile `onHit` feedback callbacks, debounced track GLB prop hydration, and two-wave `preloadCore()`.
+- **Six ~2-Minute Grand Circuits (`~5.8–6.1 km`), 66 `.glb` Models & 36 CC0 SFX (`src/data/tracks.ts`, `public/assets/`)**:
+  - `2,000`-sample closed splines, 14 CC0 world `.glb` architecture/foliage props (`66` total `.glb` models), **36 CC0 `.ogg`/`.wav` sound effects** with car/moto engine pitch profiles and BGM ducking, and Browser / Gemini / ElevenLabs live commentary.
 
 ---
 
@@ -32,7 +31,7 @@ A fast, tactile 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **Type
 ```bash
 pnpm install
 pnpm dev            # Start dev server on http://localhost:5173
-pnpm test           # Run Vitest unit suite (5 files / 25 tests)
+pnpm test           # Run Vitest unit suite (7 files / 33 tests)
 pnpm build          # Typecheck + production bundle to dist/
 pnpm export:models  # Re-export original welded .glb models + manifest.json
 ```
@@ -40,10 +39,11 @@ pnpm export:models  # Re-export original welded .glb models + manifest.json
 Windows users can also launch directly via [`play.bat`](./play.bat).
 
 ### URL Showcase Hooks
+- **Settings & Race Commentator TTS Modal**: `?commentator=1`
 - **3D Assets Modal**: `?models=1`
 - **CC0 Showroom (Kenney Super Moto + Blocky Pilot)**: `?showcase=kart&cc0=moto&action=boost`
 - **3D Kart Showroom**: `?showcase=kart&char=surya&vehicle=kuantum_nova&dim=base&action=boost`
-- **Track Flyover**: `?showcase=track&track=observatorium_bintang&dim=hampa`
+- **Track Flyover**: `?showcase=track&track=menara_spektrum&dim=base`
 - **Instant Race**: `?showcase=race&track=lembah_prisma&char=ratri&vehicle=belati_fajar`
 - **Thumbnail Studio Mode (Headless WebGL)**: `?thumb=1`
 
@@ -54,7 +54,8 @@ Windows users can also launch directly via [`play.bat`](./play.bat).
 | Action | Solo (P1) | Split-Screen P1 | Split-Screen P2 | Gamepad (P1 / P2) |
 |---|---|---|---|---|
 | Steer / Gas / Brake | `WASD` or `Arrows` | `W A S D` | `Arrow Keys` | `Left Stick` / `RT` / `LT` (`A`/`B`) |
-| Drift / Air Trick | `Space` or `Left Shift` | `Space` | `Right Shift` or `/` | `RB` / `LB` / `X` |
+| Drift / Air Trick (up to 3×) | `Space` or `Left Shift` | `Space` | `Right Shift` or `/` | `RB` / `X` |
+| Cross-Boost Overdrive (100%) | `Q` | `Q` | `Right Ctrl` or `,` | `LB` / `L3` |
 | Use Item | `E`, `F`, or `Enter` | `E` or `F` | `.` or `M` | `Y` |
 | Gate Vote | `1` `2` `3` or `V` | `1` `2` or `V` | `9` `0` or `O` | `D-Pad Up` / `View` |
 | Pause / F3 Telemetry | `Esc` or `P` / `F3` | `Esc` or `P` / `F3` | — | `Start` |
@@ -63,5 +64,6 @@ Windows users can also launch directly via [`play.bat`](./play.bat).
 
 ## Documentation
 - **[CONTEXT.md](./CONTEXT.md)** — Persistent architecture & session memory (always read first and keep updated).
-- **[public/assets/models/LICENSE.md](./public/assets/models/LICENSE.md)** — CC0 1.0 licensing record and custom `.glb` drop-in replacement guide.
-- Local versioned PRDs (`v0.2.md`–`v1.1.md`) are kept locally inside the gitignored `docs/prd-versions/` folder to keep the repository clean.
+- **[public/assets/models/LICENSE.md](./public/assets/models/LICENSE.md)** — CC0 1.0 `.glb` licensing record and custom `.glb` drop-in replacement guide.
+- **[public/assets/audio/LICENSE.md](./public/assets/audio/LICENSE.md)** — CC0 1.0 recorded SFX pack licensing & attribution.
+- Local versioned PRDs (`v0.2.md`–`v1.3.md`) are kept locally inside the gitignored `docs/prd-versions/` folder to keep the repository clean.
