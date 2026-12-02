@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { WORLD_ART_ASSETS } from '../data/assets';
 import { DIMENSIONS } from '../data/dimensions';
 import { bakeEmissiveColor, bakeVertexColor, mergeColoredParts, SharedSceneMaterials } from './meshes';
+import { RAMP_HALF_WIDTH, RAMP_LENGTH, RAMP_LIP_HEIGHT } from './physics';
 import {
   createAmbientParticlesMaterial,
   createAsphaltRoadTextures,
   createBoostPadMaterial,
+  createChassisDetailTexture,
   createCheckeredTexture,
   createHazardMaterial,
   createPrismaLitMaterial,
@@ -16,6 +18,7 @@ import {
   createSkyDomeMaterial,
   createSoftBlobShadowTexture,
   createStudioEnvironmentMap,
+  createTireTreadTexture,
   createUnderglowTexture,
   createWarpTunnelMaterial,
   createWaterMirrorMaterial,
@@ -230,7 +233,7 @@ interface TransientVfx {
 
 interface AnimatedWorldNode {
   mesh: THREE.Object3D;
-  mode: 'spinY' | 'spinXYZ' | 'bob' | 'pulse';
+  mode: 'spinY' | 'spinXYZ' | 'bob' | 'pulse' | 'cheer' | 'wave' | 'orbit';
   baseY: number;
   speed: number;
   phase: number;
@@ -327,6 +330,8 @@ export class RaceWorld3D {
     const checkerTex = createCheckeredTexture('#ffffff', '#0b1433', 8);
     const blobTex = createSoftBlobShadowTexture();
     const underglowTex = createUnderglowTexture();
+    const treadTex = createTireTreadTexture();
+    const chassisBumpTex = createChassisDetailTexture();
     this.disposableTextures.push(
       roadTextures.map,
       roadTextures.roughnessMap,
@@ -334,6 +339,9 @@ export class RaceWorld3D {
       checkerTex,
       blobTex,
       underglowTex,
+      treadTex.bumpMap,
+      treadTex.roughnessMap,
+      chassisBumpTex,
     );
 
     this.mats = {
@@ -355,33 +363,54 @@ export class RaceWorld3D {
         envMapIntensity: 1.85,
         side: THREE.DoubleSide,
       }),
-      propMat: createPrismaLitMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.36, metalness: 0.22 }, this.rimUniforms),
-      kartMat: createPrismaLitMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.32, metalness: 0.36 }, this.rimUniforms),
+      propMat: createPrismaLitMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.68, metalness: 0.08 }, this.rimUniforms),
+      kartMat: createPrismaLitMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.45, metalness: 0.25 }, this.rimUniforms),
       kartPaintMat: new THREE.MeshPhysicalMaterial({
         color: '#ffffff',
         vertexColors: true,
         flatShading: false,
-        metalness: 0.48,
-        roughness: 0.22,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.35,
+        bumpMap: chassisBumpTex,
+        bumpScale: 0.014,
+        metalness: 0.38,
+        roughness: 0.30,
+        clearcoat: 0.48,
+        clearcoatRoughness: 0.16,
+        envMapIntensity: 1.15,
       }),
       chromeMat: new THREE.MeshStandardMaterial({
         color: '#ffffff',
         vertexColors: true,
         flatShading: false,
-        metalness: 0.90,
-        roughness: 0.14,
-        envMapIntensity: 1.55,
+        metalness: 0.88,
+        roughness: 0.16,
+        envMapIntensity: 1.45,
       }),
       carbonMat: new THREE.MeshStandardMaterial({
         color: '#ffffff',
         vertexColors: true,
         flatShading: false,
-        metalness: 0.18,
-        roughness: 0.58,
-        envMapIntensity: 0.78,
+        metalness: 0.16,
+        roughness: 0.62,
+        envMapIntensity: 0.65,
+      }),
+      fabricMat: new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        vertexColors: true,
+        flatShading: false,
+        metalness: 0.04,
+        roughness: 0.80,
+        envMapIntensity: 0.40,
+      }),
+      rubberMat: new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        vertexColors: true,
+        flatShading: false,
+        bumpMap: treadTex.bumpMap,
+        bumpScale: 0.065,
+        roughnessMap: treadTex.roughnessMap,
+        metalness: 0.05,
+        roughness: 0.90,
+        envMapIntensity: 0.35,
       }),
       ledGlowMat: new THREE.MeshBasicMaterial({
         color: '#ffffff',
@@ -854,6 +883,7 @@ export class RaceWorld3D {
     this.forkBMiddleGroup.visible = false;
     this.trackGroup.add(this.mainMiddleGroup, this.forkAMiddleGroup, this.forkBMiddleGroup);
 
+    this.buildTrackGuardrails(model, fStart, fEnd);
     this.buildViaductPillars(model.mainSpline);
     this.buildCornerChevrons(model);
     this.buildTrackLightPylons(model);
@@ -920,21 +950,55 @@ export class RaceWorld3D {
       }
     }
 
-    // Sculpted Neon Launch Ramps
-    const rampGeo = mergeColoredParts([
-      transformedWorldPart(new THREE.BoxGeometry(8.8, 1.35, 9.6), '#fe8d00', 0, 0, 0, 0.24, 0, 0),
-      transformedWorldPart(new THREE.BoxGeometry(9.0, 0.28, 0.7), '#fdd600', 0, 1.5, -4.4),
-      transformedWorldPart(new THREE.CapsuleGeometry(0.24, 1.8, 6, 12), '#1733a1', -4.4, 0.9, -4.1),
-      transformedWorldPart(new THREE.CapsuleGeometry(0.24, 1.8, 6, 12), '#1733a1', 4.4, 0.9, -4.1),
+    // True Solid Sloped 3D Wedge Glider Ramps + Animated Launch Deck + Overhead Glider Arch
+    const rw = RAMP_HALF_WIDTH * 2;
+    const wedgeShape = new THREE.Shape();
+    wedgeShape.moveTo(RAMP_LENGTH * 0.5, 0);
+    wedgeShape.lineTo(-RAMP_LENGTH * 0.5, 0);
+    wedgeShape.lineTo(-RAMP_LENGTH * 0.5, RAMP_LIP_HEIGHT);
+    wedgeShape.closePath();
+    const wedgeRaw = new THREE.ExtrudeGeometry(wedgeShape, {
+      depth: rw,
+      steps: 1,
+      bevelEnabled: false,
+    });
+    wedgeRaw.translate(0, 0, -rw * 0.5);
+    wedgeRaw.rotateY(-Math.PI / 2);
+    wedgeRaw.computeVertexNormals();
+
+    const rampSlope = Math.atan2(RAMP_LIP_HEIGHT, RAMP_LENGTH);
+    const rampDeckLen = Math.hypot(RAMP_LENGTH, RAMP_LIP_HEIGHT);
+    const rampDeckGeo = new THREE.PlaneGeometry(rw - 0.8, rampDeckLen);
+    rampDeckGeo.rotateX(-Math.PI / 2 + rampSlope);
+    rampDeckGeo.translate(0, RAMP_LIP_HEIGHT * 0.5 + 0.05, 0);
+
+    const rampBodyGeo = mergeColoredParts([
+      transformedWorldPart(wedgeRaw, '#1733a1'),
+      transformedWorldPart(new THREE.BoxGeometry(0.32, RAMP_LIP_HEIGHT + 0.35, RAMP_LENGTH * 0.45), '#0d1a52', -RAMP_HALF_WIDTH, RAMP_LIP_HEIGHT * 0.5, -RAMP_LENGTH * 0.25),
+      transformedWorldPart(new THREE.BoxGeometry(0.32, RAMP_LIP_HEIGHT + 0.35, RAMP_LENGTH * 0.45), '#0d1a52', RAMP_HALF_WIDTH, RAMP_LIP_HEIGHT * 0.5, -RAMP_LENGTH * 0.25),
+      transformedWorldPart(new THREE.CylinderGeometry(0.24, 0.32, 6.2, 12), '#cbd7eb', -RAMP_HALF_WIDTH - 0.1, 3.1, -RAMP_LENGTH * 0.48),
+      transformedWorldPart(new THREE.CylinderGeometry(0.24, 0.32, 6.2, 12), '#cbd7eb', RAMP_HALF_WIDTH + 0.1, 3.1, -RAMP_LENGTH * 0.48),
+      transformedWorldPart(new THREE.TorusGeometry(RAMP_HALF_WIDTH + 0.15, 0.26, 10, 26, Math.PI), '#fdd600', 0, 5.8, -RAMP_LENGTH * 0.48),
     ]);
-    this.disposableGeos.push(rampGeo);
+    const rampLedGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.BoxGeometry(rw, 0.22, 0.36), '#fdd600', 0, RAMP_LIP_HEIGHT + 0.06, -RAMP_LENGTH * 0.5, 0, 0, 0, 1.9),
+      transformedWorldPart(new THREE.TorusGeometry(RAMP_HALF_WIDTH - 0.25, 0.08, 8, 24, Math.PI), '#00ccff', 0, 5.8, -RAMP_LENGTH * 0.48, 0, 0, 0, 2.0),
+      transformedWorldPart(new THREE.SphereGeometry(0.38, 12, 10), '#00ccff', -RAMP_HALF_WIDTH - 0.1, 6.3, -RAMP_LENGTH * 0.48, 0, 0, 0, 1.95),
+      transformedWorldPart(new THREE.SphereGeometry(0.38, 12, 10), '#00ccff', RAMP_HALF_WIDTH + 0.1, 6.3, -RAMP_LENGTH * 0.48, 0, 0, 0, 1.95),
+    ]);
+    this.disposableGeos.push(rampDeckGeo, rampBodyGeo, rampLedGeo);
 
     const placeRampInGroup = (group: THREE.Group, spline: ClosedSpline, frac: number, latFrac: number) => {
       const f = spline.sampleAtDistance(frac * spline.totalLength);
-      const m = new THREE.Mesh(rampGeo, this.mats.propMat);
-      m.castShadow = true;
-      this.placeOnFrame(m, f, latFrac * (f.width * 0.5), 0.45);
-      group.add(m);
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(rampBodyGeo, this.mats.propMat);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      const deck = new THREE.Mesh(rampDeckGeo, this.mats.boostPadMat);
+      const led = new THREE.Mesh(rampLedGeo, this.mats.ledGlowMat);
+      grp.add(body, deck, led);
+      this.placeOnFrame(grp, f, latFrac * (f.width * 0.5), 0);
+      group.add(grp);
     };
 
     for (const r of def.ramps) {
@@ -1042,6 +1106,267 @@ export class RaceWorld3D {
     }
 
     this.buildBiomeLandmarks(model);
+    this.buildNpcsAndAccessories(model);
+  }
+
+  private buildTrackGuardrails(model: TrackGeometryModel, fStart: number, fEnd: number): void {
+    const sc = model.def.shortcut;
+    const scSide = sc.lateralOffset >= 0 ? 1 : -1;
+
+    const addSpan = (
+      group: THREE.Group,
+      spline: ClosedSpline,
+      startFrac: number,
+      endFrac: number,
+      steps: number,
+      colA: string,
+      colB: string,
+      ledHex: string,
+    ) => {
+      const solidParts: THREE.BufferGeometry[] = [];
+      const ledParts: THREE.BufferGeometry[] = [];
+      const railPos: number[] = [];
+      const railCol: number[] = [];
+      const ledPos: number[] = [];
+      const ledCol: number[] = [];
+
+      const cA = new THREE.Color(colA);
+      const cB = new THREE.Color(colB);
+      const cLed = new THREE.Color(ledHex).multiplyScalar(1.65);
+
+      const pushQuad = (
+        arrPos: number[],
+        arrCol: number[],
+        ax: number, ay: number, az: number,
+        bx: number, by: number, bz: number,
+        cx: number, cy: number, cz: number,
+        dx: number, dy: number, dz: number,
+        c: THREE.Color,
+      ) => {
+        arrPos.push(ax, ay, az, bx, by, bz, cx, cy, cz, bx, by, bz, dx, dy, dz, cx, cy, cz);
+        for (let k = 0; k < 6; k++) arrCol.push(c.r, c.g, c.b);
+      };
+
+      const dummy = new THREE.Object3D();
+      const postGeoBase = new THREE.BoxGeometry(0.28, 1.48, 0.34);
+
+      for (let i = 0; i < steps; i++) {
+        const f0 = startFrac + (endFrac - startFrac) * (i / steps);
+        const f1 = startFrac + (endFrac - startFrac) * ((i + 1) / steps);
+        const s0 = spline.sampleAtDistance(f0 * spline.totalLength);
+        const s1 = spline.sampleAtDistance(f1 * spline.totalLength);
+        const stripCol = i % 2 === 0 ? cA : cB;
+
+        for (const side of [-1, 1]) {
+          // Leave opening into Lap-3 shortcut portal mouth
+          if (side === scSide && f0 >= sc.startFraction - 0.022 && f0 <= sc.startFraction + 0.022) {
+            continue;
+          }
+          const d0 = side * (s0.width * 0.5 + 1.32);
+          const d1 = side * (s1.width * 0.5 + 1.32);
+          const p0B = { x: s0.pos.x + s0.right.x * d0 + s0.up.x * 0.32, y: s0.pos.y + s0.right.y * d0 + s0.up.y * 0.32, z: s0.pos.z + s0.right.z * d0 + s0.up.z * 0.32 };
+          const p0T = { x: s0.pos.x + s0.right.x * d0 + s0.up.x * 1.32, y: s0.pos.y + s0.right.y * d0 + s0.up.y * 1.32, z: s0.pos.z + s0.right.z * d0 + s0.up.z * 1.32 };
+          const p1B = { x: s1.pos.x + s1.right.x * d1 + s1.up.x * 0.32, y: s1.pos.y + s1.right.y * d1 + s1.up.y * 0.32, z: s1.pos.z + s1.right.z * d1 + s1.up.z * 0.32 };
+          const p1T = { x: s1.pos.x + s1.right.x * d1 + s1.up.x * 1.32, y: s1.pos.y + s1.right.y * d1 + s1.up.y * 1.32, z: s1.pos.z + s1.right.z * d1 + s1.up.z * 1.32 };
+
+          // Inner & outer visible barrier faces (bidirectional double face so crisp from every camera angle)
+          if (side < 0) {
+            pushQuad(railPos, railCol, p0B.x, p0B.y, p0B.z, p1B.x, p1B.y, p1B.z, p0T.x, p0T.y, p0T.z, p1T.x, p1T.y, p1T.z, stripCol);
+            pushQuad(railPos, railCol, p1B.x, p1B.y, p1B.z, p0B.x, p0B.y, p0B.z, p1T.x, p1T.y, p1T.z, p0T.x, p0T.y, p0T.z, stripCol);
+          } else {
+            pushQuad(railPos, railCol, p1B.x, p1B.y, p1B.z, p0B.x, p0B.y, p0B.z, p1T.x, p1T.y, p1T.z, p0T.x, p0T.y, p0T.z, stripCol);
+            pushQuad(railPos, railCol, p0B.x, p0B.y, p0B.z, p1B.x, p1B.y, p1B.z, p0T.x, p0T.y, p0T.z, p1T.x, p1T.y, p1T.z, stripCol);
+          }
+
+          // Top Neon Energy Rail Ribbon (visible guide highlight)
+          const l0L = { x: p0T.x - s0.right.x * side * 0.14, y: p0T.y + 0.08, z: p0T.z - s0.right.z * side * 0.14 };
+          const l0R = { x: p0T.x + s0.right.x * side * 0.14, y: p0T.y + 0.08, z: p0T.z + s0.right.z * side * 0.14 };
+          const l1L = { x: p1T.x - s1.right.x * side * 0.14, y: p1T.y + 0.08, z: p1T.z - s1.right.z * side * 0.14 };
+          const l1R = { x: p1T.x + s1.right.x * side * 0.14, y: p1T.y + 0.08, z: p1T.z + s1.right.z * side * 0.14 };
+          pushQuad(ledPos, ledCol, l0L.x, l0L.y, l0L.z, l0R.x, l0R.y, l0R.z, l1L.x, l1L.y, l1L.z, l1R.x, l1R.y, l1R.z, cLed);
+
+          if (i % 3 === 0) {
+            this.placeOnFrame(dummy, s0, d0 + side * 0.18, 0.78);
+            const post = bakeVertexColor(postGeoBase, '#162866');
+            post.applyMatrix4((dummy.updateMatrix(), dummy.matrix));
+            solidParts.push(post);
+          }
+        }
+      }
+      postGeoBase.dispose();
+
+      if (railPos.length > 0) {
+        const rg = new THREE.BufferGeometry();
+        rg.setAttribute('position', new THREE.Float32BufferAttribute(railPos, 3));
+        rg.setAttribute('color', new THREE.Float32BufferAttribute(railCol, 3));
+        rg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((railPos.length / 3) * 2), 2));
+        rg.computeVertexNormals();
+        solidParts.push(rg);
+      }
+      if (solidParts.length > 0) {
+        const merged = mergeColoredParts(solidParts);
+        this.disposableGeos.push(merged);
+        group.add(new THREE.Mesh(merged, this.mats.propMat));
+      }
+
+      if (ledPos.length > 0) {
+        const lg = new THREE.BufferGeometry();
+        lg.setAttribute('position', new THREE.Float32BufferAttribute(ledPos, 3));
+        lg.setAttribute('color', new THREE.Float32BufferAttribute(ledCol, 3));
+        lg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((ledPos.length / 3) * 2), 2));
+        lg.computeVertexNormals();
+        ledParts.push(lg);
+      }
+      if (ledParts.length > 0) {
+        const mergedLed = mergeColoredParts(ledParts);
+        this.disposableGeos.push(mergedLed);
+        group.add(new THREE.Mesh(mergedLed, this.mats.ledGlowMat));
+      }
+    };
+
+    addSpan(this.trackGroup, model.mainSpline, 0, fStart, 54, '#e11d48', '#f8fafc', '#00ccff');
+    addSpan(this.trackGroup, model.mainSpline, fEnd, 1, 84, '#e11d48', '#f8fafc', '#00ccff');
+    addSpan(this.mainMiddleGroup, model.mainSpline, fStart, fEnd, 60, '#e11d48', '#f8fafc', '#00ccff');
+    addSpan(this.forkAMiddleGroup, model.forkASpline, fStart, fEnd, 60, '#00a3ff', '#fdd600', '#fdd600');
+    addSpan(this.forkBMiddleGroup, model.forkBSpline, fStart, fEnd, 60, '#fdd600', '#1d4ed8', '#fb2669');
+  }
+
+  private buildNpcsAndAccessories(model: TrackGeometryModel): void {
+    const mainLen = model.mainSpline.totalLength;
+
+    // 1. Cheering Spectator NPCs in Start-Straight Grandstands (s = 20, both sides)
+    const standFrame = model.sampleFrame(20, 'main');
+    const jerseyCols = ['#fb2669', '#00ccff', '#fdd600', '#22c55e', '#f97316', '#f8fafc'];
+    const specGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.CapsuleGeometry(0.24, 0.34, 6, 10), '#ffffff', 0, 0.35, 0),
+      transformedWorldPart(new THREE.SphereGeometry(0.22, 12, 10), '#f6d6c2', 0, 0.80, 0),
+      transformedWorldPart(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), '#ffffff', -0.28, 0.62, 0, 0, 0, 0.55),
+      transformedWorldPart(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), '#ffffff', 0.28, 0.62, 0, 0, 0, -0.55),
+    ]);
+    this.disposableGeos.push(specGeo);
+
+    const specCount = 48;
+    const specInst = new THREE.InstancedMesh(specGeo, this.mats.fabricMat, specCount);
+    const dummy = new THREE.Object3D();
+    const specCol = new THREE.Color();
+    let idx = 0;
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 2; row++) {
+        for (let seat = 0; seat < 12; seat++) {
+          const along = -6.6 + seat * 1.2;
+          const lat = side * (standFrame.width * 0.5 + 3.4 + row * 1.35);
+          const elev = 1.9 + row * 1.5;
+          dummy.position.set(
+            standFrame.pos.x + standFrame.right.x * lat + standFrame.tangent.x * along,
+            standFrame.pos.y + elev,
+            standFrame.pos.z + standFrame.right.z * lat + standFrame.tangent.z * along,
+          );
+          const yaw = Math.atan2(-standFrame.tangent.x, -standFrame.tangent.z);
+          dummy.rotation.set(0, yaw + (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5), 0);
+          dummy.scale.setScalar(0.92 + (seat % 3) * 0.08);
+          dummy.updateMatrix();
+          specInst.setMatrixAt(idx, dummy.matrix);
+          specCol.set(jerseyCols[(seat + row * 2 + (side > 0 ? 1 : 0)) % jerseyCols.length]);
+          specInst.setColorAt(idx, specCol);
+          idx++;
+        }
+      }
+    }
+    specInst.instanceMatrix.needsUpdate = true;
+    if (specInst.instanceColor) specInst.instanceColor.needsUpdate = true;
+    this.trackGroup.add(specInst);
+    this.animatedWorldNodes.push({ mesh: specInst, mode: 'cheer', baseY: 0, speed: 6.5, phase: 0 });
+
+    // 2. Animated Flag Marshal NPCs near Start Straight & Turn 1
+    const marshalBodyGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.BoxGeometry(1.4, 0.9, 1.4), '#112275', 0, 0.45, 0),
+      transformedWorldPart(new THREE.CapsuleGeometry(0.22, 0.42, 6, 10), '#fdd600', 0, 1.28, 0),
+      transformedWorldPart(new THREE.SphereGeometry(0.22, 12, 10), '#f8fafc', 0, 1.78, 0),
+      transformedWorldPart(new THREE.SphereGeometry(0.16, 10, 8), '#00ccff', 0, 1.80, -0.10),
+    ]);
+    const flagGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 8), '#e2ecf8', 0, 0.9, 0),
+      transformedWorldPart(new THREE.BoxGeometry(0.05, 0.55, 0.85), '#fdd600', 0, 1.52, -0.42),
+    ]);
+    this.disposableGeos.push(marshalBodyGeo, flagGeo);
+
+    for (const [mIdx, mFrac] of [0.048, 0.165, 0.74].entries()) {
+      const mf = model.mainSpline.sampleAtDistance(mFrac * mainLen);
+      const mSide = mIdx % 2 === 0 ? 1 : -1;
+      const mg = new THREE.Group();
+      mg.add(new THREE.Mesh(marshalBodyGeo, this.mats.fabricMat));
+      const flag = new THREE.Mesh(flagGeo, this.mats.fabricMat);
+      flag.position.set(mSide * -0.35, 1.35, 0);
+      mg.add(flag);
+      this.placeOnFrame(mg, mf, mSide * (mf.width * 0.5 + 2.45), 0);
+      this.trackGroup.add(mg);
+      this.animatedWorldNodes.push({ mesh: flag, mode: 'wave', baseY: 1.35, speed: 5.5, phase: mIdx * 1.3 });
+    }
+
+    // 3. Trackside Racing Pennant Flags lining Start Straight
+    const pennantPoleGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.CylinderGeometry(0.08, 0.11, 5.4, 8), '#cbd7eb', 0, 2.7, 0),
+      transformedWorldPart(new THREE.ConeGeometry(0.65, 1.55, 4), '#fb2669', 0, 4.75, -0.75, Math.PI * 0.5, 0, Math.PI * 0.25),
+      transformedWorldPart(new THREE.ConeGeometry(0.50, 1.35, 4), '#fdd600', 0, 3.65, -0.65, Math.PI * 0.5, 0, Math.PI * 0.25),
+    ]);
+    this.disposableGeos.push(pennantPoleGeo);
+    for (const ps of [8, 16, 28, 40, 56]) {
+      const pf = model.sampleFrame(ps, 'main');
+      for (const side of [-1, 1]) {
+        const pm = new THREE.Mesh(pennantPoleGeo, this.mats.fabricMat);
+        this.placeOnFrame(pm, pf, side * (pf.width * 0.5 + 2.1), 0);
+        this.trackGroup.add(pm);
+      }
+    }
+
+    // 4. Orbiting CrossWorlds Broadcast Blimps / Airships + Camera Drones
+    const blimpHullGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.CapsuleGeometry(3.8, 13.0, 10, 20), '#f8fafc', 0, 0, 0, Math.PI / 2, 0, 0),
+      transformedWorldPart(new THREE.BoxGeometry(1.4, 1.6, 5.4), '#1733a1', 0, -4.1, 0),
+      transformedWorldPart(new THREE.BoxGeometry(0.32, 3.8, 3.2), '#fb2669', 0, 2.2, 6.2),
+      transformedWorldPart(new THREE.BoxGeometry(4.4, 0.32, 3.0), '#fb2669', 0, 0, 6.2),
+    ]);
+    const blimpLedGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.TorusGeometry(4.0, 0.24, 10, 28), '#00ccff', 0, 0, 0, 0, 0, 0, 1.85),
+      transformedWorldPart(new THREE.TorusGeometry(4.0, 0.20, 10, 28), '#fdd600', 0, 0, -2.8, 0, 0, 0, 1.85),
+    ]);
+    this.disposableGeos.push(blimpHullGeo, blimpLedGeo);
+
+    for (let bIdx = 0; bIdx < 2; bIdx++) {
+      const blimp = new THREE.Group();
+      blimp.add(new THREE.Mesh(blimpHullGeo, this.mats.propMat), new THREE.Mesh(blimpLedGeo, this.mats.ledGlowMat));
+      const baseY = 58 + bIdx * 16;
+      blimp.position.set(0, baseY, 0);
+      this.trackGroup.add(blimp);
+      this.animatedWorldNodes.push({
+        mesh: blimp,
+        mode: 'orbit',
+        baseY,
+        speed: 0.14 + bIdx * 0.05,
+        phase: bIdx * Math.PI,
+      });
+    }
+
+    // Hovering Broadcast Camera Drones near Start Gate & First Glider Ramp
+    const droneBodyGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.SphereGeometry(0.75, 14, 10), '#0f172a', 0, 0, 0),
+      transformedWorldPart(new THREE.TorusGeometry(1.35, 0.09, 8, 22), '#cbd7eb', 0, 0.12, 0, Math.PI / 2, 0, 0),
+    ]);
+    const droneLedGeo = mergeColoredParts([
+      transformedWorldPart(new THREE.SphereGeometry(0.24, 10, 8), '#ff2a4d', 0, -0.35, -0.58, 0, 0, 0, 2.0),
+      transformedWorldPart(new THREE.TorusGeometry(1.38, 0.04, 6, 22), '#00ccff', 0, 0.15, 0, Math.PI / 2, 0, 0, 1.8),
+    ]);
+    this.disposableGeos.push(droneBodyGeo, droneLedGeo);
+    for (const [dIdx, dFrac] of [0.025, 0.092, 0.37].entries()) {
+      const df = model.mainSpline.sampleAtDistance(dFrac * mainLen);
+      const dg = new THREE.Group();
+      dg.add(new THREE.Mesh(droneBodyGeo, this.mats.propMat), new THREE.Mesh(droneLedGeo, this.mats.ledGlowMat));
+      const dSide = dIdx === 1 ? -1 : 1;
+      const dy = df.pos.y + 8.5 + (dIdx % 2) * 2.5;
+      dg.position.set(df.pos.x + df.right.x * dSide * 9.5, dy, df.pos.z + df.right.z * dSide * 9.5);
+      this.trackGroup.add(dg);
+      this.animatedWorldNodes.push({ mesh: dg, mode: 'bob', baseY: dy, speed: 2.2, phase: dIdx * 1.7 });
+    }
   }
 
   private buildViaductPillars(spline: ClosedSpline): void {
@@ -1500,7 +1825,7 @@ export class RaceWorld3D {
         transformedWorldPart(new THREE.TorusGeometry(20, 1.15, 12, 42), '#fdd600', 0, 0, 0, Math.PI * 0.42, 0.25, 0),
       ]);
       this.disposableGeos.push(planetGeo);
-      const planet = new THREE.Mesh(planetGeo, this.mats.kartPaintMat);
+      const planet = new THREE.Mesh(planetGeo, this.mats.propMat);
       planet.position.set(128, 76, -32);
       this.trackGroup.add(planet);
       this.animatedWorldNodes.push({ mesh: planet, mode: 'spinY', baseY: 76, speed: 0.22, phase: 0 });
@@ -1597,7 +1922,7 @@ export class RaceWorld3D {
       monoMatrices.push(dummy.matrix.clone());
     }
     if (monoMatrices.length > 0) {
-      const monoInst = new THREE.InstancedMesh(propGeo, this.mats.kartPaintMat, monoMatrices.length);
+      const monoInst = new THREE.InstancedMesh(propGeo, this.mats.propMat, monoMatrices.length);
       monoInst.castShadow = true;
       monoMatrices.forEach((mat, idx) => monoInst.setMatrixAt(idx, mat));
       monoInst.instanceMatrix.needsUpdate = true;
@@ -1609,9 +1934,10 @@ export class RaceWorld3D {
       switch (biome) {
         case 'nusantara':
           return [
-            transformedWorldPart(new THREE.CylinderGeometry(0.45, 0.72, 4.2, 10), '#5a4332', 0, 2.1, 0),
-            transformedWorldPart(new THREE.SphereGeometry(2.8, 12, 10), '#289c52', 0, 5.8, 0),
-            transformedWorldPart(new THREE.SphereGeometry(2.0, 12, 10), '#47cf6e', 0, 8.2, 0),
+            transformedWorldPart(new THREE.CylinderGeometry(0.45, 0.78, 5.2, 10), '#6b4c35', 0, 2.6, 0),
+            transformedWorldPart(new THREE.ConeGeometry(3.4, 3.6, 10), '#1f8a48', 0, 6.2, 0),
+            transformedWorldPart(new THREE.ConeGeometry(2.7, 3.2, 10), '#32b85c', 0, 8.2, 0),
+            transformedWorldPart(new THREE.ConeGeometry(1.9, 2.8, 10), '#5ce07d', 0, 9.9, 0),
           ];
         case 'kaldera':
           return [
@@ -1796,6 +2122,15 @@ export class RaceWorld3D {
     mesh.quaternion.setFromUnitVectors(_vFwdRef, _vDelta);
     this.scene.add(mesh);
     this.transientVfx.push({ kind: 'sonic_ring', mesh, age: 0, duration: 0.42 });
+  }
+
+  spawnLandingRingVfx(x: number, y: number, z: number, colorHex = '#8cf4ff'): void {
+    const geo = bakeEmissiveColor(new THREE.TorusGeometry(1.3, 0.16, 8, 24), colorHex, 1.8);
+    geo.rotateX(Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, this.mats.fxMat);
+    mesh.position.set(x, y + 0.25, z);
+    this.scene.add(mesh);
+    this.transientVfx.push({ kind: 'sonic_ring', mesh, age: 0, duration: 0.36 });
   }
 
   spawnVictoryFireworks(x: number, y: number, z: number): void {
@@ -2003,6 +2338,18 @@ export class RaceWorld3D {
       } else if (node.mode === 'pulse') {
         const s = 0.92 + Math.sin(timeSec * node.speed + node.phase) * 0.08;
         node.mesh.scale.set(s, 1, 1);
+      } else if (node.mode === 'cheer') {
+        node.mesh.position.y = node.baseY + Math.abs(Math.sin(timeSec * node.speed + node.phase)) * 0.28;
+      } else if (node.mode === 'wave') {
+        node.mesh.rotation.z = Math.sin(timeSec * node.speed + node.phase) * 0.42;
+      } else if (node.mode === 'orbit') {
+        const ang = timeSec * node.speed + node.phase;
+        node.mesh.position.set(
+          Math.cos(ang) * 112,
+          node.baseY + Math.sin(timeSec * 0.8 + node.phase) * 3.5,
+          Math.sin(ang) * 112,
+        );
+        node.mesh.rotation.y = -ang;
       }
     }
     this.vfx.update(dt);
