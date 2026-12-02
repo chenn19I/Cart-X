@@ -15,6 +15,11 @@ import {
   WHEEL_PART_LIST,
   WING_PART_LIST,
 } from '../data/characters';
+import {
+  DEFAULT_CC0_CHARACTER_MODELS,
+  DEFAULT_CC0_KART_MODELS,
+  DEFAULT_CC0_TIRE_MODELS,
+} from '../data/cc0Defaults';
 import { ALL_PLAYABLE_DIMENSIONS, DIMENSIONS } from '../data/dimensions';
 import { t } from '../data/i18n';
 import { LENS_UPGRADE_COST, LENSES_BY_SLOT } from '../data/lenses';
@@ -1216,9 +1221,9 @@ export class MenuController {
       if (!slot) return false;
       const ov = overrides[slot];
       if (ov) return ov === m.id;
-      if (slot === 'character') return m.id === this.selectedP1;
-      if (slot === 'kart') return m.id === this.selectedVehicle;
-      if (slot === 'tire') return m.id === this.progress.rig.wheels;
+      if (slot === 'character') return m.id === (DEFAULT_CC0_CHARACTER_MODELS[this.selectedP1] ?? this.selectedP1);
+      if (slot === 'kart') return m.id === (DEFAULT_CC0_KART_MODELS[this.selectedVehicle]?.modelId ?? this.selectedVehicle);
+      if (slot === 'tire') return m.id === (DEFAULT_CC0_TIRE_MODELS[this.progress.rig.wheels] ?? this.progress.rig.wheels);
       if (slot === 'glider') return m.id === this.progress.rig.wing;
       return false;
     };
@@ -1272,7 +1277,7 @@ export class MenuController {
                 return `
                 <div class="model-asset-card ${equipped ? 'equipped' : ''}">
                   <div class="model-card-thumb">
-                    <img class="model-thumb-img" src="${getModelThumbUrl(m.category, m.id)}" alt="${m.name}" loading="lazy" onerror="this.style.visibility='hidden'" />
+                    <img class="model-thumb-img" src="${getModelThumbUrl(m.category, m.id)}" alt="${m.name}" onerror="this.style.visibility='hidden'" />
                     <span class="license-pill ${licenseBadgeClass(m.license)}">${m.license}</span>
                   </div>
                   <div class="model-card-meta">
