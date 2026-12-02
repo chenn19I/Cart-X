@@ -18,6 +18,8 @@ import { TRACKS } from '../data/tracks';
 import { computeVehicleStats, DEFAULT_VEHICLE_ID, VEHICLE_LIST, VEHICLES } from '../data/vehicles';
 import { AI_DIFFICULTY_PROFILES, computeAiInput, pickAiVote } from './ai';
 import { ProceduralAudio } from './audio';
+import { type CommentatorState, RaceCommentator } from './commentator';
+import { type CrosstalkMessage, CrosstalkManager } from './crosstalk';
 import { readGamepadInput } from './gamepad';
 import {
   applyGateFilter,
@@ -95,6 +97,18 @@ export interface EngineHudSnapshot {
   telemetry: TelemetrySnapshot;
   showPerfOverlay: boolean;
   trackModel: TrackGeometryModel;
+  commentator: CommentatorState;
+  crosstalk: CrosstalkMessage | null;
+  cornerWarning: 'left' | 'right' | null;
+  cornerSeverity: number;
+  rivals: {
+    id: string;
+    characterId: CharacterId;
+    name: string;
+    rank: number;
+    gapMeters: number;
+    isHuman: boolean;
+  }[];
 }
 
 export interface RaceFinishSummary {
@@ -122,6 +136,8 @@ export class GameEngine {
   readonly renderer: THREE.WebGLRenderer;
   readonly world: RaceWorld3D;
   readonly audio = new ProceduralAudio();
+  readonly commentator: RaceCommentator;
+  readonly crosstalk = new CrosstalkManager();
   readonly progress: PlayerProgress;
 
   private composer: EffectComposer;
@@ -203,6 +219,8 @@ export class GameEngine {
   private gateDashDuration = 60;
   private gateDashTargetS: number | null = null;
   private gateDashDimIdx = 0;
+  private prevP1Rank = 1;
+  private raceIntroSpoken = false;
   private camShake = 0;
   private accumDt = 0;
   private lastRafMs = 0;
@@ -212,6 +230,8 @@ export class GameEngine {
   private cam1Pos = new THREE.Vector3(0, 6, 15);
   private cam2Pos = new THREE.Vector3(0, 6, 15);
   private showPerfOverlay = false;
+  private isShowroomStageBuilt = false;
+  private glbRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubModels: (() => void) | null = null;
 
   // Scratch vectors to avoid per-frame allocations
@@ -262,9 +282,13 @@ export class GameEngine {
 
     this.world = new RaceWorld3D();
     this.world.setupEnvironment(this.renderer);
-    this.cam1 = new THREE.PerspectiveCamera(64, w / h, 0.2, 750);
-    this.cam2 = new THREE.PerspectiveCamera(56, w / (h * 0.5), 0.2, 750);
-    this.previewCam = new THREE.PerspectiveCamera(46, w / h, 0.2, 750);
+    this.commentator = new RaceCommentator(
+      () => this.audio.getContext(),
+      (speaking) => this.audio.setCommentatorDucking(speaking),
+    );
+    this.cam1 = new THREE.PerspectiveCamera(64, w / h, 0.2, 1900);
+    this.cam2 = new THREE.PerspectiveCamera(56, w / (h * 0.5), 0.2, 1900);
+    this.previewCam = new THREE.PerspectiveCamera(46, w / h, 0.2, 1900);
 
     // Post-processing EffectComposer with lighter 2x MSAA & half-res Bloom
     const rt = new THREE.WebGLRenderTarget(w, h, {
@@ -295,9 +319,17 @@ export class GameEngine {
       for (const vis of this.racerVisuals.values()) {
         vis.syncGlbAttachments(modelLibrary);
       }
-      this.world.refreshGlbWorldModels();
+      if (this.modeState !== 'menu' || this.previewView === 'track') {
+        if (this.glbRefreshTimer !== null) clearTimeout(this.glbRefreshTimer);
+        this.glbRefreshTimer = setTimeout(() => {
+          this.glbRefreshTimer = null;
+          if (this.modeState !== 'menu' || this.previewView === 'track') {
+            this.world.refreshGlbWorldModels();
+          }
+        }, 180);
+      }
     });
-    void modelLibrary.init();
+    void modelLibrary.init().then(() => modelLibrary.preloadCore());
 
     this.setShowcaseMode({
       view: 'kart',
@@ -324,6 +356,7 @@ export class GameEngine {
     this.progress.settings = { ...settings };
     this.adaptiveScale = 1.0;
     this.audio.setVolumes(settings.musicVolume, settings.sfxVolume);
+    this.commentator.applySettings(settings);
     this.world.applyQualityPreset(settings.qualityPreset);
     this.applyQualityRuntime();
   }
@@ -350,6 +383,11 @@ export class GameEngine {
 
   dispose(): void {
     cancelAnimationFrame(this.rafId);
+    if (this.glbRefreshTimer !== null) {
+      clearTimeout(this.glbRefreshTimer);
+      this.glbRefreshTimer = null;
+    }
+    this.commentator.stop();
     this.unsubModels?.();
     this.unsubModels = null;
     window.removeEventListener('resize', this.onResize);
@@ -431,6 +469,7 @@ export class GameEngine {
   };
 
   setShowcaseMode(opts: ShowcaseOptions): void {
+    const comingFromRace = this.modeState !== 'menu';
     const prevView = this.previewView;
     const prevTrack = this.previewTrackId;
     const prevChar = this.previewCharId;
@@ -451,19 +490,50 @@ export class GameEngine {
     this.previewRig = { ...nextRig };
     this.previewGarageFramed = Boolean(opts.garageFramed);
     this.modeState = 'menu';
+
+    this.commentator.stop();
+    this.crosstalk.clear();
     this.audio.setEngineState(false, 0, false);
     this.audio.setDriftState(false, 0);
     this.audio.setMusicState('menu');
     this.clearRaceVisuals();
+
+    if (comingFromRace) {
+      this.config = null;
+      this.trackModel = null;
+      this.racers = [];
+      this.sortedRacers = [];
+      this.projectiles = [];
+      this.hazards = [];
+      this.itemBoxes = [];
+      this.fragmenPickups = [];
+      this.voting = null;
+      this.lockedDimension = null;
+      this.voteTriggered = false;
+      this.gateDashTargetS = null;
+      this.keysDown.clear();
+      this.keysJustPressed.clear();
+      this.camShake = 0;
+      this.orbitYaw = 2.52;
+      this.orbitPitch = 0.19;
+      this.orbitDist = 5.2;
+    }
+
     this.world.warpTunnelMesh.visible = false;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.setScissorTest(false);
+    this.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    if (comingFromRace) {
+      this.applyQualityRuntime();
+    }
+    this.renderer.shadowMap.enabled = (this.progress.settings.qualityPreset ?? 'medium') !== 'low';
     this.renderPass.camera = this.previewCam;
 
     if (opts.view === 'kart') {
-      if (prevView !== 'kart' || !this.previewVisual) {
+      if (comingFromRace || prevView !== 'kart' || !this.isShowroomStageBuilt || !this.previewVisual) {
         this.world.buildShowroomStage();
+        this.isShowroomStageBuilt = true;
       }
-      if (prevChar !== opts.charId || prevVehicle !== nextVehicle || rigChanged || !this.previewVisual) {
+      if (comingFromRace || prevChar !== opts.charId || prevVehicle !== nextVehicle || rigChanged || !this.previewVisual) {
         this.previewGroup.clear();
         this.previewVisual?.dispose();
         this.previewVisual = createKartVisual(opts.charId, this.world.mats, false, this.previewRig, nextVehicle);
@@ -474,9 +544,10 @@ export class GameEngine {
       }
       this.previewGroup.visible = true;
     } else {
+      this.isShowroomStageBuilt = false;
       this.previewGroup.visible = false;
       void modelLibrary.preloadCore();
-      if (prevView !== 'track' || prevTrack !== opts.trackId || !this.previewTrackModel) {
+      if (comingFromRace || prevView !== 'track' || prevTrack !== opts.trackId || !this.previewTrackModel) {
         const trackDef = TRACKS[opts.trackId];
         const model = new TrackGeometryModel(trackDef);
         this.previewTrackModel = model;
@@ -518,7 +589,7 @@ export class GameEngine {
         let fid = 1;
         for (const arc of trackDef.fragmenArcs) {
           for (let k = 0; k < arc.count; k++) {
-            const frac = (arc.startFraction + k * 0.009) % 1;
+            const frac = (arc.startFraction + k * (10.5 / len)) % 1;
             const s = frac * len;
             const samp = model.mainSpline.sampleAtDistance(s);
             frags.push({
@@ -570,9 +641,21 @@ export class GameEngine {
     this.setupMenuPreview(charId, dimId);
   }
 
+  getDebugState() {
+    return {
+      modeState: this.modeState,
+      previewView: this.previewView,
+      isShowroomStageBuilt: this.isShowroomStageBuilt,
+      showroomVisible: this.world.isShowroomVisible(),
+      trackChildren: this.world.getTrackChildCount(),
+      racerCount: this.racers.length,
+    };
+  }
+
   togglePause(): void {
     if (this.modeState === 'racing') {
       this.modeState = 'paused';
+      this.commentator.stop();
       this.audio.setEngineState(false, 0, false);
       this.audio.setDriftState(false, 0);
       this.emitHud();
@@ -582,9 +665,29 @@ export class GameEngine {
     }
   }
 
+  private buildCommentatorCtx(r: RacerState, extra: { rival?: string; dimension?: string; ability?: string; lapTime?: string } = {}) {
+    const tr = t('en');
+    const trackName = tr.tracks[this.config?.trackId ?? 'lembah_prisma']?.name ?? 'Circuit';
+    const vehId = r.vehicleId ?? DEFAULT_VEHICLE_ID;
+    return {
+      driver: getCharacterName('en', r.characterId),
+      track: trackName,
+      machine: tr.vehicles[vehId]?.name ?? vehId,
+      ability: extra.ability ?? tr.vehicles[vehId]?.abilityName ?? 'Signature Boost',
+      rank: r.rank,
+      rival: extra.rival,
+      dimension: extra.dimension,
+      lapTime: extra.lapTime,
+    };
+  }
+
   startRace(config: RaceConfig): void {
     this.audio.unlock();
     this.audio.setVolumes(this.progress.settings.musicVolume, this.progress.settings.sfxVolume);
+    this.commentator.stop();
+    this.crosstalk.clear();
+    this.commentator.applySettings(this.progress.settings);
+    this.isShowroomStageBuilt = false;
     this.config = config;
     void modelLibrary.preloadCore();
     this.previewGroup.visible = false;
@@ -619,7 +722,7 @@ export class GameEngine {
     for (let copy = 0; copy < extraArcs; copy++) {
       for (const arc of trackDef.fragmenArcs) {
         for (let k = 0; k < arc.count; k++) {
-          const frac = (arc.startFraction + k * 0.009 + copy * 0.04) % 1;
+          const frac = (arc.startFraction + k * (10.5 / trackLen) + copy * (48 / trackLen)) % 1;
           const s = frac * trackLen;
           const sample = trackModel.mainSpline.sampleAtDistance(s);
           const latSign = copy === 1 ? -1 : 1;
@@ -776,6 +879,10 @@ export class GameEngine {
         isAirborne: false,
         airTrickUsed: false,
         airTrickTimer: 0,
+        airTrickCount: 0,
+        airTrickCooldown: 0,
+        overdriveCharge: 0,
+        overdriveTimer: 0,
         slipstreamCharge: 0,
         fragmen: startFragmen,
         scoreFragmen: startFragmen,
@@ -851,18 +958,26 @@ export class GameEngine {
     this.world.setShortcutOpen(false);
 
     this.raceTimeSec = 0;
+    this.prevP1Rank = 1;
+    this.raceIntroSpoken = false;
     this.camShake = 0;
     this.vfxTick = 0;
     this.countdownTimer = 3.1;
     this.lastCountdownInt = 4;
     this.modeState = 'countdown';
     this.world.setCountdownLights('countdown', 3, 0);
+    const isMoto =
+      p1Veh === 'roket_kilat' ||
+      p1Veh === 'sayap_seruling' ||
+      p1Veh === 'panah_langit' ||
+      p1Veh === 'bintang_orbit';
+    this.audio.setEngineProfile(isMoto ? 'moto' : 'car');
     this.audio.setMusicState('pre_race');
     this.audio.playArenaIntro();
 
     if (config.mode === 'gate_dash') {
       this.gateDashDimIdx = 0;
-      this.gateDashTargetS = trackLen * 0.22;
+      this.gateDashTargetS = 240 % trackLen;
       this.world.setGateDashTarget(trackModel, this.gateDashTargetS, 'main');
     } else {
       this.gateDashTargetS = null;
@@ -981,6 +1096,7 @@ export class GameEngine {
         driftHeld: driftHeld || gp.driftHeld,
         driftJustPressed: driftJustPressed || gp.driftJustPressed,
         useItemJustPressed: useItemJustPressed || gp.useItemJustPressed,
+        overdriveJustPressed: just.has('KeyQ') || gp.overdriveJustPressed,
         voteChoice,
         voteCycleJustPressed: just.has('KeyV') || gp.voteCycleJustPressed,
       };
@@ -1008,6 +1124,7 @@ export class GameEngine {
       driftHeld: driftHeld || gp.driftHeld,
       driftJustPressed: driftJustPressed || gp.driftJustPressed,
       useItemJustPressed: useItemJustPressed || gp.useItemJustPressed,
+      overdriveJustPressed: just.has('ControlRight') || just.has('Comma') || gp.overdriveJustPressed,
       voteChoice,
       voteCycleJustPressed: just.has('KeyO') || gp.voteCycleJustPressed,
     };
@@ -1016,7 +1133,8 @@ export class GameEngine {
   private loop = (nowMs: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
     const frameStart = performance.now();
-    const rawDt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastRafMs) / 1000));
+    const wallDt = Math.max(0.001, (nowMs - this.lastRafMs) / 1000);
+    const rawDt = Math.min(0.05, wallDt);
     this.lastRafMs = nowMs;
     this.totalTimeSec += rawDt;
 
@@ -1063,7 +1181,7 @@ export class GameEngine {
         }
       }
 
-      this.countdownTimer -= rawDt;
+      this.countdownTimer -= Math.min(0.35, wallDt);
       const ceilVal = Math.ceil(this.countdownTimer);
       if (ceilVal < this.lastCountdownInt && ceilVal >= 1 && ceilVal <= 3) {
         this.lastCountdownInt = ceilVal;
@@ -1073,6 +1191,8 @@ export class GameEngine {
         this.modeState = 'racing';
         this.audio.setMusicState('race');
         this.audio.playCountdownStep('go');
+        let humanLaunchedPerfect = false;
+        let humanStalled = false;
         for (const r of this.racers) {
           if (r.isHuman) {
             const charge = r.launchChargeSec ?? 0;
@@ -1099,17 +1219,34 @@ export class GameEngine {
                 );
               }
               this.audio.playPrismLaunch(true);
+              if (r.humanIndex === 0) humanLaunchedPerfect = true;
             } else if (charge > 1.9) {
               r.spinOutTimer = 0.45;
               r.calloutKey = 'launch_stall';
               r.calloutTimer = 2.0;
               this.audio.playPrismLaunch(false);
+              if (r.humanIndex === 0) humanStalled = true;
             }
           } else if (Math.random() < 0.45) {
             r.boostTimer = 0.75;
             r.boostStrength = 0.18;
           }
           r.launchChargeSec = 0;
+        }
+        const p1 = this.racers[0];
+        if (p1) {
+          if (humanLaunchedPerfect) {
+            this.commentator.trigger('perfect_launch', this.buildCommentatorCtx(p1));
+            const riv = this.racers[1];
+            this.crosstalk.trigger('perfect_launch', p1.characterId, {
+              rivalId: riv?.characterId,
+              rivalName: riv ? getCharacterName('en', riv.characterId) : 'rivals',
+            });
+          } else if (humanStalled) {
+            this.commentator.trigger('launch_stall', this.buildCommentatorCtx(p1));
+          } else {
+            this.commentator.trigger('countdown_go', this.buildCommentatorCtx(p1));
+          }
         }
       }
       this.world.setCountdownLights(this.modeState, Math.max(0, ceilVal), this.raceTimeSec);
@@ -1131,6 +1268,19 @@ export class GameEngine {
         model: this.trackModel!,
       });
       this.renderRace();
+      if (!this.raceIntroSpoken && this.racers[0]) {
+        this.raceIntroSpoken = true;
+        this.commentator.trigger('race_intro', this.buildCommentatorCtx(this.racers[0]));
+        const firstRival = this.racers[1];
+        this.crosstalk.trigger('race_start', this.racers[0].characterId, {
+          rivalId: firstRival?.characterId,
+          rivalName: firstRival ? getCharacterName('en', firstRival.characterId) : 'the grid',
+        });
+      }
+      if (this.countdownTimer > 0.4) {
+        this.crosstalk.extendActive(3200);
+        this.commentator.extendCaption(3200);
+      }
       this.emitHud();
       this.keysJustPressed.clear();
       return;
@@ -1276,17 +1426,54 @@ export class GameEngine {
       this.sortedRacers[idx].rank = idx + 1;
     }
     const leader = this.sortedRacers[0];
+    const p1 = this.racers[0];
+    if (p1 && this.raceTimeSec > 4.0 && p1.rank !== this.prevP1Rank) {
+      if (p1.rank === 1 && this.prevP1Rank > 1) {
+        const passed = this.sortedRacers[1];
+        this.commentator.trigger('lead_taken', this.buildCommentatorCtx(p1));
+        this.crosstalk.trigger('overtake', p1.characterId, {
+          rivalId: passed?.characterId,
+          rivalName: passed ? getCharacterName('en', passed.characterId) : 'the field',
+        });
+      } else if (p1.rank < this.prevP1Rank) {
+        const passed = this.sortedRacers[p1.rank];
+        this.commentator.trigger(
+          'overtake',
+          this.buildCommentatorCtx(p1, {
+            rival: passed ? getCharacterName('en', passed.characterId) : 'a rival',
+          }),
+        );
+        this.crosstalk.trigger('overtake', p1.characterId, {
+          rivalId: passed?.characterId,
+          rivalName: passed ? getCharacterName('en', passed.characterId) : 'a rival',
+        });
+      } else if (p1.rank > this.prevP1Rank && this.raceTimeSec > 7.0) {
+        const passer = this.sortedRacers[Math.max(0, p1.rank - 2)];
+        this.commentator.trigger(
+          'overtaken',
+          this.buildCommentatorCtx(p1, {
+            rival: passer ? getCharacterName('en', passer.characterId) : 'a rival',
+          }),
+        );
+        this.crosstalk.trigger('overtaken', p1.characterId, {
+          rivalId: passer?.characterId,
+          rivalName: passer ? getCharacterName('en', passer.characterId) : 'a rival',
+        });
+      }
+    }
+    if (p1) this.prevP1Rank = p1.rank;
 
-    if (!isTimeAttack && !isRush && !isGateDash && !this.voteTriggered && leader.lap === 1 && leader.s >= trackLen * 0.68) {
+    if (!isTimeAttack && !isRush && !isGateDash && !this.voteTriggered && leader.lap === 1 && leader.s >= trackLen * 0.78) {
       this.voteTriggered = true;
       const seed = Math.floor(performance.now()) ^ (this.config.trackId.length * 7919);
       const candidates = pickVotingCandidates(seed, true);
-      this.voting = createVotingState(candidates, seed, 6.0);
+      this.voting = createVotingState(candidates, seed, 9.0);
       for (const r of this.racers) {
         if (!r.isHuman) {
           castVote(this.voting, r.id, pickAiVote(r, this.voting));
         }
       }
+      if (p1) this.commentator.trigger('vote_open', this.buildCommentatorCtx(p1));
     }
 
     if (this.voting?.active) {
@@ -1305,11 +1492,13 @@ export class GameEngine {
       if (r.isHuman && this.voting?.active) {
         if (input.voteChoice) {
           castVote(this.voting, r.id, input.voteChoice);
+          this.audio.playVoteCast();
         } else if (input.voteCycleJustPressed) {
           const curr = this.voting.votes[r.id];
           const currIdx = curr ? this.voting.candidates.indexOf(curr) : -1;
           const next = this.voting.candidates[(currIdx + 1) % this.voting.candidates.length];
           castVote(this.voting, r.id, next);
+          this.audio.playVoteCast();
         }
       }
 
@@ -1350,6 +1539,7 @@ export class GameEngine {
             if (hitHuman) {
               this.camShake = Math.max(this.camShake, 0.55);
             }
+            if (p1) this.commentator.trigger('lightning_strike', this.buildCommentatorCtx(p1));
           } else if (used.type === 'mirror' || used.type === 'magnet' || used.type === 'mist') {
             const burstColor = used.type === 'mirror' ? '#F0E442' : used.type === 'magnet' ? '#3DD6F5' : '#CC79A7';
             this.world.spawnPrismBurstVfx(preX, preY, preZ, burstColor);
@@ -1374,6 +1564,7 @@ export class GameEngine {
       const isPeakLap3 = !isTimeAttack && r.lap >= 3 && this.lockedDimension !== null;
       const effectiveDim = isPeakLap3 ? this.lockedDimension! : r.activeDimension;
       const mutator = getEffectiveMutator(effectiveDim, isPeakLap3);
+      const wasDrifting = r.isDrifting;
 
       const events = stepRacerPhysics({
         racer: r,
@@ -1403,11 +1594,17 @@ export class GameEngine {
       });
 
       if (r.isHuman) {
+        if (!wasDrifting && r.isDrifting) {
+          this.audio.playDriftHop();
+        }
         const mtLvl = events.achievedMiniTurboLevel;
         if (mtLvl !== 0) {
           this.audio.playMiniTurbo(mtLvl);
           if (this.telemetry.firstMiniTurboSec === null) {
             this.telemetry.firstMiniTurboSec = this.raceTimeSec;
+          }
+          if (mtLvl === 3 && r.humanIndex === 0) {
+            this.commentator.trigger('mini_turbo_lv3', this.buildCommentatorCtx(r));
           }
         }
         if (events.seamGrazeTriggered) {
@@ -1416,12 +1613,34 @@ export class GameEngine {
         }
         if (events.airTrickTriggered) {
           this.telemetry.airTrickCount++;
+          if (r.humanIndex === 0) {
+            this.commentator.trigger('glider_trick', this.buildCommentatorCtx(r));
+            if ((events.airTrickCount ?? 1) >= 2) {
+              this.crosstalk.trigger('stunt_chain', r.characterId);
+            }
+          }
         }
         if (events.boostPadHit) this.audio.playBoostPad();
+        if (events.overdriveActivated) {
+          const ovCol = VEHICLES[r.vehicleId ?? DEFAULT_VEHICLE_ID].accentColor;
+          this.audio.playVehicleAbility();
+          const sf = this.trackModel.sampleFrame(r.s, r.activeFork);
+          this.world.spawnSonicRingVfx(r.worldX, r.worldY, r.worldZ, sf.tangent.x, sf.tangent.y, sf.tangent.z, '#fdd600');
+          this.world.spawnSonicRingVfx(r.worldX, r.worldY, r.worldZ, sf.tangent.x, sf.tangent.y, sf.tangent.z, ovCol);
+          this.camShake = Math.max(this.camShake, 0.35);
+          if (r.humanIndex === 0) {
+            this.commentator.trigger('overdrive_surge', this.buildCommentatorCtx(r));
+            this.crosstalk.trigger('overdrive', r.characterId);
+          }
+        }
         if (events.hazardHit) {
           this.audio.playHit();
           this.camShake = Math.max(this.camShake, 0.35);
           this.world.vfx.emitBurst(r.worldX, r.worldY + 0.6, r.worldZ, '#FF5436', 12, 12, 7, 1.0, 0.5, 16);
+          if (r.humanIndex === 0) {
+            this.commentator.trigger('got_hit', this.buildCommentatorCtx(r));
+            this.crosstalk.trigger('got_hit', r.characterId);
+          }
         }
         if (events.fragmenCollected > 0) this.audio.playFragmen(r.fragmen);
         if (events.rampLaunched) {
@@ -1431,6 +1650,10 @@ export class GameEngine {
           this.world.spawnSonicRingVfx(r.worldX, r.worldY, r.worldZ, rf.tangent.x, rf.tangent.y, rf.tangent.z, '#fdd600');
           if (this.progress.settings.qualityPreset !== 'low') {
             this.world.vfx.emitRampLaunchBurst(r.worldX, r.worldY, r.worldZ, rf.tangent.x, rf.tangent.z);
+          }
+          if (r.humanIndex === 0) {
+            this.commentator.trigger('glider_trick', this.buildCommentatorCtx(r));
+            this.crosstalk.trigger('stunt_chain', r.characterId);
           }
         }
         if (events.wallHit) {
@@ -1448,6 +1671,10 @@ export class GameEngine {
           this.world.vfx.emitBurst(r.worldX, r.worldY + 0.8, r.worldZ, abCol, 14, 13, 6, 1.05, 0.48, 12);
           const sf = this.trackModel.sampleFrame(r.s, r.activeFork);
           this.world.spawnSonicRingVfx(r.worldX, r.worldY, r.worldZ, sf.tangent.x, sf.tangent.y, sf.tangent.z, abCol);
+          if (r.humanIndex === 0) {
+            this.commentator.trigger('ability_trigger', this.buildCommentatorCtx(r));
+            this.crosstalk.trigger('ability', r.characterId);
+          }
         }
       }
 
@@ -1489,6 +1716,9 @@ export class GameEngine {
             this.syncForkZoneFeatures(this.chosenLap2Fork);
             this.audio.playWarpTunnel();
             this.audio.playLapComplete(false);
+            const dimLabel = t('en').dimensions[winDim]?.name ?? winDim;
+            this.commentator.trigger('dimension_warp', this.buildCommentatorCtx(r, { dimension: dimLabel }));
+            this.crosstalk.trigger('dimension_warp', r.characterId, { dimensionName: dimLabel });
           }
         } else if (events.lapCompleted === 2) {
           r.activeDimension = 'base';
@@ -1500,6 +1730,8 @@ export class GameEngine {
             this.world.setShortcutOpen(true);
             this.audio.playWarpTunnel();
             this.audio.playLapComplete(true);
+            this.commentator.trigger('final_lap', this.buildCommentatorCtx(r));
+            this.crosstalk.trigger('final_lap', r.characterId);
           }
         }
       }
@@ -1571,7 +1803,7 @@ export class GameEngine {
           this.audio.playGateDashCombo(r.gateDashCombo);
 
           this.gateDashTargetS =
-            (this.gateDashTargetS + trackLen * (0.21 + (r.gateDashCombo % 3) * 0.04)) % trackLen;
+            (this.gateDashTargetS + 260 + (r.gateDashCombo % 3) * 45) % trackLen;
           if (r.gateDashCombo % 3 === 0) {
             const nextDim = LITE_PLAYABLE_DIMENSIONS[this.gateDashDimIdx % LITE_PLAYABLE_DIMENSIONS.length];
             this.gateDashDimIdx++;
@@ -1591,9 +1823,35 @@ export class GameEngine {
 
     updateSlipstream(this.racers, this.trackModel, dt);
     applyBumpImpulses(this.racers, this.trackModel);
-    const reflected = stepProjectiles(this.projectiles, this.racers, this.trackModel, dt);
+    const reflected = stepProjectiles(this.projectiles, this.racers, this.trackModel, dt, (hit) => {
+      if (hit.outcome !== 'stunned') return;
+      const attacker = this.racers.find((x) => x.id === hit.attackerId);
+      const victim = this.racers.find((x) => x.id === hit.victimId);
+      if (p1 && hit.attackerId === p1.id && victim) {
+        this.audio.playHit();
+        const victimName = getCharacterName('en', victim.characterId);
+        this.commentator.trigger('item_hit', this.buildCommentatorCtx(p1, { rival: victimName }));
+        this.crosstalk.trigger('item_hit', p1.characterId, {
+          rivalId: victim.characterId,
+          rivalName: victimName,
+        });
+      } else if (p1 && hit.victimId === p1.id) {
+        this.audio.playHit();
+        this.camShake = Math.max(this.camShake, 0.4);
+        const atkName = attacker ? getCharacterName('en', attacker.characterId) : 'a rival';
+        this.commentator.trigger('got_hit', this.buildCommentatorCtx(p1, { rival: atkName }));
+        this.crosstalk.trigger('got_hit', p1.characterId, {
+          rivalId: attacker?.characterId,
+          rivalName: atkName,
+        });
+      }
+    });
     if (reflected) {
       this.audio.playMirrorReflect();
+      if (p1) {
+        this.commentator.trigger('mirror_reflect', this.buildCommentatorCtx(p1));
+        this.crosstalk.trigger('mirror_reflect', p1.characterId);
+      }
     }
 
     // Detect incoming seeker projectiles threatening human players
@@ -1686,6 +1944,11 @@ export class GameEngine {
 
     const p1 = this.racers[0];
     this.audio.playVictoryFanfare(p1.rank);
+    const lapTimeStr = p1.bestLapSec > 0 ? `${p1.bestLapSec.toFixed(1)} seconds` : '--';
+    this.commentator.trigger(
+      p1.rank <= 3 ? 'finish_podium' : 'finish_other',
+      this.buildCommentatorCtx(p1, { lapTime: lapTimeStr }),
+    );
     if (!this.progress.settings.reducedMotion) {
       this.world.spawnVictoryFireworks(p1.worldX, p1.worldY, p1.worldZ);
     }
@@ -1830,8 +2093,9 @@ export class GameEngine {
   private updateCamera(cam: THREE.PerspectiveCamera, camPos: THREE.Vector3, racer: RacerState, blend: number): void {
     if (!this.trackModel) return;
     const f = this.trackModel.sampleFrame(racer.s, racer.activeFork);
-    const cosH = Math.cos(racer.headingOffset * 0.45);
-    const sinH = Math.sin(racer.headingOffset * 0.45);
+    const camHeadingFactor = racer.isDrifting ? 0.58 : 0.78;
+    const cosH = Math.cos(racer.headingOffset * camHeadingFactor);
+    const sinH = Math.sin(racer.headingOffset * camHeadingFactor);
     this._camDir
       .set(
         f.tangent.x * cosH + f.right.x * sinH,
@@ -1869,6 +2133,7 @@ export class GameEngine {
     const kick = this.progress.settings.reducedMotion
       ? 0
       : (racer.boostTimer > 0 ? 10 : 0) +
+        ((racer.overdriveTimer ?? 0) > 0 ? 5 : 0) +
         (racer.warpTunnelTimer > 0 ? 12 : 0) +
         (racer.isAirborne ? Math.min(7, racer.height * 0.8) : 0);
     const targetFov = baseFov + kick;
@@ -1959,6 +2224,36 @@ export class GameEngine {
     if (!this.trackModel || !this.config || !this.racers[0]) return;
     if (this.modeState === 'menu' || this.modeState === 'finished') return;
 
+    const p1 = this.racers[0];
+    let cornerWarning: 'left' | 'right' | null = null;
+    let cornerSeverity = 0;
+    if (this.modeState === 'racing') {
+      const sp = this.trackModel.getSpline(p1.activeFork);
+      let peakCurv = 0;
+      for (let d = 65; d <= 145; d += 20) {
+        const samp = sp.sampleAtDistance(p1.s + d);
+        if (Math.abs(samp.curvature) > Math.abs(peakCurv)) {
+          peakCurv = samp.curvature;
+        }
+      }
+      if (Math.abs(peakCurv) > 0.0115) {
+        cornerWarning = peakCurv > 0 ? 'left' : 'right';
+        cornerSeverity = Math.min(1, (Math.abs(peakCurv) - 0.0115) / 0.014);
+      }
+    }
+
+    const ordered = this.sortedRacers.length === this.racers.length ? this.sortedRacers : this.racers;
+    const p1Idx = Math.max(0, ordered.findIndex((r) => r.id === p1.id));
+    const sliceStart = Math.max(0, Math.min(Math.max(0, ordered.length - 3), p1Idx - 1));
+    const rivals = ordered.slice(sliceStart, sliceStart + 3).map((r) => ({
+      id: r.id,
+      characterId: r.characterId,
+      name: getCharacterName('en', r.characterId),
+      rank: r.rank,
+      gapMeters: Math.round(r.totalProgress - p1.totalProgress),
+      isHuman: r.humanIndex === 0,
+    }));
+
     this.callbacks.onHudUpdate({
       phase: this.modeState,
       countdownValue: Math.max(0, Math.ceil(this.countdownTimer)),
@@ -1971,16 +2266,21 @@ export class GameEngine {
       isGateDash: this.config.mode === 'gate_dash',
       gateDashRemaining: Math.max(0, this.gateDashDuration - this.raceTimeSec),
       gateDashTargetS: this.gateDashTargetS,
-      p1: this.racers[0],
+      p1,
       p2: this.config.mode === 'split_screen' ? this.racers[1] ?? null : null,
       allRacers: this.racers,
-      activeFork: this.racers[0].activeFork,
+      activeFork: p1.activeFork,
       voting: this.voting,
       lockedDimension: this.lockedDimension,
-      shortcutOpen: this.racers[0].lap >= 3 && this.lockedDimension !== null,
+      shortcutOpen: p1.lap >= 3 && this.lockedDimension !== null,
       telemetry: this.telemetry,
       showPerfOverlay: this.showPerfOverlay,
       trackModel: this.trackModel,
+      commentator: this.commentator.getState(),
+      crosstalk: this.crosstalk.getActive(),
+      cornerWarning,
+      cornerSeverity,
+      rivals,
     });
   }
 }
