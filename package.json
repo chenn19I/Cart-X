@@ -1,13 +1,14 @@
 {
   "name": "project-warpdrift",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "export:models": "node scripts/export-models.mjs"
   },
   "dependencies": {
     "three": "^0.174.0"
