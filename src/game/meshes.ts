@@ -18,6 +18,8 @@ export interface SharedSceneMaterials {
   kartPaintMat: THREE.MeshPhysicalMaterial;
   chromeMat: THREE.MeshStandardMaterial;
   carbonMat: THREE.MeshStandardMaterial;
+  fabricMat: THREE.MeshStandardMaterial;
+  rubberMat: THREE.MeshStandardMaterial;
   ledGlowMat: THREE.MeshBasicMaterial;
   visorMat: THREE.MeshPhysicalMaterial;
   checkeredMat: THREE.MeshStandardMaterial;
@@ -50,10 +52,10 @@ export function bakeVertexColor(
     geo.computeVertexNormals();
   }
   const nonIdx = geo.index ? geo.toNonIndexed() : geo.clone();
-  if (nonIdx.getAttribute('uv')) {
-    nonIdx.deleteAttribute('uv');
-  }
   const pos = nonIdx.getAttribute('position');
+  if (!nonIdx.getAttribute('uv')) {
+    nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
+  }
   const colors = new Float32Array(pos.count * 3);
   const col = new THREE.Color(hexColor).multiplyScalar(intensity);
   for (let i = 0; i < pos.count; i++) {
@@ -114,18 +116,20 @@ function transformed(
   return g;
 }
 
-type BucketKind = 'paint' | 'chrome' | 'carbon' | 'led' | 'visor';
+type BucketKind = 'paint' | 'chrome' | 'carbon' | 'fabric' | 'rubber' | 'led' | 'visor';
 
 interface MeshBuckets {
   paint: THREE.BufferGeometry[];
   chrome: THREE.BufferGeometry[];
   carbon: THREE.BufferGeometry[];
+  fabric: THREE.BufferGeometry[];
+  rubber: THREE.BufferGeometry[];
   led: THREE.BufferGeometry[];
   visor: THREE.BufferGeometry[];
 }
 
 function createBuckets(): MeshBuckets {
-  return { paint: [], chrome: [], carbon: [], led: [], visor: [] };
+  return { paint: [], chrome: [], carbon: [], fabric: [], rubber: [], led: [], visor: [] };
 }
 
 function pushPart(
@@ -156,6 +160,8 @@ function mergeBucketsToGroup(
     ['paint', isGhost ? mats.fxMat : mats.kartPaintMat],
     ['chrome', isGhost ? mats.fxMat : mats.chromeMat],
     ['carbon', isGhost ? mats.fxMat : mats.carbonMat],
+    ['fabric', isGhost ? mats.fxMat : mats.fabricMat],
+    ['rubber', isGhost ? mats.fxMat : mats.rubberMat],
     ['led', isGhost ? mats.fxMat : mats.ledGlowMat],
     ['visor', isGhost ? mats.fxMat : mats.visorMat],
   ];
@@ -230,6 +236,21 @@ function buildSidepodGeo(): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Sharp hard-surface Formula/CrossWorlds sculpted aero nose cowling (facing -Z).
+ */
+function buildAeroCowlGeo(tipWidth = 0.28, baseWidth = 0.78, len = 1.65, height = 0.36): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-baseWidth * 0.5, len * 0.45);
+  s.lineTo(-tipWidth * 0.5, -len * 0.55);
+  s.lineTo(tipWidth * 0.5, -len * 0.55);
+  s.lineTo(baseWidth * 0.5, len * 0.45);
+  s.closePath();
+  const g = makeExtrudedGeo(s, height, 0.05, 0.04, 2);
+  g.rotateX(Math.PI / 2);
+  return g;
+}
+
 interface AnimPartDef {
   buckets: MeshBuckets;
   pos: [number, number, number];
@@ -260,12 +281,17 @@ function buildVehicleChassisBuckets(
   const splitterGeo = makeExtrudedGeo(splitterShape, 0.05, 0.02, 0.02, 2);
   splitterGeo.rotateX(Math.PI / 2);
   pushPart(b, 'carbon', splitterGeo, '#141926', 0, 0.22, -1.32);
-  // Checkered front nose racing inlay + glowing chin winglet edge trim
-  pushPart(b, 'paint', new THREE.BoxGeometry(0.16, 0.05, 0.16), '#ffffff', -0.16, 0.57, -1.04);
-  pushPart(b, 'paint', new THREE.BoxGeometry(0.16, 0.05, 0.16), '#0b1024', 0, 0.57, -1.04);
-  pushPart(b, 'paint', new THREE.BoxGeometry(0.16, 0.05, 0.16), '#ffffff', 0.16, 0.57, -1.04);
+  // Checkered front nose racing inlay + white number crest + intake louvers + chin winglet edge trim
+  pushPart(b, 'fabric', new THREE.BoxGeometry(0.46, 0.045, 0.34), '#f8fafc', 0, 0.585, -1.04);
+  pushPart(b, 'carbon', new THREE.BoxGeometry(0.14, 0.05, 0.14), '#0b1024', -0.14, 0.59, -1.04);
+  pushPart(b, 'paint', new THREE.BoxGeometry(0.14, 0.05, 0.14), vehAccent, 0.14, 0.59, -1.04);
+  pushPart(b, 'carbon', new THREE.BoxGeometry(0.42, 0.06, 0.24), '#0e1424', 0, 0.54, -0.68);
+  pushPart(b, 'chrome', new THREE.BoxGeometry(0.38, 0.025, 0.03), '#c8d6eb', 0, 0.575, -0.62);
+  pushPart(b, 'chrome', new THREE.BoxGeometry(0.38, 0.025, 0.03), '#c8d6eb', 0, 0.575, -0.74);
   pushPart(b, 'paint', new THREE.BoxGeometry(0.06, 0.22, 0.44), vehAccent, -0.84, 0.30, -1.32, 0, 0.08, 0.12);
   pushPart(b, 'paint', new THREE.BoxGeometry(0.06, 0.22, 0.44), vehAccent, 0.84, 0.30, -1.32, 0, -0.08, -0.12);
+  pushPart(b, 'carbon', new THREE.BoxGeometry(0.28, 0.16, 0.56), '#171e30', -0.94, 0.54, -0.92, -0.18, 0, 0);
+  pushPart(b, 'carbon', new THREE.BoxGeometry(0.28, 0.16, 0.56), '#171e30', 0.94, 0.54, -0.92, -0.18, 0, 0);
   pushPart(b, 'led', new THREE.CapsuleGeometry(0.022, 0.32, 4, 8), vehAccent, -0.84, 0.41, -1.32, Math.PI / 2, 0, 0.12, 1.75);
   pushPart(b, 'led', new THREE.CapsuleGeometry(0.022, 0.32, 4, 8), vehAccent, 0.84, 0.41, -1.32, Math.PI / 2, 0, -0.12, 1.75);
 
@@ -323,12 +349,13 @@ function buildVehicleChassisBuckets(
   // === 15 BESPOKE SCULPTED VEHICLE BODY KITS ===
   switch (vehicleId) {
     case 'belati_fajar': {
-      // Bullet nose needle + swan-neck curved GT wing + front aero canards
-      pushPart(b, 'paint', new THREE.ConeGeometry(0.76, 2.2, 20), pCol, 0, 0.56, -0.58, -Math.PI / 2, 0, 0);
+      // Sculpted angular Formula aero cowling + raised nose keel + swan-neck GT wing
+      pushPart(b, 'paint', buildAeroCowlGeo(0.28, 0.88, 1.75, 0.34), pCol, 0, 0.50, -0.92, 0.10, 0, 0);
+      pushPart(b, 'paint', new THREE.BoxGeometry(0.18, 0.16, 1.48), sCol, 0, 0.63, -0.82, 0.12, 0, 0);
       pushPart(b, 'led', new THREE.TorusGeometry(0.56, 0.035, 8, 20, Math.PI), vehAccent, 0, 0.58, -1.24, Math.PI / 2, 0, Math.PI, 1.8);
       pushPart(b, 'carbon', new THREE.BoxGeometry(1.76, 0.07, 0.34), '#171e30', 0, 0.36, -1.52);
-      pushPart(b, 'paint', new THREE.CapsuleGeometry(0.04, 0.30, 4, 8), vehAccent, -0.84, 0.48, -1.50, Math.PI / 2, 0, 0);
-      pushPart(b, 'paint', new THREE.CapsuleGeometry(0.04, 0.30, 4, 8), vehAccent, 0.84, 0.48, -1.50, Math.PI / 2, 0, 0);
+      pushPart(b, 'paint', new THREE.BoxGeometry(0.10, 0.14, 0.36), vehAccent, -0.84, 0.46, -1.50);
+      pushPart(b, 'paint', new THREE.BoxGeometry(0.10, 0.14, 0.36), vehAccent, 0.84, 0.46, -1.50);
       // Curved GT Rear Wing
       pushPart(b, 'carbon', new THREE.BoxGeometry(0.09, 0.58, 0.30), '#202a40', -0.48, 0.82, 1.06, -0.12, 0, 0);
       pushPart(b, 'carbon', new THREE.BoxGeometry(0.09, 0.58, 0.30), '#202a40', 0.48, 0.82, 1.06, -0.12, 0, 0);
@@ -363,9 +390,10 @@ function buildVehicleChassisBuckets(
       break;
     }
     case 'roket_kilat': {
-      // Nose turbine fairing + triple circular afterburner rocket cluster
-      pushPart(b, 'paint', new THREE.ConeGeometry(0.68, 1.38, 20), pCol, 0, 0.58, -1.36, -Math.PI / 2, 0, 0);
-      pushPart(b, 'visor', new THREE.SphereGeometry(0.48, 20, 14), '#1a3870', 0, 0.72, -0.52);
+      // Machined interceptor wedge nose + carbon intake bezel + triple afterburners
+      pushPart(b, 'paint', buildAeroCowlGeo(0.24, 0.82, 1.55, 0.34), pCol, 0, 0.52, -1.04, 0.08, 0, 0);
+      pushPart(b, 'carbon', new THREE.BoxGeometry(0.32, 0.14, 0.28), '#0c101d', 0, 0.56, -1.62);
+      pushPart(b, 'visor', new THREE.SphereGeometry(0.42, 18, 12), '#1a3870', 0, 0.68, -0.52);
       const thrusters: [number, number, number][] = [
         [-0.50, 0.72, 1.18],
         [0.50, 0.72, 1.18],
@@ -433,8 +461,9 @@ function buildVehicleChassisBuckets(
       break;
     }
     case 'bintang_orbit': {
-      // Streamlined land-speed bullet nose + canted V-tails + golden orbital ring
-      pushPart(b, 'paint', new THREE.ConeGeometry(0.62, 2.65, 22), pCol, 0, 0.56, -0.72, -Math.PI / 2, 0, 0);
+      // Razor land-speed angular prow + canted V-tails + golden orbital ring
+      pushPart(b, 'paint', buildAeroCowlGeo(0.20, 0.78, 1.95, 0.34), pCol, 0, 0.51, -0.96, 0.08, 0, 0);
+      pushPart(b, 'paint', new THREE.BoxGeometry(0.14, 0.14, 1.65), sCol, 0, 0.62, -0.88, 0.1, 0, 0);
       pushPart(b, 'paint', new THREE.BoxGeometry(0.10, 0.72, 0.56), sCol, -0.58, 0.88, 1.04, 0, 0, -0.32);
       pushPart(b, 'paint', new THREE.BoxGeometry(0.10, 0.72, 0.56), sCol, 0.58, 0.88, 1.04, 0, 0, 0.32);
       pushPart(b, 'chrome', new THREE.TorusGeometry(0.84, 0.065, 14, 34), '#fdd600', 0, 0.96, 1.06, Math.PI / 2, 0, 0);
@@ -451,8 +480,8 @@ function buildVehicleChassisBuckets(
       break;
     }
     case 'kilau_gua': {
-      // Twin glowing energy plasma condenser spheres + chrome clamp conduits
-      pushPart(b, 'paint', new THREE.ConeGeometry(0.56, 1.56, 18), pCol, 0, 0.60, -1.22, -Math.PI / 2, 0, 0);
+      // Angular crystal prow + glowing plasma condenser spheres + chrome clamp conduits
+      pushPart(b, 'paint', buildAeroCowlGeo(0.24, 0.76, 1.50, 0.34), pCol, 0, 0.52, -0.98, 0.1, 0, 0);
       for (const cx of [-0.78, 0.78]) {
         pushPart(b, 'led', new THREE.SphereGeometry(0.28, 18, 14), vehAccent, cx, 0.74, 0.34, 0, 0, 0, 1.95);
         pushPart(b, 'chrome', new THREE.TorusGeometry(0.32, 0.045, 10, 20), '#dce6f7', cx, 0.74, 0.34, Math.PI / 2, 0, 0);
@@ -461,8 +490,8 @@ function buildVehicleChassisBuckets(
       break;
     }
     case 'panah_langit': {
-      // Sleek dart nose + central dorsal aerodynamic crest + wide stunt wing
-      pushPart(b, 'paint', new THREE.ConeGeometry(0.54, 1.55, 20), pCol, 0, 0.56, -1.42, -Math.PI / 2, 0, 0);
+      // Angular dart cowling + dorsal aerodynamic stabilizer + wide stunt wing
+      pushPart(b, 'paint', buildAeroCowlGeo(0.18, 0.76, 1.65, 0.32), pCol, 0, 0.50, -1.04, 0.1, 0, 0);
       pushPart(b, 'paint', new THREE.BoxGeometry(0.12, 0.64, 0.96), sCol, 0, 0.88, 0.92, -0.22, 0, 0);
       pushPart(b, 'paint', new THREE.BoxGeometry(2.06, 0.08, 0.42), pCol, 0, 1.22, 1.12);
       pushPart(b, 'led', new THREE.CapsuleGeometry(0.05, 0.44, 4, 8), vehAccent, -1.03, 1.24, 1.12, Math.PI / 2, 0, 0, 1.95);
@@ -479,8 +508,9 @@ function buildVehicleChassisBuckets(
       break;
     }
     case 'kuantum_nova': {
-      // Flagship CrossWorlds machine with dual concentric Golden + Cyan Travel Ring Warp Coils
-      pushPart(b, 'paint', new THREE.ConeGeometry(0.68, 1.48, 22), pCol, 0, 0.56, -1.30, -Math.PI / 2, 0, 0);
+      // Flagship CrossWorlds angular Formula cowling + Golden & Cyan Travel Ring Warp Coils
+      pushPart(b, 'paint', buildAeroCowlGeo(0.24, 0.84, 1.62, 0.34), pCol, 0, 0.50, -0.96, 0.1, 0, 0);
+      pushPart(b, 'paint', new THREE.BoxGeometry(0.16, 0.14, 1.38), '#ffffff', 0, 0.63, -0.88, 0.1, 0, 0);
       pushPart(b, 'chrome', new THREE.TorusGeometry(0.88, 0.085, 16, 38), '#fdd600', 0, 0.92, 1.06);
       pushPart(b, 'led', new THREE.TorusGeometry(0.76, 0.04, 10, 32), '#00ccff', 0, 0.92, 1.08, 0, 0, 0, 2.1);
       pushPart(b, 'led', new THREE.TorusGeometry(0.56, 0.045, 10, 28), '#ffffff', 0, 0.92, 1.26, 0, 0, 0, 2.0);
@@ -529,48 +559,65 @@ function buildDriverBuckets(
   }
 
   const isHeavy = charId === 'bayu' || charId === 'raka';
-  const torsoRadius = isHeavy ? 0.26 : 0.20;
-  const armRadius = isHeavy ? 0.075 : 0.058;
+  const torsoRadius = isHeavy ? 0.25 : 0.19;
+  const armRadius = isHeavy ? 0.072 : 0.056;
+  const faceTint = charId === 'bayu' || charId === 'raka' ? '#f2ceb6' : '#f7dfd0';
 
-  // Smooth Capsule Jacket Torso + Racing Chest V-Chevron + Collar + Shoulder Pads + Arms + Gloves
-  pushPart(db, 'paint', new THREE.CapsuleGeometry(torsoRadius, 0.28, 8, 16), dPrimary, 0, 0.24, 0.02, 0.16, 0, 0);
-  pushPart(db, 'carbon', new THREE.CapsuleGeometry(torsoRadius * 0.72, 0.24, 6, 12), dSecond, 0, 0.25, -0.05, 0.16, 0, 0);
-  pushPart(db, 'led', new THREE.BoxGeometry(0.18, 0.05, 0.05), dVisor, -0.07, 0.30, -torsoRadius + 0.02, 0.16, 0, 0.38, 1.4);
-  pushPart(db, 'led', new THREE.BoxGeometry(0.18, 0.05, 0.05), dVisor, 0.07, 0.30, -torsoRadius + 0.02, 0.16, 0, -0.38, 1.4);
-  pushPart(db, 'chrome', new THREE.TorusGeometry(0.20, 0.04, 8, 18), '#dce6f7', 0, 0.44, -0.02, Math.PI / 2, 0, 0);
+  // Tailored Matte Fabric Racing Suit + Collar + V-Chevron Stripe + Articulated Gloves
+  pushPart(db, 'fabric', new THREE.CapsuleGeometry(torsoRadius, 0.28, 8, 16), dPrimary, 0, 0.24, 0.02, 0.16, 0, 0);
+  pushPart(db, 'fabric', new THREE.BoxGeometry(torsoRadius * 1.45, 0.26, torsoRadius * 1.1), dSecond, 0, 0.25, -0.05, 0.16, 0, 0);
+  pushPart(db, 'led', new THREE.BoxGeometry(0.18, 0.045, 0.04), dVisor, -0.07, 0.30, -torsoRadius - 0.01, 0.16, 0, 0.38, 1.45);
+  pushPart(db, 'led', new THREE.BoxGeometry(0.18, 0.045, 0.04), dVisor, 0.07, 0.30, -torsoRadius - 0.01, 0.16, 0, -0.38, 1.45);
+  pushPart(db, 'fabric', new THREE.TorusGeometry(0.19, 0.048, 8, 18), '#f5f7fc', 0, 0.44, -0.02, Math.PI / 2, 0, 0);
 
-  // Smooth Spherical Shoulder Pauldrons
-  pushPart(db, 'paint', new THREE.SphereGeometry(isHeavy ? 0.16 : 0.125, 16, 12), dPrimary, -0.28, 0.38, 0.02);
-  pushPart(db, 'paint', new THREE.SphereGeometry(isHeavy ? 0.16 : 0.125, 16, 12), dPrimary, 0.28, 0.38, 0.02);
+  // Articulated Shoulder Pads + Exact Vector-Connected Arms + White Racing Gloves gripping wheel
+  const upUnit = new THREE.Vector3(0, 1, 0);
+  for (const side of [-1, 1]) {
+    const sh = new THREE.Vector3(side * 0.27, 0.36, 0.02);
+    const gl = new THREE.Vector3(side * 0.17, 0.08, -0.42);
+    const mid = sh.clone().add(gl).multiplyScalar(0.5);
+    const dir = gl.clone().sub(sh);
+    const segLen = Math.max(0.12, dir.length() - armRadius * 1.4);
+    const armGeo = new THREE.CapsuleGeometry(armRadius, segLen, 6, 12);
+    armGeo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(upUnit, dir.normalize()));
+    pushPart(db, 'fabric', new THREE.SphereGeometry(isHeavy ? 0.15 : 0.12, 14, 10), dPrimary, sh.x, sh.y + 0.01, sh.z);
+    pushPart(db, 'fabric', armGeo, dSecond, mid.x, mid.y, mid.z);
+    pushPart(db, 'fabric', new THREE.SphereGeometry(armRadius * 1.42, 14, 10), '#f8fafc', gl.x, gl.y, gl.z);
+  }
 
-  // Arms reaching smoothly forward from shoulders to steering wheel (-0.42 Z)
-  pushPart(db, 'paint', new THREE.CapsuleGeometry(armRadius, 0.44, 6, 12), dSecond, -0.24, 0.22, -0.20, -1.16, 0.24, 0);
-  pushPart(db, 'paint', new THREE.CapsuleGeometry(armRadius, 0.44, 6, 12), dSecond, 0.24, 0.22, -0.20, -1.16, -0.24, 0);
-  pushPart(db, 'carbon', new THREE.SphereGeometry(armRadius * 1.35, 14, 10), '#151b2b', -0.17, 0.08, -0.42);
-  pushPart(db, 'carbon', new THREE.SphereGeometry(armRadius * 1.35, 14, 10), '#151b2b', 0.17, 0.08, -0.42);
+  // Expressive Stylized Mascot Head (Matte Sculpted Surface + Cheekplate/Muzzle + Nose + Eyes + Catchlights)
+  const headY = isHeavy ? 0.72 : 0.69;
+  const rHead = isHeavy ? 0.32 : 0.295;
+  const headGeo = new THREE.SphereGeometry(rHead, 22, 16);
+  headGeo.scale(1.02, 0.96, 1.06);
+  pushPart(db, 'fabric', headGeo, dPrimary, 0, headY, -0.02);
 
-  // Smooth Stylized Racing Helmet Head + Aero Crest + Chin Guard + Mirrored Panoramic Visor
-  const helmetPosY = isHeavy ? 0.72 : 0.68;
-  const helmetGeo = new THREE.SphereGeometry(isHeavy ? 0.34 : 0.31, 24, 18);
-  helmetGeo.scale(1.0, 0.96, 1.12);
-  pushPart(db, 'paint', helmetGeo, dPrimary, 0, helmetPosY, -0.02);
+  // Sculpted tapered muzzle / face mask + dark nose tip
+  const muzzleGeo = new THREE.SphereGeometry(rHead * 0.62, 18, 12);
+  muzzleGeo.scale(1.05, 0.52, 0.85);
+  pushPart(db, 'fabric', muzzleGeo, faceTint, 0, headY - 0.11, -rHead * 0.56);
+  pushPart(db, 'carbon', new THREE.SphereGeometry(0.042, 10, 8), '#141826', 0, headY - 0.055, -rHead * 1.03);
 
-  // Helmet Sculpted Chin-Bar Guard & Metallic Visor Brow Rim
-  const rHel = isHeavy ? 0.34 : 0.31;
-  pushPart(db, 'carbon', new THREE.TorusGeometry(rHel * 0.88, 0.045, 8, 18, Math.PI * 0.65), '#171c2b', 0, helmetPosY - 0.16, -0.06, Math.PI * 0.56, 0, -Math.PI * 0.32 - Math.PI / 2);
-  pushPart(db, 'chrome', new THREE.TorusGeometry(rHel * 0.98, 0.022, 8, 18, Math.PI * 0.72), '#e8f0fc', 0, helmetPosY + 0.09, -0.03, Math.PI / 2, 0, -Math.PI * 0.36 - Math.PI / 2);
+  // Large Expressive Arcade Eyes (White sclera + vivid iris + dark pupil + crisp catchlight + angled brows)
+  for (const ex of [-0.095, 0.095]) {
+    const sign = Math.sign(ex);
+    const scleraGeo = new THREE.SphereGeometry(0.088, 12, 10);
+    scleraGeo.scale(0.86, 1.24, 0.56);
+    pushPart(db, 'fabric', scleraGeo, '#ffffff', ex, headY + 0.03, -rHead * 0.84, 0, sign * 0.16, 0);
+    pushPart(db, 'visor', new THREE.SphereGeometry(0.058, 12, 10), dVisor, ex * 0.96, headY + 0.025, -rHead * 0.95);
+    pushPart(db, 'carbon', new THREE.SphereGeometry(0.034, 10, 8), '#070b18', ex * 0.95, headY + 0.025, -rHead * 0.99);
+    pushPart(db, 'fabric', new THREE.SphereGeometry(0.016, 8, 6), '#ffffff', ex * 0.92 + 0.02, headY + 0.05, -rHead * 1.01);
+    // Determined brow ridge
+    pushPart(db, 'fabric', new THREE.BoxGeometry(0.14, 0.036, 0.07), dPrimary, ex, headY + 0.14, -rHead * 0.84, 0.12, sign * 0.18, sign * -0.22);
+  }
 
-  // White/Contrast Racing Stripe Crest on Helmet Crown
-  pushPart(db, 'chrome', new THREE.CapsuleGeometry(0.055, 0.34, 6, 10), '#ffffff', 0, helmetPosY + 0.24, 0.04, Math.PI / 2 - 0.18, 0, 0);
-
-  // Mirrored wrap-around visor curved cleanly around front (-Z) half of helmet!
-  // SphereGeometry theta runs around Y from +X (phi=0) -> -Z is phi = 3*PI/2 (or rotateY(PI))
-  const visorGeo = new THREE.SphereGeometry(isHeavy ? 0.348 : 0.318, 22, 14, -Math.PI * 0.40, Math.PI * 0.80, Math.PI * 0.26, Math.PI * 0.34);
-  visorGeo.scale(1.0, 0.96, 1.13);
-  pushPart(db, 'visor', visorGeo, dVisor, 0, helmetPosY, -0.02, 0, -Math.PI / 2, 0);
-
-  // Subtle glowing LED eye-line accent strip beneath visor brow
-  pushPart(db, 'led', new THREE.TorusGeometry(isHeavy ? 0.335 : 0.305, 0.018, 6, 20, Math.PI * 0.58), dVisor, 0, helmetPosY + 0.02, -0.03, Math.PI / 2, 0, -Math.PI * 0.29 - Math.PI / 2, 1.85);
+  // Forehead-Mounted Racing Goggles (Chrome frame + dual tinted lens pods)
+  pushPart(db, 'chrome', new THREE.TorusGeometry(rHead * 0.96, 0.028, 8, 22), '#e2ecf8', 0, headY + 0.16, -0.02, Math.PI / 2 - 0.16, 0, 0);
+  for (const gx of [-0.115, 0.115]) {
+    const sign = Math.sign(gx);
+    pushPart(db, 'chrome', new THREE.CylinderGeometry(0.095, 0.095, 0.06, 14), '#d8e3f5', gx, headY + 0.19, -rHead * 0.78, Math.PI / 2 - 0.18, sign * 0.22, 0);
+    pushPart(db, 'visor', new THREE.CylinderGeometry(0.074, 0.074, 0.07, 14), dVisor, gx, headY + 0.19, -rHead * 0.80, Math.PI / 2 - 0.18, sign * 0.22, 0);
+  }
 
   const mkAnim = (pos: [number, number, number], rot?: [number, number, number], parentIndex?: number): AnimPartDef => ({
     buckets: createBuckets(),
@@ -581,40 +628,63 @@ function buildDriverBuckets(
 
   switch (charId) {
     case 'ratri': {
-      // Vespera: Sleek 3-segment billowing sculpted racing scarf
+      // Vespera: Swept aerodynamic fox/speed quills + twin pointed ears + billowing 3-segment scarf
+      for (const [qx, qy, qz, rx, ry, rz] of [
+        [0, headY + 0.24, 0.16, 0.78, 0, 0],
+        [0, headY + 0.08, 0.26, 1.05, 0, 0],
+        [-0.18, headY + 0.14, 0.20, 0.88, -0.26, 0.18],
+        [0.18, headY + 0.14, 0.20, 0.88, 0.26, -0.18],
+        [0, headY - 0.06, 0.25, 1.24, 0, 0],
+      ]) {
+        pushPart(db, 'fabric', new THREE.ConeGeometry(0.115, 0.46, 10), dPrimary, qx, qy, qz, rx, ry, rz);
+      }
+      pushPart(db, 'fabric', new THREE.ConeGeometry(0.095, 0.26, 8), dPrimary, -0.19, headY + 0.30, -0.06, -0.2, 0, 0.35);
+      pushPart(db, 'fabric', new THREE.ConeGeometry(0.095, 0.26, 8), dPrimary, 0.19, headY + 0.30, -0.06, -0.2, 0, -0.35);
       const s0 = mkAnim([0.14, 0.48, 0.20], [-0.08, 0.14, 0]);
-      pushPart(s0.buckets, 'paint', new THREE.CapsuleGeometry(0.06, 0.38, 6, 10), dVisor, 0, 0, 0.20, Math.PI / 2, 0, 0);
+      pushPart(s0.buckets, 'fabric', new THREE.CapsuleGeometry(0.06, 0.38, 6, 10), dVisor, 0, 0, 0.20, Math.PI / 2, 0, 0);
       const s1 = mkAnim([0, 0, 0.40], undefined, 0);
-      pushPart(s1.buckets, 'paint', new THREE.CapsuleGeometry(0.055, 0.38, 6, 10), dPrimary, 0, 0, 0.19, Math.PI / 2, 0, 0);
+      pushPart(s1.buckets, 'fabric', new THREE.CapsuleGeometry(0.055, 0.38, 6, 10), dPrimary, 0, 0, 0.19, Math.PI / 2, 0, 0);
       const s2 = mkAnim([0, 0, 0.38], undefined, 1);
       pushPart(s2.buckets, 'led', new THREE.CapsuleGeometry(0.045, 0.34, 6, 10), dVisor, 0, 0, 0.17, Math.PI / 2, 0, 0, 1.75);
       animDefs.push(s0, s1, s2);
       break;
     }
     case 'bayu': {
-      // Bramwell: Heavy armored bull-visor lightbar & chrome shoulder pauldrons
-      pushPart(db, 'chrome', new THREE.SphereGeometry(0.20, 16, 12), '#d6e2f5', -0.36, 0.46, 0.02);
-      pushPart(db, 'chrome', new THREE.SphereGeometry(0.20, 16, 12), '#d6e2f5', 0.36, 0.46, 0.02);
-      const shieldBar = mkAnim([0, helmetPosY + 0.01, -0.36]);
-      pushPart(shieldBar.buckets, 'led', new THREE.CapsuleGeometry(0.05, 0.44, 6, 10), dVisor, 0, 0, 0, 0, 0, Math.PI / 2, 1.85);
+      // Bramwell: Heavy armored shoulder pauldrons, lion-mane swept spikes & glowing battle visor
+      for (let i = -2; i <= 2; i++) {
+        pushPart(db, 'fabric', new THREE.ConeGeometry(0.12, 0.42, 10), '#f59e0b', i * 0.11, headY + 0.14 - Math.abs(i) * 0.04, 0.22, 0.95, i * 0.22, -i * 0.14);
+      }
+      pushPart(db, 'chrome', new THREE.SphereGeometry(0.20, 14, 10), '#d6e2f5', -0.36, 0.46, 0.02);
+      pushPart(db, 'chrome', new THREE.SphereGeometry(0.20, 14, 10), '#d6e2f5', 0.36, 0.46, 0.02);
+      const shieldBar = mkAnim([0, headY + 0.02, -0.34]);
+      pushPart(shieldBar.buckets, 'led', new THREE.CapsuleGeometry(0.045, 0.38, 6, 10), dVisor, 0, 0, 0, 0, 0, Math.PI / 2, 1.85);
       animDefs.push(shieldBar);
       break;
     }
     case 'kirana': {
-      // Elowen: Twin swept aero-antennas + flowing tail streamer
-      const antL = mkAnim([-0.20, 0.88, 0.06], [-0.52, 0, 0.26]);
-      pushPart(antL.buckets, 'chrome', new THREE.ConeGeometry(0.055, 0.80, 12), dVisor, 0, 0.38, 0);
-      pushPart(antL.buckets, 'led', new THREE.SphereGeometry(0.065, 10, 8), dVisor, 0, 0.78, 0, 0, 0, 0, 1.9);
-      const antR = mkAnim([0.20, 0.88, 0.06], [-0.52, 0, -0.26]);
-      pushPart(antR.buckets, 'chrome', new THREE.ConeGeometry(0.055, 0.80, 12), dVisor, 0, 0.38, 0);
-      pushPart(antR.buckets, 'led', new THREE.SphereGeometry(0.065, 10, 8), dVisor, 0, 0.78, 0, 0, 0, 0, 1.9);
+      // Elowen: Swept wing ears, flowing turquoise hair plumes & tail streamer
+      pushPart(db, 'fabric', new THREE.ConeGeometry(0.12, 0.44, 10), dPrimary, 0, headY + 0.16, 0.22, 1.05, 0, 0);
+      pushPart(db, 'fabric', new THREE.ConeGeometry(0.10, 0.40, 10), dSecond, 0, headY + 0.02, 0.26, 1.25, 0, 0);
+      const antL = mkAnim([-0.21, 0.86, 0.04], [-0.48, 0, 0.32]);
+      pushPart(antL.buckets, 'fabric', new THREE.ConeGeometry(0.08, 0.56, 10), dPrimary, 0, 0.26, 0);
+      pushPart(antL.buckets, 'led', new THREE.SphereGeometry(0.055, 10, 8), dVisor, 0, 0.54, 0, 0, 0, 0, 1.9);
+      const antR = mkAnim([0.21, 0.86, 0.04], [-0.48, 0, -0.32]);
+      pushPart(antR.buckets, 'fabric', new THREE.ConeGeometry(0.08, 0.56, 10), dPrimary, 0, 0.26, 0);
+      pushPart(antR.buckets, 'led', new THREE.SphereGeometry(0.055, 10, 8), dVisor, 0, 0.54, 0, 0, 0, 0, 1.9);
       const tail = mkAnim([0, 0.56, 0.22]);
-      pushPart(tail.buckets, 'paint', new THREE.CapsuleGeometry(0.05, 0.48, 6, 10), dPrimary, 0, 0, 0.24, Math.PI / 2, 0, 0);
+      pushPart(tail.buckets, 'fabric', new THREE.CapsuleGeometry(0.05, 0.48, 6, 10), dPrimary, 0, 0, 0.24, Math.PI / 2, 0, 0);
       animDefs.push(antL, antR, tail);
       break;
     }
     case 'tala': {
-      // Kestrel: Dual jet-pack ion thruster flames behind cockpit
+      // Kestrel: Crisp electric-cyan spiky hawk crest + dual jet-pack thruster flames
+      for (const [qy, qz, rx] of [
+        [0.28, 0.08, 0.65],
+        [0.16, 0.20, 0.92],
+        [0.02, 0.26, 1.18],
+      ]) {
+        pushPart(db, 'fabric', new THREE.ConeGeometry(0.11, 0.42, 10), dPrimary, 0, headY + qy, qz, rx, 0, 0);
+      }
       pushPart(db, 'chrome', new THREE.CapsuleGeometry(0.14, 0.26, 8, 12), '#d6e2f5', -0.18, 0.26, 0.26);
       pushPart(db, 'chrome', new THREE.CapsuleGeometry(0.14, 0.26, 8, 12), '#d6e2f5', 0.18, 0.26, 0.26);
       const jetL = mkAnim([-0.50, -0.14, 1.36]);
@@ -625,21 +695,31 @@ function buildDriverBuckets(
       break;
     }
     case 'gema': {
-      // Cadence: Sleek studio DJ headphone earcups + glowing equalizer halo rings
-      const earL = mkAnim([-0.34, helmetPosY, 0.0], [0, 0, Math.PI / 2]);
-      pushPart(earL.buckets, 'chrome', new THREE.CylinderGeometry(0.17, 0.17, 0.09, 18), dSecond, 0, 0, 0);
-      pushPart(earL.buckets, 'led', new THREE.TorusGeometry(0.14, 0.025, 8, 18), dVisor, 0, 0.05, 0, Math.PI / 2, 0, 0, 2.0);
-      const earR = mkAnim([0.34, helmetPosY, 0.0], [0, 0, -Math.PI / 2]);
-      pushPart(earR.buckets, 'chrome', new THREE.CylinderGeometry(0.17, 0.17, 0.09, 18), dSecond, 0, 0, 0);
-      pushPart(earR.buckets, 'led', new THREE.TorusGeometry(0.14, 0.025, 8, 18), dVisor, 0, 0.05, 0, Math.PI / 2, 0, 0, 2.0);
+      // Cadence: Vibrant neon-magenta swept spiky hair + studio DJ headphone earcups
+      for (let i = -2; i <= 2; i++) {
+        pushPart(db, 'fabric', new THREE.ConeGeometry(0.10, 0.38, 10), dPrimary, i * 0.10, headY + 0.18, 0.20, 0.98, i * 0.18, 0);
+      }
+      const earL = mkAnim([-0.33, headY, 0.0], [0, 0, Math.PI / 2]);
+      pushPart(earL.buckets, 'fabric', new THREE.CylinderGeometry(0.16, 0.16, 0.09, 18), dSecond, 0, 0, 0);
+      pushPart(earL.buckets, 'led', new THREE.TorusGeometry(0.135, 0.024, 8, 18), dVisor, 0, 0.05, 0, Math.PI / 2, 0, 0, 2.0);
+      const earR = mkAnim([0.33, headY, 0.0], [0, 0, -Math.PI / 2]);
+      pushPart(earR.buckets, 'fabric', new THREE.CylinderGeometry(0.16, 0.16, 0.09, 18), dSecond, 0, 0, 0);
+      pushPart(earR.buckets, 'led', new THREE.TorusGeometry(0.135, 0.024, 8, 18), dVisor, 0, 0.05, 0, Math.PI / 2, 0, 0, 2.0);
       animDefs.push(earL, earR);
       break;
     }
     case 'surya': {
-      // Aurelian: Spinning golden sunburst crown + dual solar winglet fins
+      // Aurelian: Golden sunburst hair spikes, spinning solar crown & winglet fins
+      for (const [qx, rx, ry] of [
+        [0, 0.85, 0],
+        [-0.16, 0.95, -0.25],
+        [0.16, 0.95, 0.25],
+      ]) {
+        pushPart(db, 'fabric', new THREE.ConeGeometry(0.105, 0.42, 10), '#fdd600', qx, headY + 0.16, 0.22, rx, ry, 0);
+      }
       const crown = mkAnim([0, 1.06, 0.04]);
-      pushPart(crown.buckets, 'chrome', new THREE.TorusGeometry(0.32, 0.04, 10, 24), '#fdd600', 0, 0, 0);
-      pushPart(crown.buckets, 'led', new THREE.TorusGeometry(0.26, 0.02, 8, 20), '#fff4b8', 0, 0, 0, 0, 0, 0, 1.9);
+      pushPart(crown.buckets, 'chrome', new THREE.TorusGeometry(0.30, 0.038, 10, 24), '#fdd600', 0, 0, 0);
+      pushPart(crown.buckets, 'led', new THREE.TorusGeometry(0.24, 0.02, 8, 20), '#fff4b8', 0, 0, 0, 0, 0, 0, 1.9);
       const wingL = mkAnim([-0.34, 0.44, 0.16], [0, -0.18, 0.28]);
       pushPart(wingL.buckets, 'chrome', new THREE.BoxGeometry(0.48, 0.06, 0.22), '#fdd600', -0.22, 0, 0);
       const wingR = mkAnim([0.34, 0.44, 0.16], [0, 0.18, -0.28]);
@@ -648,7 +728,9 @@ function buildDriverBuckets(
       break;
     }
     case 'nirmala': {
-      // Isolde: Floating ice halo crown + twin translucent frost ribbons
+      // Isolde: Twin frost-white swept hair plumes + floating ice halo crown + ribbons
+      pushPart(db, 'fabric', new THREE.ConeGeometry(0.105, 0.48, 10), dSecond, -0.14, headY + 0.10, 0.22, 1.05, -0.22, 0);
+      pushPart(db, 'fabric', new THREE.ConeGeometry(0.105, 0.48, 10), dSecond, 0.14, headY + 0.10, 0.22, 1.05, 0.22, 0);
       const halo = mkAnim([0, 1.12, -0.02]);
       pushPart(halo.buckets, 'led', new THREE.TorusGeometry(0.28, 0.032, 10, 22), '#aef7ff', 0, 0, 0, Math.PI / 2, 0, 0, 1.95);
       const ribL = mkAnim([-0.14, 0.48, 0.22]);
@@ -659,16 +741,27 @@ function buildDriverBuckets(
       break;
     }
     case 'raka': {
-      // Calder: Curved metallic golden forge horns on helmet + ember vents
-      const hornL = mkAnim([-0.24, helmetPosY + 0.18, -0.02], [0.25, 0, 0.42]);
+      // Calder: Swept ember mane spikes + obsidian chin guard + twin curved golden forge horns
+      for (let i = -1; i <= 1; i++) {
+        pushPart(db, 'fabric', new THREE.ConeGeometry(0.115, 0.44, 10), '#f97316', i * 0.12, headY + 0.14, 0.24, 1.0, i * 0.20, 0);
+      }
+      pushPart(db, 'carbon', new THREE.BoxGeometry(0.32, 0.10, 0.16), '#171c2b', 0, headY - 0.16, -0.20);
+      const hornL = mkAnim([-0.24, headY + 0.18, -0.02], [0.25, 0, 0.42]);
       pushPart(hornL.buckets, 'chrome', new THREE.ConeGeometry(0.09, 0.48, 14), '#fdd600', 0, 0.22, 0);
-      const hornR = mkAnim([0.24, helmetPosY + 0.18, -0.02], [0.25, 0, -0.42]);
+      const hornR = mkAnim([0.24, headY + 0.18, -0.02], [0.25, 0, -0.42]);
       pushPart(hornR.buckets, 'chrome', new THREE.ConeGeometry(0.09, 0.48, 14), '#fdd600', 0, 0.22, 0);
       animDefs.push(hornL, hornR);
       break;
     }
     case 'lintang': {
-      // Oriel: Orbiting glowing celestial moons + tilted astrolabe halo
+      // Oriel: Starlight swept spikes + orbiting golden astrolabe ring & glowing celestial moons
+      for (const [qx, rx, ry] of [
+        [0, 0.9, 0],
+        [-0.14, 1.0, -0.24],
+        [0.14, 1.0, 0.24],
+      ]) {
+        pushPart(db, 'fabric', new THREE.ConeGeometry(0.10, 0.42, 10), dSecond, qx, headY + 0.14, 0.22, rx, ry, 0);
+      }
       pushPart(db, 'chrome', new THREE.TorusGeometry(0.46, 0.026, 8, 24), '#fdd600', 0, 0.82, 0, 0.42, 0.2, 0.25);
       const moonA = mkAnim([0, 0.90, 0]);
       pushPart(moonA.buckets, 'led', new THREE.SphereGeometry(0.11, 14, 10), '#00ccff', 0.46, 0.10, 0, 0, 0, 0, 2.0);
@@ -717,15 +810,17 @@ function buildWheelTemplateGeometries(
   const tireLathe = new THREE.LatheGeometry(profile, 24);
   tireLathe.computeVertexNormals();
   tireLathe.rotateZ(Math.PI / 2);
-  pushPart(b, 'carbon', tireLathe, '#171c29');
+  pushPart(b, 'rubber', tireLathe, '#171c29');
   // Detailed brake caliper housing tucked behind spokes
   pushPart(b, 'paint', new THREE.BoxGeometry(0.09, 0.15, 0.14), visorColor, 0, 0.09, -0.13);
 
-  if (wheelId === 'prism_grip') {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      pushPart(b, 'carbon', new THREE.BoxGeometry(0.28, 0.05, 0.09), '#283145', 0, Math.cos(a) * 0.39, Math.sin(a) * 0.39, a, 0, 0);
-    }
+  // Subtle tread shoulder blocks on all tires (pronounced off-road lugs on prism_grip)
+  const lugCount = wheelId === 'prism_grip' ? 8 : 6;
+  const lugW = wheelId === 'prism_grip' ? 0.28 : 0.24;
+  const lugH = wheelId === 'prism_grip' ? 0.05 : 0.022;
+  for (let i = 0; i < lugCount; i++) {
+    const a = (i / lugCount) * Math.PI * 2;
+    pushPart(b, 'rubber', new THREE.BoxGeometry(lugW, lugH, 0.08), '#232a3b', 0, Math.cos(a) * 0.39, Math.sin(a) * 0.39, a, 0, 0);
   }
 
   // Deep-dish metallic alloy rim + ventilated steel brake rotor + 5 sporty spokes + center lock nut
@@ -746,7 +841,7 @@ function buildWheelTemplateGeometries(
   pushPart(b, 'led', new THREE.TorusGeometry(0.29, 0.022, 8, 24), primaryColor, -0.17, 0, 0, 0, Math.PI / 2, 0, 1.8);
 
   return {
-    tireGeo: mergeColoredParts(b.carbon.concat(b.paint)),
+    tireGeo: mergeColoredParts(b.rubber.concat(b.paint)),
     rimGeo: mergeColoredParts(b.chrome),
     ledGeo: mergeColoredParts(b.led),
   };
@@ -1043,7 +1138,7 @@ export function createKartVisual(
   const wheels: THREE.Object3D[] = [];
   for (const [wx, wy, wz] of wheelOffsets) {
     const wGrp = new THREE.Group();
-    const tireM = new THREE.Mesh(tireGeo, isGhost ? mats.fxMat : mats.carbonMat);
+    const tireM = new THREE.Mesh(tireGeo, isGhost ? mats.fxMat : mats.rubberMat);
     const rimM = new THREE.Mesh(rimGeo, isGhost ? mats.fxMat : mats.chromeMat);
     const ledM = new THREE.Mesh(ledGeo, isGhost ? mats.fxMat : mats.ledGlowMat);
     tireM.castShadow = !isGhost;
@@ -1245,8 +1340,9 @@ function animateCharacterLivingParts(
   isBoosting: boolean,
   steerVal: number,
 ): void {
-  vis.driverGroup.rotation.z = -steerVal * 0.16;
-  vis.driverGroup.rotation.x = isBoosting ? -0.14 : -speedRatio * 0.04;
+  vis.driverGroup.rotation.z = -steerVal * 0.20;
+  vis.driverGroup.rotation.y = -steerVal * 0.24;
+  vis.driverGroup.rotation.x = isBoosting ? -0.15 : -speedRatio * 0.05;
   vis.driverGroup.position.y = 0.86 + Math.sin(timeSec * 14) * 0.012 * speedRatio;
 
   if (vis.odoOrbitGroup) {
@@ -1343,7 +1439,7 @@ export function syncKartVisual(
     roll += p * Math.PI * 2;
   }
   const spinY = racer.spinOutTimer > 0 ? racer.spinOutTimer * 12 : racer.isDrifting ? -racer.driftDir * 0.28 : 0;
-  const pitch = racer.isAirborne ? Math.max(-0.35, Math.min(0.35, racer.vy * 0.025)) : 0;
+  const pitch = racer.rampPitch ?? (racer.isAirborne ? Math.max(-0.35, Math.min(0.38, racer.vy * 0.025)) : 0);
   vis.tiltGroup.position.y = racer.suspensionDip ?? 0;
   vis.tiltGroup.rotation.set(pitch, spinY, roll);
 
@@ -1446,21 +1542,35 @@ export function syncKartVisual(
     }
   }
 
-  const showTrail = (racer.isDrifting && racer.driftLevel > 0) || racer.isSeamGrazing || isBoosting;
-  if (racer.isSeamGrazing) _trailCol.set('#00ccff');
+  const showTrail = (racer.isDrifting && racer.driftLevel > 0) || racer.isSeamGrazing || isBoosting || racer.gliderBlend > 0.25;
+  if (racer.gliderBlend > 0.25 && !racer.isDrifting) _trailCol.set('#8cf4ff');
+  else if (racer.isSeamGrazing) _trailCol.set('#00ccff');
   else if (racer.isDrifting && racer.driftLevel === 3) _trailCol.set('#fdd600');
   else if (racer.isDrifting && racer.driftLevel === 2) _trailCol.set('#fe8d00');
   else if (racer.isDrifting && racer.driftLevel === 1) _trailCol.set('#00aaff');
   else _trailCol.set('#ff8f33');
 
-  _lEmitter
-    .set(racer.worldX, racer.worldY + 0.18, racer.worldZ)
-    .addScaledVector(_kartRight, -0.94)
-    .addScaledVector(_fwd, -0.95);
-  _rEmitter
-    .set(racer.worldX, racer.worldY + 0.18, racer.worldZ)
-    .addScaledVector(_kartRight, 0.94)
-    .addScaledVector(_fwd, -0.95);
+  if (racer.gliderBlend > 0.25) {
+    _lEmitter
+      .set(racer.worldX, racer.worldY, racer.worldZ)
+      .addScaledVector(frameUp, 1.02)
+      .addScaledVector(_kartRight, -1.55)
+      .addScaledVector(_fwd, -0.35);
+    _rEmitter
+      .set(racer.worldX, racer.worldY, racer.worldZ)
+      .addScaledVector(frameUp, 1.02)
+      .addScaledVector(_kartRight, 1.55)
+      .addScaledVector(_fwd, -0.35);
+  } else {
+    _lEmitter
+      .set(racer.worldX, racer.worldY + 0.18, racer.worldZ)
+      .addScaledVector(_kartRight, -0.94)
+      .addScaledVector(_fwd, -0.95);
+    _rEmitter
+      .set(racer.worldX, racer.worldY + 0.18, racer.worldZ)
+      .addScaledVector(_kartRight, 0.94)
+      .addScaledVector(_fwd, -0.95);
+  }
   vis.leftTrail.pushSample(showTrail, _lEmitter, _kartRight, _trailCol);
   vis.rightTrail.pushSample(showTrail, _rEmitter, _kartRight, _trailCol);
 }
