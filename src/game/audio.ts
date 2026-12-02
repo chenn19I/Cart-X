@@ -30,6 +30,7 @@ export class ProceduralAudio {
   private intensityBlend = 0; // 0 = calm pad/bass, 1 = full drums + lead + arp
   private tempoMult = 1.0;
   private unlocked = false;
+  private lastWallScrapeAt = 0;
 
   unlock(): void {
     if (this.unlocked) {
@@ -572,5 +573,27 @@ export class ProceduralAudio {
     if (!this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime;
     this.playTone(130, 'sawtooth', 0.25, 0.18, this.sfxGain, now, 380);
+  }
+
+  playRampLaunch(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone(260, 'triangle', 0.28, 0.16, this.sfxGain, now, 880);
+    this.playTone(520, 'sine', 0.22, 0.11, this.sfxGain, now + 0.04, 1180);
+    this.triggerNoiseHit(now, 0.22, 2200, 0.06);
+  }
+
+  playLandingThud(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    this.playTone(110, 'triangle', 0.12, 0.16, this.sfxGain, now, 42);
+  }
+
+  playWallScrape(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastWallScrapeAt < 0.16) return;
+    this.lastWallScrapeAt = now;
+    this.triggerNoiseHit(now, 0.09, 1600, 0.075);
   }
 }
