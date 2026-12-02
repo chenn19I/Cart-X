@@ -20,6 +20,7 @@ import {
   renderTrackHorizonArt,
   renderVehicleSilhouette,
 } from '../src/ui/icons';
+import { AI_DIFFICULTY_PROFILES, computeAiInput } from '../src/game/ai';
 import {
   applyBumpImpulses,
   computeDriftChargeRate,
@@ -556,5 +557,321 @@ describe('Vehicle Archetypes, Drift, Seam Graze & 2-Layer Spectrum Lenses', () =
     expect(maxHeight).toBeGreaterThan(5.0);
     expect(maxGliderBlend).toBeGreaterThan(0.5);
     expect(landed).toBe(true);
+  });
+
+  it('defaults steerAssist to false, carries real outward inertia on curves, detects meter-based pads, and keeps AI cornering cleanly', () => {
+    const settings = createDefaultSettings();
+    expect(settings.steerAssist).toBe(false);
+    expect(settings.commentatorEnabled).toBe(true);
+    expect(settings.commentatorProvider).toBe('browser');
+
+    const track = new TrackGeometryModel(TRACKS.lembah_prisma);
+    const trackLen = track.mainSpline.totalLength;
+
+    // Pick a sustained curve segment with meaningful curvature
+    const curveSample = track.mainSpline.samples.find((samp) => samp.s > 300 && Math.abs(samp.curvature) > 0.009);
+    expect(curveSample).toBeDefined();
+    const curveS = curveSample!.s;
+    const curveSign = Math.sign(curveSample!.curvature);
+
+    const noSteer = makeTestRacer({ s: curveS, d: 0, speed: 54 });
+    const withSteer = makeTestRacer({ s: curveS, d: 0, speed: 54 });
+
+    for (let i = 0; i < 70; i++) {
+      stepRacerPhysics({
+        racer: noSteer,
+        input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+        track,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+      stepRacerPhysics({
+        racer: withSteer,
+        input: {
+          throttle: 1,
+          brake: 0,
+          steer: -curveSign * 0.35,
+          driftHeld: false,
+          driftJustPressed: false,
+          useItemJustPressed: false,
+        },
+        track,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+    }
+
+    // Without steering, kart pushes strongly outward into the outside of the turn (+curvature -> +d outside)
+    expect(Math.sign(noSteer.d)).toBe(curveSign);
+    expect(Math.abs(noSteer.d)).toBeGreaterThan(3.5);
+    expect(Math.abs(withSteer.d)).toBeLessThan(Math.abs(noSteer.d));
+
+    // Meter-based boost pad detection on 6km track
+    const pad0 = TRACKS.lembah_prisma.boostPads[0];
+    const padS = pad0.fraction * trackLen;
+    const padFrame = track.sampleFrame(padS, 'main');
+    const padD = pad0.lateralFraction * (padFrame.width * 0.5);
+
+    const beforePad = makeTestRacer({ s: padS - 40, d: padD, speed: 50, boostTimer: 0 });
+    const beforeEvt = stepRacerPhysics({
+      racer: beforePad,
+      input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: [],
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    expect(beforeEvt.boostPadHit).toBe(false);
+
+    const onPad = makeTestRacer({ s: padS, d: padD, speed: 50, boostTimer: 0 });
+    const onEvt = stepRacerPhysics({
+      racer: onPad,
+      input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: [],
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    expect(onEvt.boostPadHit).toBe(true);
+
+    // AI carves sustained mega-track curve cleanly under curvature physics
+    const aiRacer = makeTestRacer({
+      id: 'ai_1',
+      isHuman: false,
+      humanIndex: -1,
+      s: curveS,
+      d: 0,
+      speed: 50,
+      aiSkill: AI_DIFFICULTY_PROFILES.normal.skill,
+      aiAggression: AI_DIFFICULTY_PROFILES.normal.aggression,
+    });
+    for (let i = 0; i < 150; i++) {
+      const aiInput = computeAiInput({
+        racer: aiRacer,
+        allRacers: [aiRacer],
+        track,
+        hazards: [],
+        dt: FIXED_DT,
+      });
+      stepRacerPhysics({
+        racer: aiRacer,
+        input: aiInput,
+        track,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+    }
+    const aiFrame = track.sampleFrame(aiRacer.s, 'main');
+    expect(aiRacer.speed).toBeGreaterThan(30);
+    expect(Math.abs(aiRacer.d)).toBeLessThan(aiFrame.width * 0.5 + 0.05);
+  });
+
+  it('never auto-turns out of sharp hairpins, scrubs wall-scrape speed, supports Frenet arc-length, multi-trick stunts, and Cross-Boost Overdrive', () => {
+    const specTrack = new TrackGeometryModel(TRACKS.menara_spektrum);
+    const settings = createDefaultSettings();
+    settings.steerAssist = false;
+
+    // Locate sharpest corner on Spectrum Spire
+    let sharpest = specTrack.mainSpline.samples[0];
+    for (const samp of specTrack.mainSpline.samples) {
+      if (Math.abs(samp.curvature) > Math.abs(sharpest.curvature)) {
+        sharpest = samp;
+      }
+    }
+    expect(Math.abs(sharpest.curvature)).toBeGreaterThan(0.02);
+    const curveSign = Math.sign(sharpest.curvature);
+    const entryS = ((sharpest.s - 20) + specTrack.mainSpline.totalLength) % specTrack.mainSpline.totalLength;
+
+    const wallScraper = makeTestRacer({ s: entryS, d: 0, speed: 54 });
+    const manualDrifter = makeTestRacer({ s: entryS, d: 0, speed: 54 });
+
+    for (let i = 0; i < 95; i++) {
+      stepRacerPhysics({
+        racer: wallScraper,
+        input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+        track: specTrack,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+
+      const curSamp = specTrack.sampleFrame(manualDrifter.s, 'main');
+      const targetSteer = -Math.sign(curSamp.curvature || curveSign) * 0.52;
+      stepRacerPhysics({
+        racer: manualDrifter,
+        input: {
+          throttle: 1,
+          brake: i > 10 && i < 32 ? 0.35 : 0,
+          steer: i === 0 ? -curveSign * 0.6 : targetSteer,
+          driftHeld: Math.abs(curSamp.curvature) > 0.006,
+          driftJustPressed: i === 0,
+          useItemJustPressed: false,
+        },
+        track: specTrack,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+    }
+
+    // Unsteered kart slams outer barrier, scrubs speed heavily, and never auto-flips heading inward
+    expect(Math.sign(wallScraper.d)).toBe(curveSign);
+    expect(wallScraper.headingOffset * curveSign).toBeGreaterThan(0);
+    expect(wallScraper.speed).toBeLessThan(35);
+    expect(manualDrifter.speed).toBeGreaterThan(wallScraper.speed + 8);
+
+    // Frenet metric: inner apex racer advances further ds than outer-lane racer at same speed
+    const apexS = ((sharpest.s - 5) + specTrack.mainSpline.totalLength) % specTrack.mainSpline.totalLength;
+    const inner = makeTestRacer({ s: apexS, d: -curveSign * 7, speed: 50 });
+    const outer = makeTestRacer({ s: apexS, d: curveSign * 7, speed: 50 });
+    stepRacerPhysics({
+      racer: inner,
+      input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track: specTrack,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: [],
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    stepRacerPhysics({
+      racer: outer,
+      input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+      track: specTrack,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: [],
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    expect(inner.s - apexS).toBeGreaterThan(outer.s - apexS);
+
+    // Multi-trick aerial stunt chain + boosted landing
+    const stuntRacer = makeTestRacer({ s: 120, isAirborne: true, height: 11, vy: 5, speed: 50 });
+    let tricksDone = 0;
+    let landingTriggered = false;
+    for (let i = 0; i < 120; i++) {
+      const pressTrick = i === 1 || i === 30 || i === 58;
+      const evt = stepRacerPhysics({
+        racer: stuntRacer,
+        input: {
+          throttle: 1,
+          brake: 0,
+          steer: 0,
+          driftHeld: false,
+          driftJustPressed: pressTrick,
+          useItemJustPressed: false,
+        },
+        track: specTrack,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+      if (evt.airTrickTriggered) tricksDone = evt.airTrickCount;
+      if (evt.landedFromJump) landingTriggered = true;
+    }
+    expect(tricksDone).toBe(3);
+    expect(landingTriggered).toBe(true);
+    expect(stuntRacer.boostStrength).toBeGreaterThanOrEqual(0.35);
+
+    // Cross-Boost Overdrive triggers cleanly at 100 charge
+    const ovRacer = makeTestRacer({ s: 50, speed: 50, overdriveCharge: 100 });
+    const ovEvt = stepRacerPhysics({
+      racer: ovRacer,
+      input: {
+        throttle: 1,
+        brake: 0,
+        steer: 0,
+        driftHeld: false,
+        driftJustPressed: false,
+        useItemJustPressed: false,
+        overdriveJustPressed: true,
+      },
+      track: specTrack,
+      settings,
+      mutator: DIMENSIONS.base.mutator,
+      beatPhase: 0,
+      raceTimeSec: 1,
+      rubberBandBonus: 0,
+      hazards: [],
+      fragmenPickups: [],
+      itemBoxes: [],
+      totalLaps: 3,
+      dt: FIXED_DT,
+    });
+    expect(ovEvt.overdriveActivated).toBe(true);
+    expect(ovRacer.overdriveCharge).toBe(0);
+    expect(ovRacer.overdriveTimer).toBeGreaterThan(2.0);
+    expect(ovRacer.boostStrength).toBeCloseTo(0.42, 3);
+    expect(ovRacer.calloutKey).toBe('cross_overdrive');
   });
 });
