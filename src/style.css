@@ -1070,6 +1070,7 @@ body[data-reduced-motion='true'] * {
 .results-box {
   width: min(560px, 95vw);
   max-height: 88vh;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 18px 20px;
   display: flex;
@@ -1248,6 +1249,10 @@ body[data-reduced-motion='true'] * {
   left: 22px;
   transform-origin: bottom left;
   transform: scale(var(--hud-scale));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .hud-corner-br {
@@ -1268,6 +1273,7 @@ body[data-reduced-motion='true'] * {
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  z-index: 24;
 }
 
 .hud-bottom-center {
@@ -1690,7 +1696,7 @@ body[data-reduced-motion='true'] * {
 
 .arena-intro-banner {
   position: fixed;
-  top: 9%;
+  top: 108px;
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 30px;
@@ -1946,6 +1952,372 @@ body[data-reduced-motion='true'] * {
 .license-pill.local {
   background: var(--cw-gold);
   color: #020320;
+}
+
+/* ==================== BROADCAST COMMENTATOR TICKER & SETTINGS ==================== */
+.commentator-ticker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(680px, 78vw);
+  padding: 6px 14px;
+  background: linear-gradient(125deg, rgba(8, 18, 66, 0.94) 0%, rgba(2, 5, 34, 0.96) 100%);
+  border: 1.5px solid var(--cw-cyan);
+  border-left: 4px solid #ff2a4d;
+  border-radius: 5px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.48), 0 0 16px rgba(0, 204, 255, 0.25);
+  backdrop-filter: blur(6px);
+}
+
+.on-air-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff2a4d;
+  box-shadow: 0 0 8px #ff2a4d;
+  flex-shrink: 0;
+  animation: on-air-blink 1.1s ease-in-out infinite;
+}
+
+.comm-badge {
+  font-size: 0.68rem;
+  font-weight: 900;
+  color: var(--cw-gold);
+  background: rgba(253, 214, 0, 0.14);
+  border: 1px solid rgba(253, 214, 0, 0.5);
+  padding: 1px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.waveform-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.waveform-bars i {
+  display: block;
+  width: 2.5px;
+  height: 4px;
+  background: var(--cw-cyan);
+  border-radius: 2px;
+  font-style: normal;
+}
+
+.waveform-bars.speaking i {
+  animation: wave-eq 0.55s ease-in-out infinite alternate;
+}
+
+.waveform-bars.speaking i:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.waveform-bars.speaking i:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.waveform-bars.speaking i:nth-child(4) {
+  animation-delay: 0.08s;
+}
+
+.comm-caption {
+  font-size: 0.80rem;
+  font-weight: 700;
+  color: #f4f9ff;
+  line-height: 1.3;
+}
+
+@keyframes on-air-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes wave-eq {
+  from { height: 3px; background: var(--cw-cyan); }
+  to { height: 14px; background: var(--cw-gold); }
+}
+
+.comm-settings-box {
+  margin-top: 4px;
+  padding: 10px 12px;
+  background: rgba(5, 13, 56, 0.72);
+  border: 1.5px solid rgba(0, 204, 255, 0.38);
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comm-select,
+.comm-input {
+  background: rgba(2, 4, 30, 0.92);
+  color: #ffffff;
+  border: 1.5px solid rgba(0, 204, 255, 0.45);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 0.80rem;
+  font-family: inherit;
+}
+
+.comm-input {
+  width: 100%;
+}
+
+.comm-status-note {
+  font-size: 0.72rem;
+  color: var(--cw-cyan-soft);
+  padding-top: 4px;
+}
+
+/* ==================== CROSSWORLDS CROSSTALK DIALOGUE HUD, RIVAL STRIP, WARNING & OVERDRIVE ==================== */
+.crosstalk-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 392px;
+  padding: 8px 14px 8px 10px;
+  background:
+    repeating-linear-gradient(
+      -25deg,
+      rgba(0, 204, 255, 0.07) 0px,
+      rgba(0, 204, 255, 0.07) 6px,
+      transparent 6px,
+      transparent 16px
+    ),
+    linear-gradient(128deg, rgba(16, 36, 122, 0.96) 0%, rgba(4, 10, 44, 0.96) 100%);
+  border: 2px solid var(--ct-accent, var(--cw-cyan));
+  border-left: 6px solid var(--ct-accent, var(--cw-cyan));
+  border-radius: 6px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  box-shadow: 0 8px 22px rgba(2, 3, 32, 0.78), 0 0 18px rgba(0, 204, 255, 0.28);
+  animation: crosstalkSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.crosstalk-card.mood-rival {
+  border-color: var(--cw-magenta-bright);
+  border-left-color: var(--cw-gold);
+}
+
+.crosstalk-card.mood-alert {
+  border-color: #ff4757;
+  border-left-color: #ff2a4d;
+}
+
+.crosstalk-card.mood-warp {
+  border-color: var(--cw-cyan);
+  border-left-color: var(--cw-gold);
+}
+
+@keyframes crosstalkSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-18px) skewX(-4deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) skewX(0);
+  }
+}
+
+.crosstalk-portrait-wrap {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 2px solid var(--cw-gold);
+  background: #061042;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.65);
+}
+
+.crosstalk-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.crosstalk-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.crosstalk-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.crosstalk-name {
+  font-size: 0.94rem;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+}
+
+.crosstalk-tag {
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: var(--cw-midnight);
+  background: var(--cw-gold);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.crosstalk-rival-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px 1px 4px;
+  background: rgba(2, 3, 32, 0.8);
+  border: 1px solid rgba(251, 38, 105, 0.72);
+  border-radius: 4px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #ffd9e6;
+}
+
+.crosstalk-rival-img {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.crosstalk-line {
+  font-size: 0.79rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: #eef7ff;
+}
+
+.rival-gap-strip {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
+  background: rgba(4, 11, 44, 0.8);
+  border: 1px solid rgba(0, 204, 255, 0.42);
+  border-left: 3px solid var(--cw-cyan);
+  border-radius: 5px;
+  min-width: 174px;
+}
+
+.rival-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #cfe8ff;
+}
+
+.rival-row.is-human {
+  color: var(--cw-gold);
+  font-weight: 900;
+}
+
+.rival-pos {
+  width: 22px;
+  font-weight: 900;
+}
+
+.rival-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.rival-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rival-gap {
+  font-size: 0.70rem;
+}
+
+.corner-warning-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 20px;
+  font-size: 1.05rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--cw-midnight);
+  background: linear-gradient(125deg, #ffe75c 0%, var(--cw-gold) 55%, var(--cw-gold-warm) 100%);
+  border: 2px solid #ffffff;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  filter: drop-shadow(0 4px 10px rgba(2, 3, 32, 0.8));
+  animation: cornerWarnPulse 0.42s ease-in-out infinite alternate;
+}
+
+@keyframes cornerWarnPulse {
+  from {
+    transform: scale(0.98);
+  }
+  to {
+    transform: scale(1.04);
+  }
+}
+
+.overdrive-bar-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: var(--cw-cyan-soft);
+}
+
+.overdrive-track {
+  flex: 1;
+  height: 8px;
+  background: rgba(2, 3, 32, 0.72);
+  border: 1px solid rgba(0, 204, 255, 0.45);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.overdrive-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1139ff, #00ccff, #fdd600);
+  transition: width 0.08s linear;
+}
+
+.overdrive-bar-row.ready {
+  color: var(--cw-gold);
+}
+
+.overdrive-bar-row.ready .overdrive-fill {
+  background: linear-gradient(90deg, var(--cw-gold), var(--cw-magenta-bright));
+  box-shadow: 0 0 12px rgba(253, 214, 0, 0.9);
+}
+
+.overdrive-bar-row.active {
+  color: #ffffff;
+}
+
+.overdrive-bar-row.active .overdrive-fill {
+  background: linear-gradient(90deg, #ffffff, #fdd600);
 }
 
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */
