@@ -41,7 +41,6 @@ interface SoloHudRefs {
   itemSlot: HTMLElement;
   secondItemSlot: HTMLElement;
   fragmenScore: HTMLElement;
-  fragmenCap: HTMLElement;
   speedNum: HTMLElement;
   speedArc: SVGPathElement;
   driftArc: SVGPathElement;
@@ -277,7 +276,6 @@ export class HudController {
       // Curved SVG Speed & Drift Gauge
       const kmh = Math.round(p1.speed * 3.6);
       s.fragmenScore.textContent = String(p1.scoreFragmen);
-      s.fragmenCap.textContent = `(${Math.min(30, p1.fragmen)}/30 ${tr.hud.spdCap})`;
       s.speedNum.textContent = String(kmh);
 
       const speedPct = Math.min(100, (kmh / 260) * 100);
@@ -410,10 +408,10 @@ export class HudController {
           </div>
         </div>
 
-        <!-- Bottom-Left: Neon Bezel Minimap -->
+        <!-- Bottom-Left: Sleek Floating Minimap -->
         <div class="hud-corner-bl">
-          <div class="cw-frame minimap-frame">
-            <canvas data-ref="minimap" width="156" height="156"></canvas>
+          <div class="minimap-frame">
+            <canvas data-ref="minimap" width="150" height="150"></canvas>
           </div>
         </div>
 
@@ -426,7 +424,6 @@ export class HudController {
                 <span class="hud-driver-chip" data-ref="driver-tag"></span>
                 ${renderUiIcon('gem', 14, '#fdd600')}
                 <span class="mono" data-ref="fragmen-score" style="color:#fdd600;">0</span>
-                <span class="mono" data-ref="fragmen-cap" style="opacity:0.75;font-size:0.72rem;">(0/30 ${tr.hud.spdCap})</span>
               </div>
 
               <div class="gauge-arc-wrap">
@@ -473,9 +470,9 @@ export class HudController {
         </div>
 
         <div class="arena-intro-banner" data-ref="arena-banner" style="display:none;">
-          <div class="display-font" style="font-size:0.78rem;font-weight:900;letter-spacing:0.16em;color:#fdd600;">${tr.arenaReady}</div>
+          ${tr.arenaReady ? `<div class="display-font" style="font-size:0.74rem;font-weight:900;letter-spacing:0.16em;color:#fdd600;">${tr.arenaReady}</div>` : ''}
           <div class="display-font" data-ref="arena-title" style="font-size:1.45rem;font-weight:900;letter-spacing:0.06em;color:#ffffff;"></div>
-          <div data-ref="arena-sub" style="font-size:0.80rem;color:#b6d6ff;font-weight:700;"></div>
+          <div data-ref="arena-sub" style="font-size:0.78rem;color:#b6d6ff;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;"></div>
         </div>
         <div class="countdown-center mono" data-ref="countdown" style="display:none;"></div>
         <div class="launch-hint" data-ref="launch-hint" style="display:none;">
@@ -505,7 +502,6 @@ export class HudController {
       itemSlot: q('[data-ref="item-slot"]'),
       secondItemSlot: q('[data-ref="second-item-slot"]'),
       fragmenScore: q('[data-ref="fragmen-score"]'),
-      fragmenCap: q('[data-ref="fragmen-cap"]'),
       speedNum: q('[data-ref="speed-num"]'),
       speedArc: q<SVGPathElement>('[data-ref="speed-arc"]'),
       driftArc: q<SVGPathElement>('[data-ref="drift-arc"]'),
@@ -735,11 +731,8 @@ export class HudController {
       el.style.display = 'block';
       el.textContent = snap.countdownValue > 0 ? String(snap.countdownValue) : tr.hud.go;
       arenaEl.style.display = 'block';
-      const abVeh = p1.vehicleId ?? 'belati_fajar';
-      const drvName = tr.characters[p1.characterId]?.name ?? p1.characterId;
-      const vehName = tr.vehicles[abVeh]?.name ?? abVeh;
       titleEl.textContent = tr.tracks[snap.trackId].name.toUpperCase();
-      subEl.textContent = `${tr.biomes[snap.trackModel.def.biome]} · ${tr.modes[snap.raceMode].name} · ${drvName} × ${vehName}`;
+      subEl.textContent = tr.modes[snap.raceMode].name;
       hintEl.style.display = 'flex';
       const charge = p1.launchChargeSec ?? 0;
       const pct = Math.min(100, (charge / 2.2) * 100);
