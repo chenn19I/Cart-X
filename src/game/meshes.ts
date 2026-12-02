@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHARACTERS, DEFAULT_VEHICLE_RIG, resolveRigColors } from '../data/characters';
 import { DEFAULT_VEHICLE_ID, VEHICLES } from '../data/vehicles';
+import { ModelAssetLibrary } from './modelLoader';
 import type { CharacterId, RacerState, VehicleId, VehicleRig, WheelPartId, WingPartId } from './types';
 
 export type ShowroomAction = 'idle' | 'drift' | 'boost' | 'glider' | 'trick' | 'ability';
@@ -1004,13 +1005,24 @@ export interface KartVisual {
   root: THREE.Group;
   tiltGroup: THREE.Group;
   driverGroup: THREE.Group;
+  driverProceduralGroup: THREE.Group;
+  driverGlbSlot: THREE.Group;
+  chassisProceduralGroup: THREE.Group;
+  chassisGlbSlot: THREE.Group;
   trailGroup: THREE.Group;
   steeringWheel: THREE.Object3D;
   canopyMesh: THREE.Mesh;
   coreMesh: THREE.Mesh;
   wheels: THREE.Object3D[];
+  wheelProceduralNodes: THREE.Group[];
+  wheelGlbSlots: THREE.Group[];
+  integratedFrontWheels: THREE.Object3D[];
+  integratedBackWheels: THREE.Object3D[];
+  integratedFork: THREE.Object3D | null;
+  hasIntegratedGlbWheels: boolean;
   leftWing: THREE.Object3D;
   rightWing: THREE.Object3D;
+  wingGlbSlot: THREE.Group;
   shadow: THREE.Mesh;
   underglowMesh: THREE.Mesh;
   headlightBeams: THREE.Mesh;
@@ -1025,10 +1037,16 @@ export interface KartVisual {
   animMeshes: THREE.Object3D[];
   odoCrystal?: THREE.Mesh;
   odoOrbitGroup?: THREE.Group;
+  mixers: THREE.AnimationMixer[];
   leftTrail: TrailRibbon;
   rightTrail: TrailRibbon;
   charId: CharacterId;
   vehicleId: VehicleId;
+  driverBaseY: number;
+  rig: VehicleRig;
+  isGhost: boolean;
+  appliedKeys: Record<'character' | 'kart' | 'tire' | 'glider', string>;
+  syncGlbAttachments: (lib: ModelAssetLibrary) => void;
   dispose: () => void;
 }
 
@@ -1052,16 +1070,24 @@ export function createKartVisual(
   const tiltGroup = new THREE.Group();
   const driverGroup = new THREE.Group();
   driverGroup.position.set(0, 0.86, 0.14);
+  const driverProceduralGroup = new THREE.Group();
+  const driverGlbSlot = new THREE.Group();
+  driverGroup.add(driverProceduralGroup, driverGlbSlot);
+
+  const chassisProceduralGroup = new THREE.Group();
+  const chassisGlbSlot = new THREE.Group();
+  tiltGroup.add(chassisProceduralGroup, chassisGlbSlot);
+
   const trailGroup = new THREE.Group();
   root.add(tiltGroup);
   tiltGroup.add(driverGroup);
 
   // Chassis + Stylized Helmeted Driver (Multi-Material Clearcoat/Chrome/Carbon/LED/Visor)
   const chassisBuckets = buildVehicleChassisBuckets(resolvedVehicleId, primaryColor, secondaryColor, visorColor);
-  mergeBucketsToGroup(chassisBuckets, tiltGroup, mats, isGhost, ownedGeos);
+  mergeBucketsToGroup(chassisBuckets, chassisProceduralGroup, mats, isGhost, ownedGeos);
 
   const { driverBuckets, odoCrystalGeo, animDefs } = buildDriverBuckets(charId, rig);
-  mergeBucketsToGroup(driverBuckets, driverGroup, mats, isGhost, ownedGeos);
+  mergeBucketsToGroup(driverBuckets, driverProceduralGroup, mats, isGhost, ownedGeos);
 
   const steeringWheel = buildSteeringWheelGroup(visorColor, mats, isGhost, ownedGeos);
   steeringWheel.position.set(0, 0.88, -0.34);
@@ -1096,7 +1122,7 @@ export function createKartVisual(
     if (ad.parentIndex !== undefined && animMeshes[ad.parentIndex]) {
       animMeshes[ad.parentIndex].add(grp);
     } else {
-      driverGroup.add(grp);
+      driverProceduralGroup.add(grp);
     }
     animMeshes.push(grp);
   }
@@ -1107,7 +1133,7 @@ export function createKartVisual(
     track(odoCrystalGeo);
     odoCrystal = new THREE.Mesh(odoCrystalGeo, isGhost ? mats.fxMat : mats.visorMat);
     odoCrystal.castShadow = !isGhost;
-    driverGroup.add(odoCrystal);
+    driverProceduralGroup.add(odoCrystal);
 
     if (!isGhost) {
       odoOrbitGroup = new THREE.Group();
@@ -1119,7 +1145,7 @@ export function createKartVisual(
         shard.position.set(Math.cos(ang) * 0.92, Math.sin(ang * 2) * 0.16, Math.sin(ang) * 0.92);
         odoOrbitGroup.add(shard);
       }
-      driverGroup.add(odoOrbitGroup);
+      driverProceduralGroup.add(odoOrbitGroup);
     }
   }
 
@@ -1136,20 +1162,27 @@ export function createKartVisual(
     [0.98, 0.39, 0.90],
   ];
   const wheels: THREE.Object3D[] = [];
+  const wheelProceduralNodes: THREE.Group[] = [];
+  const wheelGlbSlots: THREE.Group[] = [];
   for (const [wx, wy, wz] of wheelOffsets) {
     const wGrp = new THREE.Group();
+    const wProc = new THREE.Group();
+    const wSlot = new THREE.Group();
     const tireM = new THREE.Mesh(tireGeo, isGhost ? mats.fxMat : mats.rubberMat);
     const rimM = new THREE.Mesh(rimGeo, isGhost ? mats.fxMat : mats.chromeMat);
     const ledM = new THREE.Mesh(ledGeo, isGhost ? mats.fxMat : mats.ledGlowMat);
     tireM.castShadow = !isGhost;
     rimM.castShadow = !isGhost;
-    wGrp.add(tireM, rimM, ledM);
+    wProc.add(tireM, rimM, ledM);
+    wGrp.add(wProc, wSlot);
     wGrp.position.set(wx, wy, wz);
     tiltGroup.add(wGrp);
     wheels.push(wGrp);
+    wheelProceduralNodes.push(wProc);
+    wheelGlbSlots.push(wSlot);
   }
 
-  // Deployable Custom Glider Wings
+  // Deployable Custom Glider Wings + Full-Span GLB Glider Slot
   const leftWing = buildWingGroup(-1, rig.wing, primaryColor, visorColor, mats, isGhost, ownedGeos);
   const rightWing = buildWingGroup(1, rig.wing, primaryColor, visorColor, mats, isGhost, ownedGeos);
   leftWing.position.set(-0.35, 1.15, 0.3);
@@ -1158,7 +1191,11 @@ export function createKartVisual(
   rightWing.scale.set(0.01, 0.01, 0.01);
   leftWing.visible = false;
   rightWing.visible = false;
-  tiltGroup.add(leftWing, rightWing);
+  const wingGlbSlot = new THREE.Group();
+  wingGlbSlot.position.set(0, 1.15, 0.3);
+  wingGlbSlot.scale.set(0.01, 0.01, 0.01);
+  wingGlbSlot.visible = false;
+  tiltGroup.add(leftWing, rightWing, wingGlbSlot);
 
   // Smooth Dual Exhaust Afterburner Plumes
   const flamePart = track(
@@ -1296,17 +1333,29 @@ export function createKartVisual(
     trailGroup.add(leftTrail.mesh, rightTrail.mesh);
   }
 
-  return {
+  const mixes: Partial<Record<'character' | 'kart' | 'glider', THREE.AnimationMixer>> = {};
+  const vis: KartVisual = {
     root,
     tiltGroup,
     driverGroup,
+    driverProceduralGroup,
+    driverGlbSlot,
+    chassisProceduralGroup,
+    chassisGlbSlot,
     trailGroup,
     steeringWheel,
     canopyMesh,
     coreMesh,
     wheels,
+    wheelProceduralNodes,
+    wheelGlbSlots,
+    integratedFrontWheels: [],
+    integratedBackWheels: [],
+    integratedFork: null,
+    hasIntegratedGlbWheels: false,
     leftWing,
     rightWing,
+    wingGlbSlot,
     shadow,
     underglowMesh,
     headlightBeams,
@@ -1321,16 +1370,190 @@ export function createKartVisual(
     animMeshes,
     odoCrystal,
     odoOrbitGroup,
+    mixers: [],
     leftTrail,
     rightTrail,
     charId,
     vehicleId: resolvedVehicleId,
+    driverBaseY: 0.86,
+    rig: { ...rig },
+    isGhost,
+    appliedKeys: { character: '', kart: '', tire: '', glider: '' },
+    syncGlbAttachments: (lib: ModelAssetLibrary) => {
+      if (isGhost) return;
+
+      const rebuildMixers = () => {
+        vis.mixers = Object.values(mixes).filter((m): m is THREE.AnimationMixer => Boolean(m));
+      };
+
+      // 1. Driver / Character GLB Slot (keeps procedural animated mascots unless overridden)
+      const charOv = lib.getOverride('character');
+      const charKey = charOv ?? 'procedural';
+      if (vis.appliedKeys.character !== charKey) {
+        driverGlbSlot.clear();
+        mixes.character?.stopAllAction();
+        delete mixes.character;
+        if (charOv) {
+          const inst = lib.cloneModel('characters', charOv, { enableAnimation: true });
+          if (inst) {
+            driverGlbSlot.add(inst.root);
+            if (inst.mixer) mixes.character = inst.mixer;
+            driverProceduralGroup.visible = false;
+            vis.appliedKeys.character = charKey;
+          } else {
+            driverProceduralGroup.visible = true;
+          }
+        } else {
+          driverProceduralGroup.visible = true;
+          vis.appliedKeys.character = charKey;
+        }
+      }
+
+      // 2. Kart Chassis GLB Slot (uses loaded GLB unless custom trim palette applies to un-overridden kart)
+      const kartOv = lib.getOverride('kart');
+      const useKartGlb = Boolean(kartOv) || rig.trim === 'signature';
+      const kartKey = useKartGlb ? `glb:${kartOv ?? resolvedVehicleId}` : 'procedural';
+      if (vis.appliedKeys.kart !== kartKey) {
+        chassisGlbSlot.clear();
+        vis.integratedFrontWheels = [];
+        vis.integratedBackWheels = [];
+        vis.integratedFork = null;
+        vis.hasIntegratedGlbWheels = false;
+        mixes.kart?.stopAllAction();
+        delete mixes.kart;
+
+        if (useKartGlb) {
+          const targetKartId = kartOv ?? resolvedVehicleId;
+          const inst = lib.cloneModel('karts', targetKartId, { enableAnimation: true });
+          if (inst) {
+            chassisGlbSlot.add(inst.root);
+            if (inst.mixer) mixes.kart = inst.mixer;
+
+            const wfL = inst.root.getObjectByName('wheel-front-left');
+            const wfR = inst.root.getObjectByName('wheel-front-right');
+            const wbL = inst.root.getObjectByName('wheel-back-left');
+            const wbR = inst.root.getObjectByName('wheel-back-right');
+            const wfSingle = inst.root.getObjectByName('wheel-front');
+            const wbSingle = inst.root.getObjectByName('wheel-back');
+            const forkNode = inst.root.getObjectByName('fork') ?? null;
+
+            for (const n of [wfL, wfR, wfSingle]) {
+              if (n) vis.integratedFrontWheels.push(n);
+            }
+            for (const n of [wbL, wbR, wbSingle]) {
+              if (n) vis.integratedBackWheels.push(n);
+            }
+            vis.integratedFork = forkNode;
+            vis.hasIntegratedGlbWheels =
+              vis.integratedFrontWheels.length > 0 || vis.integratedBackWheels.length > 0;
+
+            const isAltCc0 = Boolean(inst.template.entry.isAlternateCc0 || inst.template.entry.isLocal);
+            chassisProceduralGroup.visible = false;
+            canopyMesh.visible = false;
+            steeringWheel.visible = !isAltCc0;
+            coreMesh.visible = !isAltCc0;
+            if (targetKartId.includes('motorcycle')) {
+              vis.driverBaseY = 0.90;
+              driverGroup.position.set(0, 0.90, 0.08);
+            } else if (targetKartId.includes('truck')) {
+              vis.driverBaseY = 0.98;
+              driverGroup.position.set(0, 0.98, 0.02);
+            } else {
+              vis.driverBaseY = 0.86;
+              driverGroup.position.set(0, 0.86, 0.14);
+            }
+            vis.appliedKeys.kart = kartKey;
+          } else {
+            chassisProceduralGroup.visible = true;
+            canopyMesh.visible = true;
+            steeringWheel.visible = true;
+            coreMesh.visible = true;
+          }
+        } else {
+          chassisProceduralGroup.visible = true;
+          canopyMesh.visible = true;
+          steeringWheel.visible = true;
+          coreMesh.visible = true;
+          vis.driverBaseY = 0.86;
+          driverGroup.position.set(0, 0.86, 0.14);
+          vis.appliedKeys.kart = kartKey;
+        }
+      }
+
+      // Sync external vs integrated wheel visibility
+      for (let i = 0; i < wheels.length; i++) {
+        wheels[i].visible = !vis.hasIntegratedGlbWheels;
+      }
+
+      // 3. Tires GLB Slot
+      const tireOv = lib.getOverride('tire');
+      const useTireGlb = Boolean(tireOv) || rig.trim === 'signature';
+      const tireKey = vis.hasIntegratedGlbWheels
+        ? 'integrated'
+        : useTireGlb
+          ? `glb:${tireOv ?? rig.wheels}`
+          : 'procedural';
+      if (vis.appliedKeys.tire !== tireKey) {
+        for (let i = 0; i < wheelGlbSlots.length; i++) {
+          wheelGlbSlots[i].clear();
+        }
+        if (vis.hasIntegratedGlbWheels) {
+          vis.appliedKeys.tire = tireKey;
+        } else if (useTireGlb) {
+          const targetTireId = tireOv ?? rig.wheels;
+          let attachedAll = true;
+          for (let i = 0; i < wheelGlbSlots.length; i++) {
+            const inst = lib.cloneModel('tires', targetTireId, { enableAnimation: false });
+            if (inst) {
+              wheelGlbSlots[i].add(inst.root);
+              wheelProceduralNodes[i].visible = false;
+            } else {
+              attachedAll = false;
+              wheelProceduralNodes[i].visible = true;
+            }
+          }
+          if (attachedAll) {
+            vis.appliedKeys.tire = tireKey;
+          }
+        } else {
+          for (let i = 0; i < wheelProceduralNodes.length; i++) {
+            wheelProceduralNodes[i].visible = true;
+          }
+          vis.appliedKeys.tire = tireKey;
+        }
+      }
+
+      // 4. Glider GLB Slot
+      const gliderOv = lib.getOverride('glider');
+      const useGliderGlb = Boolean(gliderOv) || rig.trim === 'signature';
+      const gliderKey = useGliderGlb ? `glb:${gliderOv ?? rig.wing}` : 'procedural';
+      if (vis.appliedKeys.glider !== gliderKey) {
+        wingGlbSlot.clear();
+        mixes.glider?.stopAllAction();
+        delete mixes.glider;
+        if (useGliderGlb) {
+          const targetGliderId = gliderOv ?? rig.wing;
+          const inst = lib.cloneModel('gliders', targetGliderId, { enableAnimation: true });
+          if (inst) {
+            wingGlbSlot.add(inst.root);
+            if (inst.mixer) mixes.glider = inst.mixer;
+            vis.appliedKeys.glider = gliderKey;
+          }
+        } else {
+          vis.appliedKeys.glider = gliderKey;
+        }
+      }
+
+      rebuildMixers();
+    },
     dispose: () => {
+      for (const mx of vis.mixers) mx.stopAllAction();
       for (const g of ownedGeos) g.dispose();
       leftTrail.dispose();
       rightTrail.dispose();
     },
   };
+  return vis;
 }
 
 function animateCharacterLivingParts(
@@ -1343,7 +1566,7 @@ function animateCharacterLivingParts(
   vis.driverGroup.rotation.z = -steerVal * 0.20;
   vis.driverGroup.rotation.y = -steerVal * 0.24;
   vis.driverGroup.rotation.x = isBoosting ? -0.15 : -speedRatio * 0.05;
-  vis.driverGroup.position.y = 0.86 + Math.sin(timeSec * 14) * 0.012 * speedRatio;
+  vis.driverGroup.position.y = vis.driverBaseY + Math.sin(timeSec * 14) * 0.012 * speedRatio;
 
   if (vis.odoOrbitGroup) {
     vis.odoOrbitGroup.rotation.y = timeSec * (isBoosting ? 5.2 : 2.3);
@@ -1410,7 +1633,11 @@ export function syncKartVisual(
   frameTangent: THREE.Vector3,
   timeSec: number,
   colorblindMode: boolean,
+  dt = 1 / 60,
 ): void {
+  for (let i = 0; i < vis.mixers.length; i++) {
+    vis.mixers[i].update(dt);
+  }
   vis.root.position.set(racer.worldX, racer.worldY, racer.worldZ);
 
   const cosH = Math.cos(racer.headingOffset);
@@ -1445,20 +1672,44 @@ export function syncKartVisual(
 
   vis.steeringWheel.rotation.y = -racer.steerVisual * 0.55;
 
-  for (let i = 0; i < vis.wheels.length; i++) {
-    const w = vis.wheels[i];
-    w.rotation.x = -racer.wheelSpin;
-    if (i < 2) {
+  if (vis.hasIntegratedGlbWheels) {
+    for (let i = 0; i < vis.integratedFrontWheels.length; i++) {
+      const w = vis.integratedFrontWheels[i];
+      w.rotation.x = racer.wheelSpin;
       w.rotation.y = -racer.steerVisual * 0.38;
+    }
+    for (let i = 0; i < vis.integratedBackWheels.length; i++) {
+      vis.integratedBackWheels[i].rotation.x = racer.wheelSpin;
+    }
+    if (vis.integratedFork) {
+      vis.integratedFork.rotation.y = -racer.steerVisual * 0.38;
+    }
+  } else {
+    for (let i = 0; i < vis.wheels.length; i++) {
+      const w = vis.wheels[i];
+      w.rotation.x = -racer.wheelSpin;
+      if (i < 2) {
+        w.rotation.y = -racer.steerVisual * 0.38;
+      }
     }
   }
 
+  const hasGlbWing = vis.wingGlbSlot.children.length > 0;
   if (racer.gliderBlend > 0.02) {
-    vis.leftWing.visible = true;
-    vis.rightWing.visible = true;
-    vis.leftWing.scale.setScalar(racer.gliderBlend);
-    vis.rightWing.scale.setScalar(racer.gliderBlend);
+    if (hasGlbWing) {
+      vis.leftWing.visible = false;
+      vis.rightWing.visible = false;
+      vis.wingGlbSlot.visible = true;
+      vis.wingGlbSlot.scale.setScalar(racer.gliderBlend);
+    } else {
+      vis.wingGlbSlot.visible = false;
+      vis.leftWing.visible = true;
+      vis.rightWing.visible = true;
+      vis.leftWing.scale.setScalar(racer.gliderBlend);
+      vis.rightWing.scale.setScalar(racer.gliderBlend);
+    }
   } else {
+    vis.wingGlbSlot.visible = false;
     vis.leftWing.visible = false;
     vis.rightWing.visible = false;
   }
@@ -1583,7 +1834,11 @@ export function syncShowroomKartVisual(
   action: ShowroomAction,
   timeSec: number,
   colorblindMode: boolean,
+  dt = 1 / 60,
 ): void {
+  for (let i = 0; i < vis.mixers.length; i++) {
+    vis.mixers[i].update(dt);
+  }
   const hoverY = action === 'glider' ? 0.74 + Math.sin(timeSec * 2.5) * 0.12 : action === 'trick' ? 0.86 : 0.16;
   vis.root.position.set(0, hoverY, 0);
   vis.root.rotation.set(0, 0, 0);
@@ -1632,17 +1887,41 @@ export function syncShowroomKartVisual(
     vis.underglowMesh.scale.setScalar(action === 'boost' || action === 'ability' ? 1.25 : 1.0);
   }
   vis.steeringWheel.rotation.y = -steer * 0.55;
-  for (let i = 0; i < vis.wheels.length; i++) {
-    vis.wheels[i].rotation.x = -timeSec * wheelSpeed;
-    if (i < 2) vis.wheels[i].rotation.y = -steer * 0.4;
+  if (vis.hasIntegratedGlbWheels) {
+    for (let i = 0; i < vis.integratedFrontWheels.length; i++) {
+      vis.integratedFrontWheels[i].rotation.x = timeSec * wheelSpeed;
+      vis.integratedFrontWheels[i].rotation.y = -steer * 0.4;
+    }
+    for (let i = 0; i < vis.integratedBackWheels.length; i++) {
+      vis.integratedBackWheels[i].rotation.x = timeSec * wheelSpeed;
+    }
+    if (vis.integratedFork) vis.integratedFork.rotation.y = -steer * 0.4;
+  } else {
+    for (let i = 0; i < vis.wheels.length; i++) {
+      vis.wheels[i].rotation.x = -timeSec * wheelSpeed;
+      if (i < 2) vis.wheels[i].rotation.y = -steer * 0.4;
+    }
   }
 
   const showWing = action === 'glider' || action === 'trick';
-  vis.leftWing.visible = showWing;
-  vis.rightWing.visible = showWing;
+  const hasGlbWing = vis.wingGlbSlot.children.length > 0;
   if (showWing) {
-    vis.leftWing.scale.setScalar(1);
-    vis.rightWing.scale.setScalar(1);
+    if (hasGlbWing) {
+      vis.leftWing.visible = false;
+      vis.rightWing.visible = false;
+      vis.wingGlbSlot.visible = true;
+      vis.wingGlbSlot.scale.setScalar(1);
+    } else {
+      vis.wingGlbSlot.visible = false;
+      vis.leftWing.visible = true;
+      vis.rightWing.visible = true;
+      vis.leftWing.scale.setScalar(1);
+      vis.rightWing.scale.setScalar(1);
+    }
+  } else {
+    vis.wingGlbSlot.visible = false;
+    vis.leftWing.visible = false;
+    vis.rightWing.visible = false;
   }
 
   const showFlame = action === 'boost' || action === 'drift';
@@ -1673,4 +1952,234 @@ export function syncShowroomKartVisual(
   const sScale = Math.max(0.55, 1.0 - hoverY * 0.18);
   vis.shadow.scale.set(sScale, sScale, sScale);
   animateCharacterLivingParts(vis, timeSec, action === 'boost' ? 1.0 : 0.45, action === 'boost', steer);
+}
+
+/**
+ * Lightweight PBR material set for headless Node GLTFExporter serialization (zero WebGL/canvas textures).
+ */
+export function createGlbExportMaterials(): SharedSceneMaterials {
+  const mkStd = (roughness: number, metalness: number, emissive = '#000000', emissiveIntensity = 0) =>
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness,
+      metalness,
+      emissive: new THREE.Color(emissive),
+      emissiveIntensity,
+    });
+  const mkPhys = (roughness: number, metalness: number, clearcoat = 0, opacity = 1) =>
+    new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness,
+      metalness,
+      clearcoat,
+      clearcoatRoughness: 0.22,
+      transparent: opacity < 1,
+      opacity,
+    });
+
+  const stdPaint = mkPhys(0.32, 0.12, 0.25);
+  const chrome = mkStd(0.24, 0.85);
+  const carbon = mkStd(0.58, 0.18);
+  const fabric = mkStd(0.84, 0.04);
+  const rubber = mkStd(0.88, 0.05);
+  const led = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.35,
+    metalness: 0.05,
+    emissive: new THREE.Color('#44ccff'),
+    emissiveIntensity: 0.35,
+  });
+  const visor = mkPhys(0.18, 0.14, 0.55, 0.85);
+  const dummyShader = new THREE.ShaderMaterial();
+  const basic = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+  return {
+    skyMat: dummyShader,
+    roadMat: fabric,
+    groundMat: fabric,
+    seamMat: basic,
+    portalMat: dummyShader,
+    canopyMat: visor,
+    propMat: mkStd(0.55, 0.15),
+    kartMat: stdPaint,
+    kartPaintMat: stdPaint,
+    chromeMat: chrome,
+    carbonMat: carbon,
+    fabricMat: fabric,
+    rubberMat: rubber,
+    ledGlowMat: led as unknown as THREE.MeshBasicMaterial,
+    visorMat: visor,
+    checkeredMat: fabric,
+    boostPadMat: dummyShader,
+    hazardMat: dummyShader,
+    shadowMat: basic,
+    underglowMat: basic,
+    fxMat: basic,
+    shieldMat: basic,
+    shieldBubbleMat: dummyShader,
+    mirrorBubbleMat: dummyShader,
+    odoMat: led,
+    warpTunnelMat: dummyShader,
+    waterMat: dummyShader,
+    particleMat: dummyShader,
+    flameMat: basic,
+    trailMat: basic,
+  };
+}
+
+export function exportDriverGroup(charId: CharacterId, mats: SharedSceneMaterials): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `driver_${charId}`;
+  const ownedGeos: THREE.BufferGeometry[] = [];
+  const { driverBuckets, odoCrystalGeo, animDefs } = buildDriverBuckets(charId, DEFAULT_VEHICLE_RIG);
+  mergeBucketsToGroup(driverBuckets, root, mats, false, ownedGeos);
+  if (odoCrystalGeo) {
+    root.add(new THREE.Mesh(odoCrystalGeo, mats.visorMat));
+  }
+  const animGroups: THREE.Group[] = [];
+  for (const ad of animDefs) {
+    const grp = new THREE.Group();
+    grp.position.set(...ad.pos);
+    if (ad.rot) grp.rotation.set(...ad.rot);
+    mergeBucketsToGroup(ad.buckets, grp, mats, false, ownedGeos);
+    if (ad.parentIndex !== undefined && animGroups[ad.parentIndex]) {
+      animGroups[ad.parentIndex].add(grp);
+    } else {
+      root.add(grp);
+    }
+    animGroups.push(grp);
+  }
+  return root;
+}
+
+export function exportKartChassisGroup(vehicleId: VehicleId, mats: SharedSceneMaterials): THREE.Group {
+  const vDef = VEHICLES[vehicleId] ?? VEHICLES[DEFAULT_VEHICLE_ID];
+  const primary = vDef.accentColor;
+  const secondary = '#1a2542';
+  const visor = '#00e5ff';
+  const ownedGeos: THREE.BufferGeometry[] = [];
+  const root = new THREE.Group();
+  root.name = `kart_${vehicleId}`;
+  const chassisBuckets = buildVehicleChassisBuckets(vehicleId, primary, secondary, visor);
+  mergeBucketsToGroup(chassisBuckets, root, mats, false, ownedGeos);
+
+  const steeringWheel = buildSteeringWheelGroup(visor, mats, false, ownedGeos);
+  steeringWheel.position.set(0, 0.88, -0.34);
+  steeringWheel.rotation.x = 0.62;
+  root.add(steeringWheel);
+
+  const canopyGeo = bakeVertexColor(
+    new THREE.CylinderGeometry(0.45, 0.56, 0.48, 20, 1, true, -Math.PI * 0.36, Math.PI * 0.72),
+    '#6ce8ff',
+  );
+  const canopyMesh = new THREE.Mesh(canopyGeo, mats.canopyMat);
+  canopyMesh.position.set(0, 0.80, -0.38);
+  canopyMesh.rotation.set(-0.56, Math.PI, 0);
+  root.add(canopyMesh);
+
+  const coreGeo = bakeEmissiveColor(new THREE.SphereGeometry(0.22, 16, 12), primary, 1.0);
+  const coreMesh = new THREE.Mesh(coreGeo, mats.ledGlowMat);
+  coreMesh.position.set(0, 0.64, 1.08);
+  root.add(coreMesh);
+  return root;
+}
+
+export function exportWheelGroup(wheelId: WheelPartId, mats: SharedSceneMaterials): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `wheel_${wheelId}`;
+  const primary = wheelId === 'aero' ? '#3dd6f5' : wheelId === 'prism_grip' ? '#f59e0b' : '#00ccff';
+  const { tireGeo, rimGeo, ledGeo } = buildWheelTemplateGeometries(wheelId, primary, '#fdd600');
+  root.add(new THREE.Mesh(tireGeo, mats.rubberMat));
+  root.add(new THREE.Mesh(rimGeo, mats.chromeMat));
+  root.add(new THREE.Mesh(ledGeo, mats.ledGlowMat));
+  return root;
+}
+
+export function exportGliderGroup(wingId: WingPartId, mats: SharedSceneMaterials): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `glider_${wingId}`;
+  const ownedGeos: THREE.BufferGeometry[] = [];
+  const primary = wingId === 'twin_fin' ? '#fb2669' : wingId === 'crystal_halo' ? '#00e5ff' : '#3dd6f5';
+  const leftW = buildWingGroup(-1, wingId, primary, '#fdd600', mats, false, ownedGeos);
+  const rightW = buildWingGroup(1, wingId, primary, '#fdd600', mats, false, ownedGeos);
+  leftW.position.set(-0.35, 0, 0);
+  rightW.position.set(0.35, 0, 0);
+  root.add(leftW, rightW);
+  return root;
+}
+
+export function exportProjectileGroup(
+  kind: 'pelacak' | 'peluru_pantul' | 'ranjau' | 'jangkar_gravitasi',
+  mats: SharedSceneMaterials,
+): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `item_${kind}`;
+  if (kind === 'pelacak') {
+    const body = mergeColoredParts([
+      transformed(new THREE.ConeGeometry(0.46, 1.32, 14), '#ff3b30', 0, 0, -0.5, -Math.PI / 2, 0, 0),
+      transformed(new THREE.CylinderGeometry(0.42, 0.42, 0.88, 14), '#1733a1', 0, 0, 0.45, Math.PI / 2, 0, 0),
+      transformed(new THREE.BoxGeometry(1.36, 0.1, 0.42), '#fdd600', 0, 0, 0.65),
+      transformed(new THREE.BoxGeometry(0.1, 1.36, 0.42), '#fdd600', 0, 0, 0.65),
+    ]);
+    root.add(new THREE.Mesh(body, mats.kartPaintMat));
+  } else if (kind === 'peluru_pantul') {
+    const orb = bakeVertexColor(new THREE.SphereGeometry(0.62, 16, 12), '#00ccff');
+    const ring = bakeVertexColor(new THREE.TorusGeometry(0.86, 0.08, 8, 22), '#ffffff');
+    ring.rotateX(Math.PI * 0.32);
+    root.add(new THREE.Mesh(orb, mats.kartPaintMat), new THREE.Mesh(ring, mats.ledGlowMat));
+  } else if (kind === 'ranjau') {
+    const mine = mergeColoredParts([
+      transformed(new THREE.CylinderGeometry(1.0, 1.2, 0.42, 16), '#17224d', 0, 0.21, 0),
+      transformed(new THREE.SphereGeometry(0.55, 14, 10), '#fe8d00', 0, 0.55, 0),
+    ]);
+    root.add(new THREE.Mesh(mine, mats.kartPaintMat));
+  } else {
+    const ring = bakeVertexColor(new THREE.TorusGeometry(1.8, 0.22, 10, 24), '#fb2669');
+    ring.rotateX(Math.PI / 2);
+    const core = bakeVertexColor(new THREE.SphereGeometry(0.9, 16, 12), '#00ccff');
+    core.translate(0, 1.1, 0);
+    root.add(new THREE.Mesh(ring, mats.ledGlowMat), new THREE.Mesh(core, mats.chromeMat));
+  }
+  return root;
+}
+
+export function exportPropGroup(kind: 'blimp' | 'glider_ramp', mats: SharedSceneMaterials): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `prop_${kind}`;
+  if (kind === 'blimp') {
+    const hull = mergeColoredParts([
+      transformed(new THREE.CapsuleGeometry(3.8, 13.0, 10, 20), '#f8fafc', 0, 0, 0, Math.PI / 2, 0, 0),
+      transformed(new THREE.BoxGeometry(1.4, 1.6, 5.4), '#1733a1', 0, -4.1, 0),
+      transformed(new THREE.BoxGeometry(0.32, 3.8, 3.2), '#fb2669', 0, 2.2, 6.2),
+      transformed(new THREE.BoxGeometry(4.4, 0.32, 3.0), '#fb2669', 0, 0, 6.2),
+    ]);
+    const leds = mergeColoredParts([
+      transformed(new THREE.TorusGeometry(4.0, 0.24, 10, 28), '#00ccff', 0, 0, 0),
+      transformed(new THREE.TorusGeometry(4.0, 0.20, 10, 28), '#fdd600', 0, 0, -2.8),
+    ]);
+    root.add(new THREE.Mesh(hull, mats.propMat), new THREE.Mesh(leds, mats.ledGlowMat));
+  } else {
+    const rw = 9.4;
+    const rLen = 12.0;
+    const rH = 2.65;
+    const wedgeShape = new THREE.Shape();
+    wedgeShape.moveTo(rLen * 0.5, 0);
+    wedgeShape.lineTo(-rLen * 0.5, 0);
+    wedgeShape.lineTo(-rLen * 0.5, rH);
+    wedgeShape.closePath();
+    const wedgeRaw = new THREE.ExtrudeGeometry(wedgeShape, { depth: rw, steps: 1, bevelEnabled: false });
+    wedgeRaw.translate(0, 0, -rw * 0.5);
+    wedgeRaw.rotateY(-Math.PI / 2);
+    wedgeRaw.computeVertexNormals();
+    const body = mergeColoredParts([
+      transformed(wedgeRaw, '#1733a1'),
+      transformed(new THREE.CylinderGeometry(0.24, 0.32, 6.2, 12), '#cbd7eb', -4.8, 3.1, -rLen * 0.48),
+      transformed(new THREE.CylinderGeometry(0.24, 0.32, 6.2, 12), '#cbd7eb', 4.8, 3.1, -rLen * 0.48),
+      transformed(new THREE.TorusGeometry(4.85, 0.26, 10, 26, Math.PI), '#fdd600', 0, 5.8, -rLen * 0.48),
+    ]);
+    const lip = bakeVertexColor(new THREE.BoxGeometry(rw, 0.22, 0.36), '#fdd600');
+    lip.translate(0, rH + 0.06, -rLen * 0.5);
+    root.add(new THREE.Mesh(body, mats.propMat), new THREE.Mesh(lip, mats.ledGlowMat));
+  }
+  return root;
 }
