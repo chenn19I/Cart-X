@@ -1405,6 +1405,24 @@ export class GameEngine {
           this.world.vfx.emitBurst(r.worldX, r.worldY + 0.6, r.worldZ, '#FF5436', 12, 12, 7, 1.0, 0.5, 16);
         }
         if (events.fragmenCollected > 0) this.audio.playFragmen(r.fragmen);
+        if (events.rampLaunched) {
+          this.audio.playRampLaunch();
+          this.camShake = Math.max(this.camShake, 0.28);
+          const rf = this.trackModel.sampleFrame(r.s, r.activeFork);
+          this.world.spawnSonicRingVfx(r.worldX, r.worldY, r.worldZ, rf.tangent.x, rf.tangent.y, rf.tangent.z, '#fdd600');
+          if (this.progress.settings.qualityPreset !== 'low') {
+            this.world.vfx.emitRampLaunchBurst(r.worldX, r.worldY, r.worldZ, rf.tangent.x, rf.tangent.z);
+          }
+        }
+        if (events.wallHit) {
+          this.audio.playWallScrape();
+          this.camShake = Math.max(this.camShake, 0.22);
+          if (this.progress.settings.qualityPreset !== 'low') {
+            const wf = this.trackModel.sampleFrame(r.s, r.activeFork);
+            const side = Math.sign(r.d) || 1;
+            this.world.vfx.emitWallSparks(r.worldX, r.worldY, r.worldZ, -wf.right.x * side, -wf.right.z * side);
+          }
+        }
         if (events.abilityTriggered) {
           const abCol = VEHICLES[r.vehicleId ?? DEFAULT_VEHICLE_ID].accentColor;
           this.audio.playVehicleAbility();
@@ -1416,7 +1434,12 @@ export class GameEngine {
 
       if (events.landedFromJump && this.progress.settings.qualityPreset !== 'low') {
         const dustCol = DIMENSIONS[r.activeDimension].palette.light;
-        this.world.vfx.emitBurst(r.worldX, r.worldY + 0.2, r.worldZ, dustCol, 7, 7, 3.5, 0.72, 0.36, 15);
+        this.world.vfx.emitBurst(r.worldX, r.worldY + 0.2, r.worldZ, dustCol, 10, 9, 4.5, 0.85, 0.40, 15);
+        this.world.spawnLandingRingVfx(r.worldX, r.worldY, r.worldZ, dustCol);
+        if (r.isHuman) {
+          this.audio.playLandingThud();
+          this.camShake = Math.max(this.camShake, 0.18);
+        }
       }
 
       if (events.lapCompleted !== null && !isTimeAttack && !isRush && !isGateDash) {
@@ -1824,7 +1847,9 @@ export class GameEngine {
     const baseFov = this.config?.mode === 'split_screen' ? 56 : 64;
     const kick = this.progress.settings.reducedMotion
       ? 0
-      : (racer.boostTimer > 0 ? 10 : 0) + (racer.warpTunnelTimer > 0 ? 12 : 0);
+      : (racer.boostTimer > 0 ? 10 : 0) +
+        (racer.warpTunnelTimer > 0 ? 12 : 0) +
+        (racer.isAirborne ? Math.min(7, racer.height * 0.8) : 0);
     const targetFov = baseFov + kick;
     if (Math.abs(cam.fov - targetFov) > 0.1) {
       cam.fov += (targetFov - cam.fov) * 0.2;
