@@ -1,4 +1,6 @@
 import './style.css';
+import { getCharacterName, t } from './data/i18n';
+import { VEHICLES } from './data/vehicles';
 import { GameEngine } from './game/engine';
 import type { ShowroomAction } from './game/meshes';
 import { modelLibrary } from './game/modelLoader';
@@ -59,6 +61,8 @@ async function boot(): Promise<void> {
     },
   });
 
+  (window as unknown as Record<string, unknown>).__gameEngine = engine;
+
   const menu = new MenuController(menuMount, progress, {
     onShowcaseChanged: (opts) => {
       engine.setShowcaseMode(opts);
@@ -70,6 +74,18 @@ async function boot(): Promise<void> {
     onSettingsChanged: () => {
       engine.applySettings(progress.settings);
     },
+    onTestCommentator: () => {
+      engine.audio.unlock();
+      engine.commentator.applySettings(progress.settings);
+      const vehId = progress.vehicleId ?? 'belati_fajar';
+      engine.commentator.trigger('test_voice', {
+        driver: getCharacterName('en', 'ratri'),
+        track: t('en').tracks.lembah_prisma.name,
+        machine: t('en').vehicles[vehId]?.name ?? VEHICLES[vehId]?.id ?? 'Kart',
+      });
+      return engine.commentator.getState().lastStatus;
+    },
+    getCommentatorStatus: () => engine.commentator.getState().lastStatus,
     onStartRace: (config) => {
       lastConfig = config;
       engine.startRace(config);
@@ -131,6 +147,8 @@ async function boot(): Promise<void> {
     engine.startRace(cfg);
   } else if (params.get('models') === '1') {
     menu.openModelsModal();
+  } else if (params.get('commentator') === '1') {
+    menu.openAccessibilityModal();
   }
 }
 
