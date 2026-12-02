@@ -147,22 +147,60 @@ export class PrismParticlePool {
     colorHex: string,
     level: 0 | 1 | 2 | 3,
   ): void {
-    const count = level >= 2 ? 2 : 1;
+    const count = level >= 2 ? 3 : 2;
     for (let i = 0; i < count; i++) {
-      const side = i === 0 ? -1 : 1;
+      const side = i % 2 === 0 ? -1 : 1;
       const ox = x + rightX * side * 0.88 - fwdX * 1.1;
       const oz = z + rightZ * side * 0.88 - fwdZ * 1.1;
+      const col = i === 2 ? '#ffffff' : level === 0 ? '#cbd5e1' : colorHex;
       this.spawnOne(
         ox,
         y + 0.2,
         oz,
-        rightX * side * (2.5 + Math.random() * 2.5) - fwdX * 4.0,
-        2.6 + Math.random() * 2.4,
-        rightZ * side * (2.5 + Math.random() * 2.5) - fwdZ * 4.0,
-        colorHex,
-        0.55 + level * 0.18,
-        0.34,
+        rightX * side * (2.6 + Math.random() * 2.8) - fwdX * (3.8 + Math.random() * 2.2),
+        2.5 + Math.random() * 2.6,
+        rightZ * side * (2.6 + Math.random() * 2.8) - fwdZ * (3.8 + Math.random() * 2.2),
+        col,
+        0.52 + level * 0.16,
+        0.36,
         12,
+      );
+    }
+  }
+
+  emitWallSparks(x: number, y: number, z: number, inwardX: number, inwardZ: number): void {
+    for (let i = 0; i < 8; i++) {
+      const col = i % 2 === 0 ? '#fdd600' : '#ff6b35';
+      this.spawnOne(
+        x + (Math.random() - 0.5) * 0.4,
+        y + 0.35 + Math.random() * 0.3,
+        z + (Math.random() - 0.5) * 0.4,
+        inwardX * (4 + Math.random() * 5) + (Math.random() - 0.5) * 4,
+        4.5 + Math.random() * 5.0,
+        inwardZ * (4 + Math.random() * 5) + (Math.random() - 0.5) * 4,
+        col,
+        0.65 + Math.random() * 0.3,
+        0.34,
+        18,
+      );
+    }
+  }
+
+  emitRampLaunchBurst(x: number, y: number, z: number, fwdX: number, fwdZ: number): void {
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const col = i % 2 === 0 ? '#00ccff' : '#fdd600';
+      this.spawnOne(
+        x + Math.cos(ang) * 1.2,
+        y + 0.4,
+        z + Math.sin(ang) * 1.2,
+        Math.cos(ang) * 5.5 - fwdX * 3.5,
+        8.0 + Math.random() * 6.5,
+        Math.sin(ang) * 5.5 - fwdZ * 3.5,
+        col,
+        0.95 + Math.random() * 0.35,
+        0.55,
+        10,
       );
     }
   }
