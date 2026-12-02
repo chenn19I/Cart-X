@@ -1661,12 +1661,17 @@ export function syncKartVisual(
   if (racer.isDrifting) {
     roll += -racer.driftDir * 0.18;
   }
-  if (racer.airTrickTimer > 0) {
-    const p = 1 - racer.airTrickTimer / 0.55;
-    roll += p * Math.PI * 2;
-  }
   const spinY = racer.spinOutTimer > 0 ? racer.spinOutTimer * 12 : racer.isDrifting ? -racer.driftDir * 0.28 : 0;
-  const pitch = racer.rampPitch ?? (racer.isAirborne ? Math.max(-0.35, Math.min(0.38, racer.vy * 0.025)) : 0);
+  let pitch = racer.rampPitch ?? (racer.isAirborne ? Math.max(-0.35, Math.min(0.38, racer.vy * 0.025)) : 0);
+  if (racer.airTrickTimer > 0) {
+    const p = 1 - racer.airTrickTimer / 0.48;
+    const trickIdx = racer.airTrickCount ?? 1;
+    if (trickIdx === 2) {
+      pitch += p * Math.PI * 2;
+    } else {
+      roll += p * Math.PI * 2 * (trickIdx === 3 ? 2 : 1);
+    }
+  }
   vis.tiltGroup.position.y = racer.suspensionDip ?? 0;
   vis.tiltGroup.rotation.set(pitch, spinY, roll);
 
@@ -1714,6 +1719,7 @@ export function syncKartVisual(
     vis.rightWing.visible = false;
   }
 
+  const isOverdrive = (racer.overdriveTimer ?? 0) > 0;
   const isBoosting = racer.boostTimer > 0;
   const coreScale = 0.88 + (isBoosting ? 0.35 : racer.driftLevel * 0.1) + Math.sin(timeSec * 12) * 0.08;
   vis.coreMesh.scale.setScalar(coreScale);
@@ -1723,7 +1729,7 @@ export function syncKartVisual(
     fm.visible = isBoosting;
     if (isBoosting) {
       const flicker = 0.85 + 0.4 * Math.sin(timeSec * 42 + i * 2.1);
-      fm.scale.set(1.0, 1.0, flicker * (1 + racer.boostStrength * 1.4));
+      fm.scale.set(1.0, 1.0, flicker * (1 + racer.boostStrength * 1.4) * (isOverdrive ? 1.55 : 1.0));
     }
   }
 
@@ -1751,7 +1757,7 @@ export function syncKartVisual(
   }
   vis.headlightBeams.visible = racer.activeDimension === 'sirkuit' || racer.activeDimension === 'hampa' || racer.activeDimension === 'kawah';
 
-  const abilityActive = (racer.abilityGlowTimer ?? 0) > 0;
+  const abilityActive = (racer.abilityGlowTimer ?? 0) > 0 || isOverdrive;
   vis.abilityRing.visible = abilityActive;
   if (abilityActive) {
     vis.abilityRing.rotation.y = timeSec * 5.2;
@@ -1794,7 +1800,8 @@ export function syncKartVisual(
   }
 
   const showTrail = (racer.isDrifting && racer.driftLevel > 0) || racer.isSeamGrazing || isBoosting || racer.gliderBlend > 0.25;
-  if (racer.gliderBlend > 0.25 && !racer.isDrifting) _trailCol.set('#8cf4ff');
+  if (isOverdrive) _trailCol.set('#fdd600');
+  else if (racer.gliderBlend > 0.25 && !racer.isDrifting) _trailCol.set('#8cf4ff');
   else if (racer.isSeamGrazing) _trailCol.set('#00ccff');
   else if (racer.isDrifting && racer.driftLevel === 3) _trailCol.set('#fdd600');
   else if (racer.isDrifting && racer.driftLevel === 2) _trailCol.set('#fe8d00');
