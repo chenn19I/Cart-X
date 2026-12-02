@@ -1291,14 +1291,22 @@ body[data-reduced-motion='true'] * {
 .prism-panel {
   position: relative;
   background:
+    repeating-linear-gradient(
+      -28deg,
+      rgba(0, 204, 255, 0.06) 0px,
+      rgba(0, 204, 255, 0.06) 6px,
+      transparent 6px,
+      transparent 16px
+    ),
     var(--cw-dot-mesh),
-    linear-gradient(135deg, rgba(23, 51, 161, 0.95) 0%, rgba(7, 17, 68, 0.96) 100%);
-  background-size: 7px 7px, 100% 100%;
+    linear-gradient(135deg, rgba(23, 51, 161, 0.96) 0%, rgba(7, 17, 68, 0.97) 100%);
+  background-size: 100% 100%, 7px 7px, 100% 100%;
   border: 2px solid var(--cw-cyan);
   border-radius: 5px;
   box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
     3px 3px 0 var(--cw-midnight),
-    0 0 18px rgba(0, 204, 255, 0.25);
+    0 0 20px rgba(0, 204, 255, 0.28);
   transform: skewX(-11deg);
 }
 
@@ -1831,13 +1839,15 @@ body[data-reduced-motion='true'] * {
 }
 
 .part-thumb-frame.kart {
-  width: 58px;
-  height: 44px;
+  width: 66px;
+  height: 48px;
+  padding: 2px;
 }
 
 .part-thumb-frame.sm {
   width: 100%;
   height: 48px;
+  padding: 2px;
   margin-bottom: 3px;
 }
 
@@ -1845,6 +1855,7 @@ body[data-reduced-motion='true'] * {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.55));
   display: block;
 }
 
