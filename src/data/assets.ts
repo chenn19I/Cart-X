@@ -28,27 +28,27 @@ export const RACER_PORTRAIT_ASSETS: Record<CharacterId, string> = {
 };
 
 export const VEHICLE_THUMB_ASSETS: Record<VehicleId, string> = {
-  belati_fajar: `${BASE}assets/thumbnails/karts/belati_fajar.png`,
-  benteng_surya: `${BASE}assets/thumbnails/karts/benteng_surya.png`,
-  sayap_seruling: `${BASE}assets/thumbnails/karts/sayap_seruling.png`,
-  roket_kilat: `${BASE}assets/thumbnails/karts/roket_kilat.png`,
-  gema_pulsator: `${BASE}assets/thumbnails/karts/gema_pulsator.png`,
-  prisma_monolit: `${BASE}assets/thumbnails/karts/prisma_monolit.png`,
-  kereta_mentari: `${BASE}assets/thumbnails/karts/kereta_mentari.png`,
-  teratai_es: `${BASE}assets/thumbnails/karts/teratai_es.png`,
-  palu_kaldera: `${BASE}assets/thumbnails/karts/palu_kaldera.png`,
-  bintang_orbit: `${BASE}assets/thumbnails/karts/bintang_orbit.png`,
-  cakar_terumbu: `${BASE}assets/thumbnails/karts/cakar_terumbu.png`,
-  kilau_gua: `${BASE}assets/thumbnails/karts/kilau_gua.png`,
-  panah_langit: `${BASE}assets/thumbnails/karts/panah_langit.png`,
-  badai_pasir: `${BASE}assets/thumbnails/karts/badai_pasir.png`,
-  kuantum_nova: `${BASE}assets/thumbnails/karts/kuantum_nova.png`,
+  belati_fajar: `${BASE}assets/thumbnails/karts/cc0_kart_dawnblade.png`,
+  benteng_surya: `${BASE}assets/thumbnails/karts/cc0_kart_bastion.png`,
+  sayap_seruling: `${BASE}assets/thumbnails/karts/cc0_kart_flutewing.png`,
+  roket_kilat: `${BASE}assets/thumbnails/karts/cc0_kart_flashrocket.png`,
+  gema_pulsator: `${BASE}assets/thumbnails/karts/cc0_kart_pulsator.png`,
+  prisma_monolit: `${BASE}assets/thumbnails/karts/cc0_kart_monolith.png`,
+  kereta_mentari: `${BASE}assets/thumbnails/karts/cc0_kart_chariot.png`,
+  teratai_es: `${BASE}assets/thumbnails/karts/cc0_kart_frostlotus.png`,
+  palu_kaldera: `${BASE}assets/thumbnails/karts/cc0_kart_caldera.png`,
+  bintang_orbit: `${BASE}assets/thumbnails/karts/cc0_kart_starorbit.png`,
+  cakar_terumbu: `${BASE}assets/thumbnails/karts/cc0_kart_reeftalon.png`,
+  kilau_gua: `${BASE}assets/thumbnails/karts/cc0_kart_caverngleam.png`,
+  panah_langit: `${BASE}assets/thumbnails/karts/cc0_kart_skyarrow.png`,
+  badai_pasir: `${BASE}assets/thumbnails/karts/cc0_kart_sandstorm.png`,
+  kuantum_nova: `${BASE}assets/thumbnails/karts/cc0_kart_quantumnova.png`,
 };
 
 export const WHEEL_THUMB_ASSETS: Record<WheelPartId, string> = {
-  standard: `${BASE}assets/thumbnails/tires/standard.png`,
-  aero: `${BASE}assets/thumbnails/tires/aero.png`,
-  prism_grip: `${BASE}assets/thumbnails/tires/prism_grip.png`,
+  standard: `${BASE}assets/thumbnails/tires/cc0_wheel_racing.png`,
+  aero: `${BASE}assets/thumbnails/tires/cc0_wheel_dark.png`,
+  prism_grip: `${BASE}assets/thumbnails/tires/cc0_wheel_truck.png`,
 };
 
 export const WING_THUMB_ASSETS: Record<WingPartId, string> = {
