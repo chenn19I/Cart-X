@@ -1,4 +1,12 @@
-import { RACER_PORTRAIT_ASSETS, UI_ASSETS, WORLD_ART_ASSETS } from '../data/assets';
+import {
+  getModelThumbUrl,
+  RACER_PORTRAIT_ASSETS,
+  UI_ASSETS,
+  VEHICLE_THUMB_ASSETS,
+  WHEEL_THUMB_ASSETS,
+  WING_THUMB_ASSETS,
+  WORLD_ART_ASSETS,
+} from '../data/assets';
 import {
   CHARACTER_LIST,
   CHARACTERS,
@@ -15,6 +23,12 @@ import { computeVehicleStats, DEFAULT_VEHICLE_ID, VEHICLE_LIST, VEHICLES } from 
 import type { RaceFinishSummary, ShowcaseOptions } from '../game/engine';
 import { getConnectedGamepadCount } from '../game/gamepad';
 import type { ShowroomAction } from '../game/meshes';
+import {
+  CustomModelSlot,
+  ModelAssetEntry,
+  ModelCategory,
+  modelLibrary,
+} from '../game/modelLoader';
 import { saveProgress, tryUpgradeLens } from '../game/storage';
 import type {
   AiDifficulty,
@@ -39,7 +53,6 @@ import {
   renderDimensionIcon,
   renderLensIcon,
   renderUiIcon,
-  renderVehicleSilhouette,
   renderWarpdriftLogoSvg,
   UiIconName,
 } from './icons';
@@ -90,6 +103,10 @@ export class MenuController {
 
   private showAccessibilityModal = false;
   private showControlsModal = false;
+  private showModelsModal = false;
+  private modelsFilter: ModelCategory | 'all' = 'all';
+  private pendingUploadSlot: CustomModelSlot = 'kart';
+  private unsubModels: (() => void) | null = null;
   private viewState: 'menu' | 'showroom' | 'hidden' | 'paused' | 'results' = 'menu';
   private lastSummary: RaceFinishSummary | null = null;
 
@@ -99,6 +116,11 @@ export class MenuController {
     this.callbacks = callbacks;
     this.selectedVehicle = progress.vehicleId ?? CHARACTERS[this.selectedP1].defaultVehicle;
     this.applyBodyAccessibilityAttrs();
+    this.unsubModels = modelLibrary.subscribe(() => {
+      if (this.showModelsModal) {
+        this.render();
+      }
+    });
     window.addEventListener('keydown', this.handleEscapeModal);
     window.addEventListener('gamepadconnected', this.handleGamepadChange);
     window.addEventListener('gamepaddisconnected', this.handleGamepadChange);
@@ -112,12 +134,19 @@ export class MenuController {
   };
 
   private handleEscapeModal = (e: KeyboardEvent): void => {
-    if (e.code === 'Escape' && (this.showAccessibilityModal || this.showControlsModal)) {
+    if (e.code === 'Escape' && (this.showAccessibilityModal || this.showControlsModal || this.showModelsModal)) {
       this.showAccessibilityModal = false;
       this.showControlsModal = false;
+      this.showModelsModal = false;
       this.render();
     }
   };
+
+  openModelsModal(): void {
+    this.showModelsModal = true;
+    void modelLibrary.init();
+    this.render();
+  }
 
   applyBodyAccessibilityAttrs(): void {
     const s = this.progress.settings;
@@ -450,6 +479,7 @@ export class MenuController {
               <span>${this.progress.lumen} ${tr.lumen}</span>
             </div>
             <button class="cw-btn cw-btn-yellow" data-act="open-showroom">${renderUiIcon('showroom', 15, '#020320')} ${tr.showroomBtn}</button>
+            <button class="cw-btn" data-act="open-models">${renderUiIcon('kart', 14)} ${tr.modelsBtn}</button>
             <button class="cw-btn" data-act="open-controls">${renderUiIcon('controls', 14)} ${tr.controls}</button>
             <button class="cw-btn" data-act="open-a11y">${renderUiIcon('a11y', 14)} ${tr.accessibility}</button>
           </div>
@@ -543,6 +573,7 @@ export class MenuController {
 
       ${this.showAccessibilityModal ? this.renderA11yModalHtml() : ''}
       ${this.showControlsModal ? this.renderControlsModalHtml() : ''}
+      ${this.showModelsModal ? this.renderModelsModalHtml() : ''}
     `;
 
     this.bindEvents();
@@ -844,7 +875,9 @@ export class MenuController {
               (v) => `
             <button class="vehicle-card ${this.selectedVehicle === v.id ? 'selected' : ''}" data-veh="${v.id}" style="--veh-col:${v.accentColor};">
               <div class="vehicle-card-head">
-                ${renderVehicleSilhouette(v.archetype, v.accentColor, 30)}
+                <div class="part-thumb-frame kart">
+                  <img class="part-thumb-img" src="${VEHICLE_THUMB_ASSETS[v.id]}" alt="${tr.vehicles[v.id].name}" loading="lazy" />
+                </div>
                 <div style="min-width:0;flex:1;">
                   <div class="choice-title">
                     <span>${tr.vehicles[v.id].name}</span>
@@ -870,7 +903,10 @@ export class MenuController {
         <div class="grid-3">
           ${WHEEL_PART_LIST.map(
             (w) => `
-            <button class="choice-card ${this.progress.rig.wheels === w ? 'selected' : ''}" data-rig-wheels="${w}">
+            <button class="choice-card part-card ${this.progress.rig.wheels === w ? 'selected' : ''}" data-rig-wheels="${w}">
+              <div class="part-thumb-frame sm">
+                <img class="part-thumb-img" src="${WHEEL_THUMB_ASSETS[w]}" alt="${tr.wheels[w].name}" loading="lazy" />
+              </div>
               <div class="choice-title" style="font-size:0.78rem;">${tr.wheels[w].name}</div>
               <div class="choice-desc mono" style="font-size:0.68rem;">${tr.wheels[w].delta}</div>
             </button>
@@ -882,7 +918,10 @@ export class MenuController {
         <div class="grid-3">
           ${WING_PART_LIST.map(
             (w) => `
-            <button class="choice-card ${this.progress.rig.wing === w ? 'selected' : ''}" data-rig-wing="${w}">
+            <button class="choice-card part-card ${this.progress.rig.wing === w ? 'selected' : ''}" data-rig-wing="${w}">
+              <div class="part-thumb-frame sm">
+                <img class="part-thumb-img" src="${WING_THUMB_ASSETS[w]}" alt="${tr.wings[w].name}" loading="lazy" />
+              </div>
               <div class="choice-title" style="font-size:0.78rem;">${tr.wings[w].name}</div>
               <div class="choice-desc mono" style="font-size:0.68rem;">${tr.wings[w].delta}</div>
             </button>
@@ -1064,6 +1103,107 @@ export class MenuController {
     `;
   }
 
+  private renderModelsModalHtml(): string {
+    const tr = t('en');
+    const mm = tr.modelsModal;
+    const cats: (ModelCategory | 'all')[] = ['all', 'characters', 'karts', 'tires', 'gliders', 'items', 'props'];
+    const entries = modelLibrary.getEntries(this.modelsFilter === 'all' ? undefined : this.modelsFilter);
+    const overrides = modelLibrary.getActiveOverrides();
+
+    const slotMap: Partial<Record<ModelCategory, CustomModelSlot>> = {
+      characters: 'character',
+      karts: 'kart',
+      tires: 'tire',
+      gliders: 'glider',
+    };
+
+    const isEquipped = (m: ModelAssetEntry): boolean => {
+      const slot = slotMap[m.category];
+      if (!slot) return false;
+      const ov = overrides[slot];
+      if (ov) return ov === m.id;
+      if (slot === 'character') return m.id === this.selectedP1;
+      if (slot === 'kart') return m.id === this.selectedVehicle;
+      if (slot === 'tire') return m.id === this.progress.rig.wheels;
+      if (slot === 'glider') return m.id === this.progress.rig.wing;
+      return false;
+    };
+
+    const licenseBadgeClass = (lic: string): string =>
+      lic.startsWith('CC0') ? 'cc0' : lic === 'Local' ? 'local' : 'orig';
+
+    return `
+      <div class="modal-backdrop" data-act="close-modals">
+        <div class="modal-box models-modal-box cw-frame" onclick="event.stopPropagation()">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <h3 class="display-font" style="font-size:1.3rem;font-weight:900;">${mm.title}</h3>
+            <button class="cw-btn" aria-label="Close" data-act="close-modals">${renderUiIcon('close', 14)}</button>
+          </div>
+
+          <div class="class-filter-pills">
+            ${cats
+              .map(
+                (cat) => `
+              <button class="class-filter-btn ${this.modelsFilter === cat ? 'active' : ''}" data-model-filter="${cat}">
+                ${cat === 'all' ? mm.all : mm.cats[cat]}
+              </button>
+            `,
+              )
+              .join('')}
+          </div>
+
+          <div class="models-import-bar">
+            <span class="choice-desc" style="margin:0;font-weight:800;color:#ffffff;">${mm.importLabel}:</span>
+            ${(['character', 'kart', 'tire', 'glider'] as CustomModelSlot[])
+              .map(
+                (slot) => `
+              <button class="cw-btn" style="padding:4px 10px;font-size:0.74rem;" data-upload-slot="${slot}">
+                + ${mm.slots[slot]}
+              </button>
+            `,
+              )
+              .join('')}
+            <button class="cw-btn" style="padding:4px 10px;font-size:0.74rem;margin-left:auto;" data-act="reset-models">
+              ${mm.resetBtn}
+            </button>
+            <input type="file" id="glb-file-input" accept=".glb,.gltf" style="display:none" />
+          </div>
+
+          <div class="models-grid">
+            ${entries
+              .map((m) => {
+                const slot = slotMap[m.category];
+                const equipped = isEquipped(m);
+                const sizeKb = Math.max(1, Math.round(m.sizeBytes / 1024));
+                return `
+                <div class="model-asset-card ${equipped ? 'equipped' : ''}">
+                  <div class="model-card-thumb">
+                    <img class="model-thumb-img" src="${getModelThumbUrl(m.category, m.id)}" alt="${m.name}" loading="lazy" onerror="this.style.visibility='hidden'" />
+                    <span class="license-pill ${licenseBadgeClass(m.license)}">${m.license}</span>
+                  </div>
+                  <div class="model-card-meta">
+                    <div class="choice-title" style="font-size:0.80rem;">
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.name}</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px;">
+                      <span class="mono" style="font-size:0.68rem;color:var(--cw-cyan-soft);">${sizeKb} KB</span>
+                      ${
+                        slot
+                          ? `<button class="cw-btn ${equipped ? 'cw-btn-yellow' : ''}" style="padding:3px 9px;font-size:0.70rem;" data-equip-slot="${slot}" data-equip-id="${m.id}" data-equip-alt="${m.isAlternateCc0 || m.isLocal ? '1' : '0'}">${equipped ? mm.activeBtn : mm.equipBtn}</button>`
+                          : `<span class="biome-tag" style="font-size:0.58rem;">WORLD</span>`
+                      }
+                    </div>
+                  </div>
+                </div>
+              `;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   private bindEvents(): void {
     this.root.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -1223,9 +1363,18 @@ export class MenuController {
         } else if (act === 'open-controls') {
           this.showControlsModal = true;
           this.render();
+        } else if (act === 'open-models') {
+          this.showModelsModal = true;
+          void modelLibrary.init();
+          this.render();
+        } else if (act === 'reset-models') {
+          modelLibrary.clearCustomOverrides();
+          this.notifyPreview();
+          this.render();
         } else if (act === 'close-modals') {
           this.showAccessibilityModal = false;
           this.showControlsModal = false;
+          this.showModelsModal = false;
           this.render();
         } else if (act === 'start-race') {
           this.hideAll();
@@ -1369,6 +1518,61 @@ export class MenuController {
         saveProgress(this.progress);
         this.applyBodyAccessibilityAttrs();
         this.callbacks.onSettingsChanged();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-model-filter]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.modelsFilter = el.dataset.modelFilter as ModelCategory | 'all';
+        this.callbacks.onUiClick?.('tab');
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-upload-slot]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.pendingUploadSlot = el.dataset.uploadSlot as CustomModelSlot;
+        this.root.querySelector<HTMLInputElement>('#glb-file-input')?.click();
+      });
+    });
+
+    this.root.querySelector<HTMLInputElement>('#glb-file-input')?.addEventListener('change', (ev) => {
+      const input = ev.currentTarget as HTMLInputElement;
+      const file = input.files?.[0];
+      if (!file) return;
+      void modelLibrary.registerLocalGlbFile(this.pendingUploadSlot, file).then(() => {
+        this.callbacks.onUiClick?.('select');
+        this.notifyPreview();
+        this.render();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-equip-slot]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const slot = el.dataset.equipSlot as CustomModelSlot;
+        const id = el.dataset.equipId!;
+        const isAlt = el.dataset.equipAlt === '1';
+        if (isAlt) {
+          const cur = modelLibrary.getOverride(slot);
+          modelLibrary.setSlotOverride(slot, cur === id ? null : id);
+        } else {
+          modelLibrary.setSlotOverride(slot, null);
+          if (slot === 'character') this.selectedP1 = id as CharacterId;
+          else if (slot === 'kart') {
+            this.selectedVehicle = id as VehicleId;
+            this.progress.vehicleId = this.selectedVehicle;
+            saveProgress(this.progress);
+          } else if (slot === 'tire') {
+            this.progress.rig.wheels = id as WheelPartId;
+            saveProgress(this.progress);
+          } else if (slot === 'glider') {
+            this.progress.rig.wing = id as WingPartId;
+            saveProgress(this.progress);
+          }
+        }
+        this.callbacks.onUiClick?.('select');
+        this.notifyPreview();
         this.render();
       });
     });
