@@ -13,6 +13,10 @@ import type {
 } from './types';
 
 export const FIXED_DT = 1 / 60;
+export const TRACK_BARRIER_MARGIN = 0.15;
+export const RAMP_LENGTH = 12.0;
+export const RAMP_HALF_WIDTH = 4.7;
+export const RAMP_LIP_HEIGHT = 2.65;
 
 export const DRIFT_THRESHOLDS = {
   lv1: 0.8,
@@ -140,6 +144,8 @@ export interface PhysicsStepEvents {
   seamGrazeTriggered: boolean;
   airTrickTriggered: boolean;
   boostPadHit: boolean;
+  rampLaunched: boolean;
+  wallHit: boolean;
   hazardHit: boolean;
   landedFromJump: boolean;
   abilityTriggered: VehicleAbilityId | null;
@@ -186,6 +192,8 @@ export function stepRacerPhysics(params: {
     seamGrazeTriggered: false,
     airTrickTriggered: false,
     boostPadHit: false,
+    rampLaunched: false,
+    wallHit: false,
     hazardHit: false,
     landedFromJump: false,
     abilityTriggered: null,
@@ -261,7 +269,7 @@ export function stepRacerPhysics(params: {
   const ability = racer.abilityId;
   const baseMaxSpeed = 51 + (racer.stats.speed - 4) * 1.55; // 51..57.2 m/s
   const fragmenBonus = Math.min(30, racer.fragmen) * 0.0035; // up to +10.5%
-  const offRoad = !racer.isAirborne && !racer.onShortcut && Math.abs(racer.d) > halfWidth;
+  const offRoad = !racer.isAirborne && !racer.onShortcut && Math.abs(racer.d) > halfWidth - 0.55;
   const offRoadPenalty = ability === 'offroad_nomad' ? 0.89 : ability === 'frost_carve' ? 0.84 : 0.68;
   const offRoadMult = offRoad && racer.boostTimer <= 0 ? offRoadPenalty : 1.0;
 
@@ -375,7 +383,7 @@ export function stepRacerPhysics(params: {
         else if (racer.driftChargeSec >= DRIFT_THRESHOLDS.lv1) racer.driftLevel = 1;
       }
     }
-  } else if (racer.isAirborne && !racer.airTrickUsed && input.driftJustPressed && racer.height > 1.3) {
+  } else if (racer.isAirborne && !racer.airTrickUsed && input.driftJustPressed && racer.height > 0.85) {
     // v0.3 Air Trick (Facet Spin) + v0.6 Trick Ascend (+3 Fragmen)
     const trickShards = ability === 'trick_ascend' ? 3 : 2;
     racer.airTrickUsed = true;
@@ -467,47 +475,97 @@ export function stepRacerPhysics(params: {
     racer.d += dd;
   }
 
-  // Soft outer guard barrier so karts stay inside playable canyon
-  const maxD = halfWidth + 5.2;
-  if (Math.abs(racer.d) > maxD) {
-    racer.d = Math.sign(racer.d) * maxD;
-    racer.headingOffset *= -0.25;
-    racer.speed *= 0.94;
+  // Hard outer track guardrail collision so karts physically cannot leave the arena
+  const barrierLimit = halfWidth + TRACK_BARRIER_MARGIN;
+  if (!racer.onShortcut && Math.abs(racer.d) > barrierLimit) {
+    const side = Math.sign(racer.d);
+    racer.d = side * barrierLimit;
+    if (racer.headingOffset * side > -0.05) {
+      racer.headingOffset = -side * Math.max(0.14, Math.abs(racer.headingOffset) * 0.45);
+    }
+    racer.speed = Math.max(12, racer.speed * 0.90);
+    events.wallHit = true;
   }
 
-  // Vertical / Ramp / Glider Physics
+  // Continuous Sloped Wedge Ramp Climb, Takeoff & Glider Physics
   if (!racer.onShortcut) {
-    const gravity = 24.0 * mutator.gravityMult;
-    const gliderLift = racer.isAirborne && racer.vy < 0 ? (racer.activeDimension === 'hampa' ? 11.5 : 8.5) : 0;
-    racer.vy -= (gravity - gliderLift) * dt;
-    racer.height += racer.vy * dt;
+    let onRampSurface = false;
+    const currSWrapped = ((racer.s % trackLen) + trackLen) % trackLen;
+    const prevSWrapped = ((prevS % trackLen) + trackLen) % trackLen;
 
-    if (racer.height <= 0) {
-      const wasAirborne = racer.isAirborne;
-      racer.height = 0;
-      racer.vy = 0;
-      racer.isAirborne = false;
+    for (const ramp of track.def.ramps) {
+      const rampCenterS = ramp.fraction * trackLen;
+      const rampStartS = ((rampCenterS - RAMP_LENGTH * 0.5) % trackLen + trackLen) % trackLen;
+      const rampD = ramp.lateralFraction * halfWidth;
+      if (Math.abs(racer.d - rampD) > RAMP_HALF_WIDTH) continue;
 
-      if (wasAirborne) {
-        racer.suspensionDip = -0.24;
-        events.landedFromJump = true;
-        // Landing bonus from Air Trick, Trick Ascend, or Pendaratan Mulus Lens
-        const hasSmoothLanding = racer.loadout.laju === 'pendaratan_mulus';
-        if (racer.airTrickUsed || hasSmoothLanding) {
-          const tierMult = hasSmoothLanding ? LENS_TIER_MULTIPLIER[racer.lensTiers.pendaratan_mulus] : 1.0;
-          const dur = (racer.airTrickUsed ? 0.9 : 0.65) * mutator.airTrickBoostMult * (hasSmoothLanding ? tierMult : 1.0);
-          const trickBaseStr = racer.airTrickUsed && ability === 'trick_ascend' ? 0.3 : 0.24;
-          racer.boostTimer = Math.max(racer.boostTimer, dur);
-          racer.boostStrength = Math.max(racer.boostStrength, trickBaseStr + spectrum.airTrickBonus * 0.25);
-        }
+      const relS = signedDistanceDiff(currSWrapped, rampStartS, trackLen);
+      const prevRelS = signedDistanceDiff(prevSWrapped, rampStartS, trackLen);
+      const lipCrossed = prevRelS >= 0 && prevRelS < RAMP_LENGTH && relS >= RAMP_LENGTH;
+
+      if (lipCrossed && !events.rampLaunched && racer.height <= RAMP_LIP_HEIGHT + 1.8 && racer.vy < 18.2) {
+        const jumpMult = mutator.jumpHeightMult * spectrum.jumpMult;
+        racer.vy = Math.max(19.0, racer.speed * 0.37) * jumpMult;
+        racer.height = Math.max(racer.height, RAMP_LIP_HEIGHT + 0.15);
+        racer.isAirborne = true;
         racer.airTrickUsed = false;
+        racer.boostTimer = Math.max(racer.boostTimer, 1.25);
+        racer.boostStrength = Math.max(racer.boostStrength, 0.28);
+        racer.rampPitch = 0.36;
+        events.rampLaunched = true;
+        onRampSurface = false;
+        break;
       }
-    } else if (racer.height > 0.35) {
-      racer.isAirborne = true;
+
+      if (relS >= 0 && relS <= RAMP_LENGTH) {
+        const surfaceH = (relS / RAMP_LENGTH) * RAMP_LIP_HEIGHT;
+        if (racer.height <= surfaceH + 0.75 && racer.vy < 14.5) {
+          racer.height = surfaceH;
+          racer.vy = Math.max(0, racer.speed * (RAMP_LIP_HEIGHT / RAMP_LENGTH));
+          racer.rampPitch = Math.atan2(RAMP_LIP_HEIGHT, RAMP_LENGTH);
+          racer.isAirborne = false;
+          onRampSurface = true;
+          break;
+        }
+      }
+    }
+
+    if (!onRampSurface) {
+      const gravity = 24.0 * mutator.gravityMult;
+      const gliderLift = racer.isAirborne && racer.vy < 0 ? (racer.activeDimension === 'hampa' ? 12.5 : 9.8) : 0;
+      racer.vy -= (gravity - gliderLift) * dt;
+      racer.height += racer.vy * dt;
+
+      if (racer.height <= 0) {
+        const wasAirborne = racer.isAirborne;
+        racer.height = 0;
+        racer.vy = 0;
+        racer.isAirborne = false;
+
+        if (wasAirborne) {
+          racer.suspensionDip = -0.28;
+          events.landedFromJump = true;
+          // Landing bonus from Air Trick, Trick Ascend, or Pendaratan Mulus Lens
+          const hasSmoothLanding = racer.loadout.laju === 'pendaratan_mulus';
+          if (racer.airTrickUsed || hasSmoothLanding) {
+            const tierMult = hasSmoothLanding ? LENS_TIER_MULTIPLIER[racer.lensTiers.pendaratan_mulus] : 1.0;
+            const dur = (racer.airTrickUsed ? 0.9 : 0.65) * mutator.airTrickBoostMult * (hasSmoothLanding ? tierMult : 1.0);
+            const trickBaseStr = racer.airTrickUsed && ability === 'trick_ascend' ? 0.3 : 0.24;
+            racer.boostTimer = Math.max(racer.boostTimer, dur);
+            racer.boostStrength = Math.max(racer.boostStrength, trickBaseStr + spectrum.airTrickBonus * 0.25);
+          }
+          racer.airTrickUsed = false;
+        }
+        racer.rampPitch = (racer.rampPitch ?? 0) * Math.max(0, 1 - 14 * dt);
+      } else if (racer.height > 0.35) {
+        racer.isAirborne = true;
+        const targetPitch = Math.max(-0.34, Math.min(0.42, Math.atan2(racer.vy, Math.max(22, racer.speed))));
+        racer.rampPitch = (racer.rampPitch ?? 0) + (targetPitch - (racer.rampPitch ?? 0)) * Math.min(1, 10 * dt);
+      }
     }
 
     // Smooth Glider Wing transition (<= 0.5s PRD target)
-    const targetGlider = racer.isAirborne && racer.height > 1.1 ? 1.0 : 0.0;
+    const targetGlider = racer.isAirborne && racer.height > 1.0 ? 1.0 : 0.0;
     const blendRate = dt / 0.35;
     if (racer.gliderBlend < targetGlider) {
       racer.gliderBlend = Math.min(1, racer.gliderBlend + blendRate);
@@ -547,9 +605,8 @@ export function stepRacerPhysics(params: {
 
   racer.totalProgress = (racer.finished ? totalLaps + 1 : racer.lap) * trackLen + racer.s;
 
-  // Feature Checks (Boost Pads, Ramps, Fragmen, Item Boxes, Hazards)
+  // Feature Checks (Boost Pads, Fragmen, Item Boxes, Hazards)
   const currFrac = racer.s / trackLen;
-  const prevFrac = ((prevS % trackLen) + trackLen) / trackLen;
 
   // Boost Pads (+22% duration with Beat Overdrive)
   for (const pad of track.def.boostPads) {
@@ -570,21 +627,6 @@ export function stepRacerPhysics(params: {
       }
       racer.boostTimer = Math.max(racer.boostTimer, dur);
       racer.boostStrength = Math.max(racer.boostStrength, 0.30 + beatBonus);
-    }
-  }
-
-  // Ramps
-  for (const ramp of track.def.ramps) {
-    const rampD = ramp.lateralFraction * halfWidth;
-    const crossedRamp = prevFrac <= ramp.fraction && currFrac >= ramp.fraction;
-    if (crossedRamp && Math.abs(racer.d - rampD) < halfWidth * 0.65 && !racer.isAirborne) {
-      const jumpMult = mutator.jumpHeightMult * spectrum.jumpMult;
-      racer.vy = 15.5 * jumpMult;
-      racer.height = Math.max(racer.height, 0.5);
-      racer.isAirborne = true;
-      racer.airTrickUsed = false;
-      racer.boostTimer = Math.max(racer.boostTimer, 0.85);
-      racer.boostStrength = Math.max(racer.boostStrength, 0.22);
     }
   }
 
@@ -760,6 +802,15 @@ export function applyBumpImpulses(racers: RacerState[], track: TrackGeometryMode
         a.headingOffset += nx * 0.03 * ratioA;
         b.headingOffset -= nx * 0.03 * ratioB;
       }
+    }
+  }
+
+  for (const r of racers) {
+    if (r.onShortcut) continue;
+    const f = track.sampleFrame(r.s, r.activeFork);
+    const limit = f.width * 0.5 + TRACK_BARRIER_MARGIN;
+    if (Math.abs(r.d) > limit) {
+      r.d = Math.sign(r.d) * limit;
     }
   }
 }
