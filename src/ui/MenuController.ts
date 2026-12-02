@@ -20,6 +20,7 @@ import { t } from '../data/i18n';
 import { LENS_UPGRADE_COST, LENSES_BY_SLOT } from '../data/lenses';
 import { GRAND_PRIX_CUPS, TRACK_LIST } from '../data/tracks';
 import { computeVehicleStats, DEFAULT_VEHICLE_ID, VEHICLE_LIST, VEHICLES } from '../data/vehicles';
+import { ELEVENLABS_VOICES, GEMINI_VOICES } from '../game/commentator';
 import type { RaceFinishSummary, ShowcaseOptions } from '../game/engine';
 import { getConnectedGamepadCount } from '../game/gamepad';
 import type { ShowroomAction } from '../game/meshes';
@@ -33,6 +34,7 @@ import { saveProgress, tryUpgradeLens } from '../game/storage';
 import type {
   AiDifficulty,
   CharacterId,
+  CommentatorProvider,
   CupId,
   DimensionId,
   GameMode,
@@ -61,6 +63,8 @@ export interface MenuCallbacks {
   onShowcaseChanged: (opts: ShowcaseOptions) => void;
   onUiClick?: (kind: 'select' | 'tab' | 'start') => void;
   onSettingsChanged: () => void;
+  onTestCommentator?: () => string;
+  getCommentatorStatus?: () => string;
   onStartRace: (config: RaceConfig) => void;
   onResumeRace: () => void;
   onRestartRace: () => void;
@@ -105,6 +109,7 @@ export class MenuController {
   private showControlsModal = false;
   private showModelsModal = false;
   private modelsFilter: ModelCategory | 'all' = 'all';
+  private lastModelsModalKey = '';
   private pendingUploadSlot: CustomModelSlot = 'kart';
   private unsubModels: (() => void) | null = null;
   private viewState: 'menu' | 'showroom' | 'hidden' | 'paused' | 'results' = 'menu';
@@ -117,7 +122,10 @@ export class MenuController {
     this.selectedVehicle = progress.vehicleId ?? CHARACTERS[this.selectedP1].defaultVehicle;
     this.applyBodyAccessibilityAttrs();
     this.unsubModels = modelLibrary.subscribe(() => {
-      if (this.showModelsModal) {
+      if (!this.showModelsModal) return;
+      const nextKey = `${modelLibrary.getEntries().length}:${JSON.stringify(modelLibrary.getActiveOverrides())}`;
+      if (nextKey !== this.lastModelsModalKey) {
+        this.lastModelsModalKey = nextKey;
         this.render();
       }
     });
@@ -135,6 +143,7 @@ export class MenuController {
 
   private handleEscapeModal = (e: KeyboardEvent): void => {
     if (e.code === 'Escape' && (this.showAccessibilityModal || this.showControlsModal || this.showModelsModal)) {
+      e.stopImmediatePropagation();
       this.showAccessibilityModal = false;
       this.showControlsModal = false;
       this.showModelsModal = false;
@@ -142,9 +151,23 @@ export class MenuController {
     }
   };
 
+  private formatDurationMMSS(sec: number): string {
+    const safe = Math.max(0, sec);
+    if (safe < 60) return `${safe.toFixed(2)}s`;
+    const mins = Math.floor(safe / 60);
+    const rem = (safe - mins * 60).toFixed(2).padStart(5, '0');
+    return `${mins}:${rem}`;
+  }
+
   openModelsModal(): void {
     this.showModelsModal = true;
+    this.lastModelsModalKey = `${modelLibrary.getEntries().length}:${JSON.stringify(modelLibrary.getActiveOverrides())}`;
     void modelLibrary.init();
+    this.render();
+  }
+
+  openAccessibilityModal(): void {
+    this.showAccessibilityModal = true;
     this.render();
   }
 
@@ -159,6 +182,9 @@ export class MenuController {
   showMenu(): void {
     this.viewState = 'menu';
     this.lastSummary = null;
+    this.showAccessibilityModal = false;
+    this.showControlsModal = false;
+    this.showModelsModal = false;
     this.notifyPreview();
     this.render();
   }
@@ -329,7 +355,7 @@ export class MenuController {
         s.config.mode === 'grand_prix' && gpIdx < cupTracks.length - 1
           ? cupTracks[gpIdx + 1]
           : null;
-      const bestLapStr = s.bestLapSec > 0 ? `${s.bestLapSec.toFixed(2)}s` : '--';
+      const bestLapStr = s.bestLapSec > 0 ? this.formatDurationMMSS(s.bestLapSec) : '--';
 
       this.root.innerHTML = `
         <div class="results-backdrop">
@@ -408,7 +434,7 @@ export class MenuController {
                             ? `${r.scoreFragmen}`
                             : s.config.mode === 'gate_dash'
                               ? `${r.gateDashScore ?? 0}`
-                              : `${r.finishTimeSec.toFixed(2)}s`
+                              : this.formatDurationMMSS(r.finishTimeSec)
                         }</td>
                         ${s.gpTotals ? `<td class="mono">${gpPts ?? 0} ${tr.results.pointsUnit}</td>` : ''}
                       </tr>
@@ -795,7 +821,7 @@ export class MenuController {
         }
         ${
           bestMs
-            ? `<div class="choice-desc mono" style="margin-top:4px;">${tr.results.bestLap}: ${(bestMs / 1000).toFixed(2)}s</div>`
+            ? `<div class="choice-desc mono" style="margin-top:4px;">${tr.results.bestLap}: ${this.formatDurationMMSS(bestMs / 1000)}</div>`
             : ''
         }
       </div>
@@ -1059,17 +1085,85 @@ export class MenuController {
             <input type="checkbox" class="toggle-input" data-set="steerAssist" ${s.steerAssist ? 'checked' : ''} />
           </label>
           <label class="setting-row">
-            <span>${tr.hudScaleLabel}: <b class="mono">${Math.round(s.hudScale * 100)}%</b></span>
+            <span>${tr.hudScaleLabel}: <b class="mono" data-range-val="hudScale">${Math.round(s.hudScale * 100)}%</b></span>
             <input type="range" class="range-input" min="0.8" max="1.5" step="0.05" value="${s.hudScale}" data-range="hudScale" />
           </label>
           <label class="setting-row">
-            <span>${tr.musicVolLabel}: <b class="mono">${Math.round(s.musicVolume * 100)}%</b></span>
+            <span>${tr.musicVolLabel}: <b class="mono" data-range-val="musicVolume">${Math.round(s.musicVolume * 100)}%</b></span>
             <input type="range" class="range-input" min="0" max="1" step="0.05" value="${s.musicVolume}" data-range="musicVolume" />
           </label>
           <label class="setting-row">
-            <span>${tr.sfxVolLabel}: <b class="mono">${Math.round(s.sfxVolume * 100)}%</b></span>
+            <span>${tr.sfxVolLabel}: <b class="mono" data-range-val="sfxVolume">${Math.round(s.sfxVolume * 100)}%</b></span>
             <input type="range" class="range-input" min="0" max="1" step="0.05" value="${s.sfxVolume}" data-range="sfxVolume" />
           </label>
+
+          <div class="comm-settings-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span class="section-label" style="margin:0;color:#fdd600;">${tr.commentator.title}</span>
+              <button class="cw-btn cw-btn-yellow" style="padding:4px 12px;font-size:0.74rem;" data-act="test-commentator">
+                ${tr.commentator.testBtn}
+              </button>
+            </div>
+            <label class="setting-row">
+              <span>${tr.commentator.enabledLabel}</span>
+              <input type="checkbox" class="toggle-input" data-set="commentatorEnabled" ${s.commentatorEnabled ? 'checked' : ''} />
+            </label>
+            <label class="setting-row">
+              <span>${tr.commentator.volLabel}: <b class="mono" data-range-val="commentatorVolume">${Math.round((s.commentatorVolume ?? 0.85) * 100)}%</b></span>
+              <input type="range" class="range-input" min="0" max="1" step="0.05" value="${s.commentatorVolume ?? 0.85}" data-range="commentatorVolume" />
+            </label>
+            <div style="display:flex;flex-direction:column;gap:6px;padding:6px 0;">
+              <span style="font-size:0.84rem;font-weight:700;">${tr.commentator.providerLabel}</span>
+              <div class="grid-3">
+                ${(['browser', 'gemini', 'elevenlabs'] as CommentatorProvider[])
+                  .map(
+                    (prov) => `
+                  <button class="choice-card ${(s.commentatorProvider ?? 'browser') === prov ? 'selected' : ''}" style="text-align:center;padding:6px 8px;" data-comm-provider="${prov}">
+                    <div class="choice-title" style="justify-content:center;font-size:0.76rem;">${tr.commentator.providers[prov]}</div>
+                  </button>
+                `,
+                  )
+                  .join('')}
+              </div>
+            </div>
+            ${
+              s.commentatorProvider === 'gemini'
+                ? `
+              <label class="setting-row">
+                <span>${tr.commentator.voiceLabel}</span>
+                <select class="comm-select" data-comm-voice>
+                  ${GEMINI_VOICES.map((v) => `<option value="${v.id}" ${s.commentatorVoice === v.id ? 'selected' : ''}>${v.label}</option>`).join('')}
+                </select>
+              </label>
+              <label class="setting-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+                <span>${tr.commentator.geminiKeyLabel}</span>
+                <input type="password" class="comm-input" placeholder="AIza..." value="${(s.geminiApiKey ?? '').replace(/"/g, '&quot;')}" data-comm-key="gemini" />
+              </label>
+            `
+                : s.commentatorProvider === 'elevenlabs'
+                  ? `
+              <label class="setting-row">
+                <span>${tr.commentator.voiceLabel}</span>
+                <select class="comm-select" data-comm-voiceid-select>
+                  ${ELEVENLABS_VOICES.map((v) => `<option value="${v.id}" ${s.elevenLabsVoiceId === v.id ? 'selected' : ''}>${v.label}</option>`).join('')}
+                </select>
+              </label>
+              <label class="setting-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+                <span>${tr.commentator.voiceIdLabel}</span>
+                <input type="text" class="comm-input mono" value="${(s.elevenLabsVoiceId ?? '').replace(/"/g, '&quot;')}" data-comm-voiceid-input />
+              </label>
+              <label class="setting-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+                <span>${tr.commentator.elevenKeyLabel}</span>
+                <input type="password" class="comm-input" placeholder="sk_..." value="${(s.elevenLabsApiKey ?? '').replace(/"/g, '&quot;')}" data-comm-key="elevenlabs" />
+              </label>
+            `
+                  : ''
+            }
+            <div class="comm-status-note" data-ref="comm-status-note">
+              <span>${this.callbacks.getCommentatorStatus?.() ?? 'Ready'}</span>
+              <span style="display:block;opacity:0.76;margin-top:2px;">${tr.commentator.keyHint}</span>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -1371,6 +1465,11 @@ export class MenuController {
           modelLibrary.clearCustomOverrides();
           this.notifyPreview();
           this.render();
+        } else if (act === 'test-commentator') {
+          this.callbacks.onUiClick?.('select');
+          const status = this.callbacks.onTestCommentator?.();
+          const stEl = this.root.querySelector<HTMLElement>('[data-ref="comm-status-note"] span');
+          if (stEl && status) stEl.textContent = status;
         } else if (act === 'close-modals') {
           this.showAccessibilityModal = false;
           this.showControlsModal = false;
@@ -1503,7 +1602,8 @@ export class MenuController {
           | 'highContrast'
           | 'reducedMotion'
           | 'autoGas'
-          | 'steerAssist';
+          | 'steerAssist'
+          | 'commentatorEnabled';
         this.progress.settings[key] = inp.checked;
         saveProgress(this.progress);
         this.applyBodyAccessibilityAttrs();
@@ -1513,12 +1613,62 @@ export class MenuController {
 
     this.root.querySelectorAll<HTMLInputElement>('[data-range]').forEach((inp) => {
       inp.addEventListener('input', () => {
-        const key = inp.dataset.range as 'hudScale' | 'musicVolume' | 'sfxVolume';
-        this.progress.settings[key] = Number(inp.value);
+        const key = inp.dataset.range as 'hudScale' | 'musicVolume' | 'sfxVolume' | 'commentatorVolume';
+        const val = Number(inp.value);
+        this.progress.settings[key] = val;
         saveProgress(this.progress);
         this.applyBodyAccessibilityAttrs();
         this.callbacks.onSettingsChanged();
+        const badge = this.root.querySelector<HTMLElement>(`[data-range-val="${key}"]`);
+        if (badge) badge.textContent = `${Math.round(val * 100)}%`;
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-comm-provider]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.progress.settings.commentatorProvider = el.dataset.commProvider as CommentatorProvider;
+        saveProgress(this.progress);
+        this.callbacks.onUiClick?.('select');
+        this.callbacks.onSettingsChanged();
         this.render();
+      });
+    });
+
+    this.root.querySelector<HTMLSelectElement>('[data-comm-voice]')?.addEventListener('change', (ev) => {
+      this.progress.settings.commentatorVoice = (ev.currentTarget as HTMLSelectElement).value;
+      saveProgress(this.progress);
+      this.callbacks.onSettingsChanged();
+    });
+
+    this.root
+      .querySelector<HTMLSelectElement>('[data-comm-voiceid-select]')
+      ?.addEventListener('change', (ev) => {
+        const nextId = (ev.currentTarget as HTMLSelectElement).value;
+        this.progress.settings.elevenLabsVoiceId = nextId;
+        saveProgress(this.progress);
+        this.callbacks.onSettingsChanged();
+        const txt = this.root.querySelector<HTMLInputElement>('[data-comm-voiceid-input]');
+        if (txt) txt.value = nextId;
+      });
+
+    this.root
+      .querySelector<HTMLInputElement>('[data-comm-voiceid-input]')
+      ?.addEventListener('input', (ev) => {
+        this.progress.settings.elevenLabsVoiceId = (ev.currentTarget as HTMLInputElement).value.trim();
+        saveProgress(this.progress);
+        this.callbacks.onSettingsChanged();
+      });
+
+    this.root.querySelectorAll<HTMLInputElement>('[data-comm-key]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const which = inp.dataset.commKey;
+        if (which === 'gemini') {
+          this.progress.settings.geminiApiKey = inp.value.trim();
+        } else {
+          this.progress.settings.elevenLabsApiKey = inp.value.trim();
+        }
+        saveProgress(this.progress);
+        this.callbacks.onSettingsChanged();
       });
     });
 
