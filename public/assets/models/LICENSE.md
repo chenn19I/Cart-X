@@ -4,12 +4,17 @@ All `.glb` models in `public/assets/models/` fall strictly under one of two lega
 
 ## 1. CC0 1.0 Universal (Public Domain) — KenneyNL Starter Kits
 
-The following `.glb` files were sourced from official open-source [KenneyNL](https://kenney.nl) repositories (`Starter-Kit-Racing`, `Starter-Kit-3D-Platformer`, and `Starter-Kit-City-Builder`) with their matching CC0 colormap textures embedded inside each binary `.glb` for zero-dependency offline loading:
+The following `.glb` files were sourced from official open-source [KenneyNL](https://kenney.nl) repositories (`Starter-Kit-Racing`, `Starter-Kit-3D-Platformer`, `Starter-Kit-City-Builder`, `Starter-Kit-Basic-Scene`, and `Starter-Kit-FPS`) with their matching CC0 colormap textures embedded inside each binary `.glb` for zero-dependency offline loading:
 
 - **Characters**: `characters/kenney_character_cc0.glb` (from `KenneyNL/Starter-Kit-3D-Platformer`)
 - **Vehicles**: `karts/kenney_motorcycle_cc0.glb`, `karts/kenney_truck_red_cc0.glb`, `karts/kenney_truck_yellow_cc0.glb`, `karts/kenney_truck_green_cc0.glb`, `karts/kenney_truck_purple_cc0.glb` (from `KenneyNL/Starter-Kit-Racing`)
 - **Items**: `items/item_box.glb`, `items/fragmen_ring.glb` (from `KenneyNL/Starter-Kit-3D-Platformer`)
-- **Props**: `props/flag_cc0.glb`, `props/cloud_cc0.glb` (`Starter-Kit-3D-Platformer`), `props/forest_cc0.glb`, `props/tents_cc0.glb` (`Starter-Kit-Racing`), `props/garage_cc0.glb`, `props/trees_cc0.glb`, `props/fountain_cc0.glb` (`Starter-Kit-City-Builder`)
+- **Props**:
+  - `props/flag_cc0.glb`, `props/cloud_cc0.glb` (`KenneyNL/Starter-Kit-3D-Platformer`)
+  - `props/forest_cc0.glb`, `props/tents_cc0.glb`, `props/finish_arch_cc0.glb` (`KenneyNL/Starter-Kit-Racing`)
+  - `props/garage_cc0.glb`, `props/trees_cc0.glb`, `props/fountain_cc0.glb`, `props/building_a_cc0.glb`, `props/building_b_cc0.glb`, `props/building_c_cc0.glb`, `props/building_d_cc0.glb`, `props/trees_tall_cc0.glb`, `props/lightposts_cc0.glb` (`KenneyNL/Starter-Kit-City-Builder`)
+  - `props/banner_cc0.glb`, `props/column_cc0.glb`, `props/statue_cc0.glb`, `props/trophy_cc0.glb`, `props/wall_gate_cc0.glb`, `props/arena_tree_cc0.glb` (`KenneyNL/Starter-Kit-Basic-Scene`)
+  - `props/drone_cc0.glb` (`KenneyNL/Starter-Kit-FPS`)
 
 License: [Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) — no copyright claims, free for commercial and non-commercial use.
 

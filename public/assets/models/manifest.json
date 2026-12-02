@@ -1,7 +1,7 @@
 {
-  "version": "1.1.0",
-  "generatedAt": "2026-12-02T02:14:05.773Z",
-  "totalModels": 52,
+  "version": "1.2.0",
+  "generatedAt": "2026-12-02T03:13:09.293Z",
+  "totalModels": 66,
   "models": [
     {
       "id": "ratri",
@@ -858,6 +858,244 @@
       "rotationY": 0,
       "animated": false,
       "sizeBytes": 33928
+    },
+    {
+      "id": "building_a_cc0",
+      "name": "District Tower A (CC0)",
+      "category": "props",
+      "file": "props/building_a_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 13,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 49792
+    },
+    {
+      "id": "building_b_cc0",
+      "name": "District Tower B (CC0)",
+      "category": "props",
+      "file": "props/building_b_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 14,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 59900
+    },
+    {
+      "id": "building_c_cc0",
+      "name": "Commercial Block C (CC0)",
+      "category": "props",
+      "file": "props/building_c_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 14.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 80220
+    },
+    {
+      "id": "building_d_cc0",
+      "name": "Metro Pavilion D (CC0)",
+      "category": "props",
+      "file": "props/building_d_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 13.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 49480
+    },
+    {
+      "id": "trees_tall_cc0",
+      "name": "Tall Woodland Grove (CC0)",
+      "category": "props",
+      "file": "props/trees_tall_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 11.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 57144
+    },
+    {
+      "id": "lightposts_cc0",
+      "name": "Boulevard Lightposts (CC0)",
+      "category": "props",
+      "file": "props/lightposts_cc0.glb",
+      "source": "Kenney Starter Kit City Builder",
+      "license": "CC0 1.0",
+      "scale": 8.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 28364
+    },
+    {
+      "id": "banner_cc0",
+      "name": "Arena Pennant Banner (CC0)",
+      "category": "props",
+      "file": "props/banner_cc0.glb",
+      "source": "Kenney Starter Kit Basic Scene",
+      "license": "CC0 1.0",
+      "scale": 4.8,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 32440
+    },
+    {
+      "id": "column_cc0",
+      "name": "Grand Citadel Column (CC0)",
+      "category": "props",
+      "file": "props/column_cc0.glb",
+      "source": "Kenney Starter Kit Basic Scene",
+      "license": "CC0 1.0",
+      "scale": 9,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 27468
+    },
+    {
+      "id": "statue_cc0",
+      "name": "Victory Monument Statue (CC0)",
+      "category": "props",
+      "file": "props/statue_cc0.glb",
+      "source": "Kenney Starter Kit Basic Scene",
+      "license": "CC0 1.0",
+      "scale": 7.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 61344
+    },
+    {
+      "id": "trophy_cc0",
+      "name": "Grand Prix Trophy Monument (CC0)",
+      "category": "props",
+      "file": "props/trophy_cc0.glb",
+      "source": "Kenney Starter Kit Basic Scene",
+      "license": "CC0 1.0",
+      "scale": 5.2,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 34084
+    },
+    {
+      "id": "wall_gate_cc0",
+      "name": "Fortress Sector Gate (CC0)",
+      "category": "props",
+      "file": "props/wall_gate_cc0.glb",
+      "source": "Kenney Starter Kit Basic Scene",
+      "license": "CC0 1.0",
+      "scale": 11.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 41376
+    },
+    {
+      "id": "arena_tree_cc0",
+      "name": "Sanctuary Tree (CC0)",
+      "category": "props",
+      "file": "props/arena_tree_cc0.glb",
+      "source": "Kenney Starter Kit Basic Scene",
+      "license": "CC0 1.0",
+      "scale": 7.5,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 44500
+    },
+    {
+      "id": "drone_cc0",
+      "name": "Broadcast Recon Drone (CC0)",
+      "category": "props",
+      "file": "props/drone_cc0.glb",
+      "source": "Kenney Starter Kit FPS",
+      "license": "CC0 1.0",
+      "scale": 2.2,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 67024
+    },
+    {
+      "id": "finish_arch_cc0",
+      "name": "Circuit Sector Arch (CC0)",
+      "category": "props",
+      "file": "props/finish_arch_cc0.glb",
+      "source": "Kenney Starter Kit Racing",
+      "license": "CC0 1.0",
+      "scale": 1.85,
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "animated": false,
+      "sizeBytes": 34788
     },
     {
       "id": "blimp",

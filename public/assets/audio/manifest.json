@@ -1,0 +1,331 @@
+{
+  "version": "1.2.0",
+  "generatedAt": "2026-12-02T03:15:54.832Z",
+  "totalSfx": 36,
+  "sfx": [
+    {
+      "id": "engine_car",
+      "file": "sfx/engine_car.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-Racing",
+      "role": "Looping kart combustion/electric motor",
+      "sizeBytes": 111411
+    },
+    {
+      "id": "engine_moto",
+      "file": "sfx/engine_moto.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-Racing",
+      "role": "Looping high-rev motorcycle motor",
+      "sizeBytes": 104279
+    },
+    {
+      "id": "tire_skid",
+      "file": "sfx/tire_skid.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-Racing",
+      "role": "Continuous drift & corner tire screech loop",
+      "sizeBytes": 42919
+    },
+    {
+      "id": "impact_crash",
+      "file": "sfx/impact_crash.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-Racing",
+      "role": "Barrier collision & heavy bump impact",
+      "sizeBytes": 11616
+    },
+    {
+      "id": "coin_pickup",
+      "file": "sfx/coin_pickup.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-3D-Platformer",
+      "role": "Fragmen prism shard collect chime",
+      "sizeBytes": 6620
+    },
+    {
+      "id": "jump_hop",
+      "file": "sfx/jump_hop.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-3D-Platformer",
+      "role": "Drift hop & micro-jump",
+      "sizeBytes": 5805
+    },
+    {
+      "id": "landing_thud",
+      "file": "sfx/landing_thud.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-3D-Platformer",
+      "role": "Glider landing suspension impact",
+      "sizeBytes": 5885
+    },
+    {
+      "id": "shield_break",
+      "file": "sfx/shield_break.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-3D-Platformer",
+      "role": "Prism Shield / hazard break shatter",
+      "sizeBytes": 10784
+    },
+    {
+      "id": "launch_stall",
+      "file": "sfx/launch_stall.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-3D-Platformer",
+      "role": "Over-rev grid start stall",
+      "sizeBytes": 11313
+    },
+    {
+      "id": "item_fire",
+      "file": "sfx/item_fire.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Offensive item projectile launch",
+      "sizeBytes": 14032
+    },
+    {
+      "id": "boost_burst",
+      "file": "sfx/boost_burst.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Boost pad & mini-turbo thrust burst",
+      "sizeBytes": 13024
+    },
+    {
+      "id": "hazard_alert",
+      "file": "sfx/hazard_alert.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Hazard telegraph warning cue",
+      "sizeBytes": 8989
+    },
+    {
+      "id": "thunder_blast",
+      "file": "sfx/thunder_blast.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Dimension Lightning strike detonation",
+      "sizeBytes": 17737
+    },
+    {
+      "id": "hit_stun",
+      "file": "sfx/hit_stun.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Spin-out / projectile impact",
+      "sizeBytes": 6135
+    },
+    {
+      "id": "ramp_launch_a",
+      "file": "sfx/ramp_launch_a.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Glider ramp takeoff variant A",
+      "sizeBytes": 8611
+    },
+    {
+      "id": "ramp_launch_b",
+      "file": "sfx/ramp_launch_b.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Glider ramp takeoff variant B",
+      "sizeBytes": 9119
+    },
+    {
+      "id": "ramp_launch_c",
+      "file": "sfx/ramp_launch_c.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Glider ramp takeoff variant C",
+      "sizeBytes": 8270
+    },
+    {
+      "id": "item_pickup",
+      "file": "sfx/item_pickup.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-FPS",
+      "role": "Item Capsule pickup rack",
+      "sizeBytes": 11694
+    },
+    {
+      "id": "arena_ambience",
+      "file": "sfx/arena_ambience.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-City-Builder",
+      "role": "Subtle open-air stadium atmosphere bed",
+      "sizeBytes": 1197592
+    },
+    {
+      "id": "mine_drop",
+      "file": "sfx/mine_drop.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-City-Builder",
+      "role": "Hazard mine deployment",
+      "sizeBytes": 7021
+    },
+    {
+      "id": "warp_swirl",
+      "file": "sfx/warp_swirl.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-City-Builder",
+      "role": "Travel Gate warp tunnel transition",
+      "sizeBytes": 4350
+    },
+    {
+      "id": "vote_toggle",
+      "file": "sfx/vote_toggle.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-City-Builder",
+      "role": "Travel Gate dimension vote cast",
+      "sizeBytes": 4180
+    },
+    {
+      "id": "combo_chime",
+      "file": "sfx/combo_chime.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-Match-3",
+      "role": "Gate Dash & Trick combo chime",
+      "sizeBytes": 6785
+    },
+    {
+      "id": "ui_swap",
+      "file": "sfx/ui_swap.ogg",
+      "format": "ogg",
+      "license": "CC0 1.0",
+      "source": "KenneyNL/Starter-Kit-Match-3",
+      "role": "Loadout & vehicle part switch",
+      "sizeBytes": 6669
+    },
+    {
+      "id": "countdown_tick",
+      "file": "sfx/countdown_tick.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Starting grid 3-2-1 countdown tone",
+      "sizeBytes": 11726
+    },
+    {
+      "id": "countdown_go",
+      "file": "sfx/countdown_go.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Starting grid GO signal",
+      "sizeBytes": 49614
+    },
+    {
+      "id": "lap_chime",
+      "file": "sfx/lap_chime.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Lap & Final Lap crossing chime",
+      "sizeBytes": 44238
+    },
+    {
+      "id": "victory_chime",
+      "file": "sfx/victory_chime.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Finish podium victory chime",
+      "sizeBytes": 26062
+    },
+    {
+      "id": "mirror_reflect",
+      "file": "sfx/mirror_reflect.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Prism Mirror deflection shimmer",
+      "sizeBytes": 25806
+    },
+    {
+      "id": "ability_activate",
+      "file": "sfx/ability_activate.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Vehicle signature ability proc",
+      "sizeBytes": 34254
+    },
+    {
+      "id": "mist_glitch",
+      "file": "sfx/mist_glitch.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Spectrum Mist scramble burst",
+      "sizeBytes": 4430
+    },
+    {
+      "id": "wall_scrape",
+      "file": "sfx/wall_scrape.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Guardrail friction scrape",
+      "sizeBytes": 14286
+    },
+    {
+      "id": "ui_click",
+      "file": "sfx/ui_click.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Menu button selection",
+      "sizeBytes": 1102
+    },
+    {
+      "id": "ui_tab",
+      "file": "sfx/ui_tab.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Garage tab transition",
+      "sizeBytes": 88910
+    },
+    {
+      "id": "ui_start",
+      "file": "sfx/ui_start.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Enter race confirm",
+      "sizeBytes": 13134
+    },
+    {
+      "id": "ui_back",
+      "file": "sfx/ui_back.wav",
+      "format": "wav",
+      "license": "CC0 1.0",
+      "source": "Calinou/kenney-interface-sounds",
+      "role": "Menu back / close modal",
+      "sizeBytes": 8142
+    }
+  ]
+}
