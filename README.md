@@ -1,27 +1,27 @@
-# Project Warpdrift v0.9 — *CrossWorlds Definitive* Kart Racer
+# Project Warpdrift v1.0 — *CrossWorlds Evolution* Arcade Kart Racer
 
 > **“One track, six dimensions to conquer.”**
 
-A smooth 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, featuring the **CrossWorlds Definitive** visual asset pipeline (`public/assets/`), 100% English arcade broadcast UI, dynamic resolution smoothness scaling, **Skin + Fork + Mutator** dimension shifts, **weighted Travel Gate voting**, **10 helmeted racers with portraits**, **15 sculpted multi-material machines with 15 unique abilities**, **3-part Vehicle Rigs**, **pooled 3D VFX**, and **4-state adaptive arena audio**.
+A fast, tactile 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript**, **Vite**, and **Vitest**, featuring **hard track guardrail physics**, **sloped 3D wedge glider ramps**, **hard-surface karts & expressive stylized mascot drivers**, **cheering NPC crowds & orbiting broadcast airships**, an organized `public/assets/` art pack, **zero-clutter arcade broadcast UI**, and **adaptive 60 FPS rendering**.
 
 ---
 
-## Key Features (v0.9)
+## Key Features (v1.0.0)
 
-- **CrossWorlds Definitive Visual Asset Pack (`public/assets/` & `src/data/assets.ts`)**:
-  - Dedicated organized asset tree under [`public/assets/`](./public/assets/): 6 wide world banners (`public/assets/worlds/`), 10 custom racer portraits (`public/assets/racers/`), plus CrossWorlds Championship hero key art & Travel Ring flare (`public/assets/ui/`).
-  - Rendered both across UI cards (World Select, Driver Roster, Hero Dossier, Podium Results, Racing HUD driver chip, and Travel Gate Vote header) and live in 3D inside **Course Jumbotron Billboards** flanking every track's start straight.
-- **Smoothness & Render Pipeline Engineering (`src/game/engine.ts` & `src/style.css`)**:
-  - Half-resolution `UnrealBloomPass`, balanced `2×` MSAA target, and an EMA **dynamic DPR scaler (`adaptiveScale` `0.72`–`1.0`)** that adapts resolution under frame load while snapping back on race start.
-  - Direct `renderer.render()` fast path skipping `EffectComposer` when bloom is disabled/idle or on Low preset, zero-allocation `sortedRacers` placement updates in `fixedStep()`, throttled `3.5m` directional sun shadow snapping, single-draw-call merged shard pickups (`fragCombinedGeo`), and live UI cards freed from expensive `backdrop-filter: blur(...)`.
-- **Elevated 3D Kart, Driver & Circuit Detail**:
-  - Procedural **asphalt `bumpMap`** (`createAsphaltRoadTextures`), **Studio HDR IBL (`PMREMGenerator`)**, clearcoat car paint (`MeshPhysicalMaterial`), steering column digital LED dash, ventilated brake rotors + calipers, checkered nose inlay, chin winglets, 5-strake rear diffusers, helmet chin-bars & brow rims, suit V-chevrons, **Start-Straight Spectator Grandstands**, and **smooth terrain mountain normals**.
-- **100% English Broadcast Arcade UI (`Barlow Condensed` + `Plus Jakarta Sans` + `JetBrains Mono`)**:
-  - Unified English localization across all menus, HUD overlays, controls, and telemetry (`warpdrift_v09_progress`), slanted CrossWorlds frames (`.cw-frame`), Hero Dossier with 5 segmented stat bars, and streamlined single-category **3D Showroom dock**.
-- **10 Drivers, 15 Vehicles With Unique Abilities, 6 Worlds & 12 Items**:
+- **True Arena Boundaries & Sloped Wedge Glider Ramp Physics (`src/game/physics.ts`)**:
+  - Tight outer guardrail boundary collision (`TRACK_BARRIER_MARGIN = 0.15`) inside `stepRacerPhysics` & `applyBumpImpulses` with metallic wall sparks (`emitWallSparks`), inward deflection, and scrape audio (`playWallScrape`) — karts stay physically inside visible track barriers.
+  - Continuous `12m` sloped ramp climb (`RAMP_LIP_HEIGHT = 2.65m`), crisp lip launch (`events.rampLaunched`), dynamic pitch (`rampPitch`), auto-deploying Glider Wings with wingtip trails, air-trick stunts, landing shockwave rings (`spawnLandingRingVfx`), and 4 ramps placed per circuit (including an immediate early ramp at `fraction: 0.095`).
+- **Hard-Surface Non-Jelly 3D Visuals & Expressive Stylized Drivers (`src/game/shaders.ts` & `src/game/meshes.ts`)**:
+  - Matte vulcanized rubber tires (`rubberMat`) with procedural chevron tread bump/roughness maps (`createTireTreadTexture`), machined chassis shutline detail (`createChassisDetailTexture`), sharp angular Formula aero nose cowlings (`buildAeroCowlGeo`), and matte-satin scenery materials (`createPrismaLitMaterial`).
+  - All 10 original drivers rebuilt with matte tailored suits (`fabricMat`), vector-connected arms to white racing gloves, expressive sclera/iris/catchlight arcade eyes, forehead racing goggles, swept speed quills/manes/ears/horns, and turn-looking head animation.
+- **Lively Circuits, Solid Guardrails & World Accessories (`src/game/world.ts` & `src/game/vfx.ts`)**:
+  - Continuous red/white & neon cyan solid guardrails along main & alternate fork paths, solid `ExtrudeGeometry` wedge glider ramps with glowing overhead arches, **48 cheering grandstand spectators**, **3 waving flag marshals**, trackside racing pennants, **2 orbiting broadcast blimps**, **3 camera drones**, Course Jumbotron Billboards, layered conifer trees, and dense drift/wall/ramp sparks.
+- **Zero-Clutter Broadcast Arcade UI (`src/ui/` & `public/assets/`)**:
+  - 100% English arcade interface free of verbose prose or dev jargon: full-bleed `WORLD_ART_ASSETS` course tiles, compact mode cards, floating bottom-center Live Stage dock, frameless minimap, and sleek SVG speedometer gauge.
+  - Backed by bespoke `public/assets/` artwork (`worlds/`, `racers/`, `ui/`) mapped via [`src/data/assets.ts`](./src/data/assets.ts).
+- **10 Original Drivers, 15 Unique-Ability Machines, 6 Worlds & 12 Items**:
   - **10 Drivers**: **Vespera**, **Bramwell**, **Elowen**, **Kestrel**, **Cadence**, **Orpheus**, **Aurelian**, **Isolde**, **Calder**, **Oriel**.
-  - **15 Vehicles (28-pt Stat Budget)**: Decoupled chassis & 3-part Wheels/Wings/Trim rigs with 15 unique abilities (`slipstream_surge`, `juggernaut_ram`, `zephyr_glide`, `apex_launch`, `beat_overdrive`, `seam_resonance`, `solar_flare`, `frost_carve`, `magma_armor`, `starlight_top`, `reef_snap`, `crystal_siphon`, `trick_ascend`, `offroad_nomad`, `warp_echo`).
-  - **2 Grand Prix Cups**: *Prism Cup* (**Prism Valley**, **Mirror Caldera**, **Spectrum Spire**) & *Horizon Cup* (**Crystal Cavern**, **Radiant Reef**, **Star Observatory**) across 6 modes including **Local 2P Split-Screen**, **Arena: Shard Rush**, and **Arena: Gate Dash**.
+  - **15 Vehicles (28-pt Stat Budget)** + **3-part Wheels/Wings/Trim Rigs** across **Prism Cup** (**Prism Valley**, **Mirror Caldera**, **Spectrum Spire**) and **Horizon Cup** (**Crystal Cavern**, **Radiant Reef**, **Star Observatory**).
 
 ---
 
@@ -30,14 +30,14 @@ A smooth 60 Hz WebGL 3D arcade kart racer built with **Three.js**, **TypeScript*
 ```bash
 pnpm install
 pnpm dev       # Start dev server on http://localhost:5173
-pnpm test      # Run Vitest unit suite
+pnpm test      # Run Vitest unit suite (22 tests)
 pnpm build     # Typecheck + production bundle to dist/
 ```
 
 Windows users can also launch directly via [`play.bat`](./play.bat).
 
 ### URL Showcase Hooks
-- **3D Kart Showroom (Vehicle & Ability preview)**: `?showcase=kart&char=surya&vehicle=kuantum_nova&dim=base&action=boost`
+- **3D Kart Showroom**: `?showcase=kart&char=surya&vehicle=kuantum_nova&dim=base&action=boost`
 - **Track Flyover**: `?showcase=track&track=observatorium_bintang&dim=hampa`
 - **Instant Race**: `?showcase=race&track=lembah_prisma&char=ratri&vehicle=belati_fajar`
 
@@ -56,5 +56,5 @@ Windows users can also launch directly via [`play.bat`](./play.bat).
 ---
 
 ## Documentation
-- **[CONTEXT.md](./CONTEXT.md)** — Persistent architecture & session memory (read & update on every session).
-- Local versioned PRDs (`v0.2.md`–`v0.9.md`) are kept locally inside the gitignored `docs/prd-versions/` folder to keep the repository root clean.
+- **[CONTEXT.md](./CONTEXT.md)** — Persistent architecture & session memory (always read first and keep updated).
+- Local versioned PRDs (`v0.2.md`–`v1.0.md`) are kept locally inside the gitignored `docs/prd-versions/` folder to keep the repository clean.
