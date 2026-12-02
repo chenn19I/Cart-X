@@ -26,7 +26,7 @@ describe('Modular 3D Model Library & GLB Manifest', () => {
     expect(fs.existsSync(MANIFEST_PATH)).toBe(true);
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')) as ModelManifest;
     expect(manifest.totalModels).toBe(manifest.models.length);
-    expect(manifest.models.length).toBeGreaterThanOrEqual(52);
+    expect(manifest.models.length).toBeGreaterThanOrEqual(66);
 
     const byCat = new Map<string, Set<string>>();
     for (const m of manifest.models) {
@@ -50,10 +50,16 @@ describe('Modular 3D Model Library & GLB Manifest', () => {
     expect(byCat.get('items')!.has('fragmen_ring')).toBe(true);
     expect(byCat.get('props')!.has('garage_cc0')).toBe(true);
     expect(byCat.get('props')!.has('flag_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('building_a_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('statue_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('trophy_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('drone_cc0')).toBe(true);
+    expect(byCat.get('props')!.has('finish_arch_cc0')).toBe(true);
   });
 
-  it('verifies every GLB file and rendered PNG thumbnail exists on disk with valid binary magic headers', () => {
+  it('verifies every GLB file and rendered PNG thumbnail exists on disk with valid binary magic headers and embedded images', () => {
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')) as ModelManifest;
+    const dec = new TextDecoder();
     for (const m of manifest.models) {
       const glbPath = path.join(MODELS_DIR, m.file);
       expect(fs.existsSync(glbPath), `Missing GLB: ${m.file}`).toBe(true);
@@ -62,6 +68,18 @@ describe('Modular 3D Model Library & GLB Manifest', () => {
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       expect(view.getUint32(0, true)).toBe(0x46546c67); // 'glTF'
       expect(view.getUint32(4, true)).toBe(2);
+
+      // Parse GLB JSON chunk and assert zero external image URIs
+      const jsonLen = view.getUint32(12, true);
+      const jsonType = view.getUint32(16, true);
+      expect(jsonType).toBe(0x4e4f534a);
+      const jsonObj = JSON.parse(dec.decode(bytes.subarray(20, 20 + jsonLen)).trim()) as {
+        images?: Array<{ uri?: string; bufferView?: number }>;
+      };
+      for (const img of jsonObj.images ?? []) {
+        expect(img.uri, `External image URI left in ${m.file}`).toBeUndefined();
+        expect(typeof img.bufferView).toBe('number');
+      }
 
       if (!(m.category === 'characters' && !m.isAlternateCc0)) {
         const pngPath = path.join(THUMBS_DIR, m.category, `${m.id}.png`);
