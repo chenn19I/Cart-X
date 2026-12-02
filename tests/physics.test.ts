@@ -25,7 +25,9 @@ import {
   computeDriftChargeRate,
   FIXED_DT,
   getSpectrumEffects,
+  RAMP_LENGTH,
   stepRacerPhysics,
+  TRACK_BARRIER_MARGIN,
 } from '../src/game/physics';
 import { TrackGeometryModel } from '../src/game/spline';
 import { createDefaultSettings } from '../src/game/storage';
@@ -466,5 +468,93 @@ describe('Vehicle Archetypes, Drift, Seam Graze & 2-Layer Spectrum Lenses', () =
     }
     expect(UI_ASSETS.heroKeyArt).toMatch(/assets\/ui\/hero_keyart\.png$/);
     expect(UI_ASSETS.travelRingFlare).toMatch(/assets\/ui\/travel_ring_flare\.png$/);
+  });
+
+  it('prevents karts from leaving the arena across hard track guardrails and after bump impulses', () => {
+    const track = new TrackGeometryModel(TRACKS.lembah_prisma);
+    const settings = createDefaultSettings();
+    settings.steerAssist = false;
+    const frame = track.sampleFrame(50, 'main');
+    const halfWidth = frame.width * 0.5;
+    const barrierLimit = halfWidth + TRACK_BARRIER_MARGIN;
+
+    const racer = makeTestRacer({ s: 50, d: halfWidth, headingOffset: 0.48, speed: 52 });
+    let sawWallHit = false;
+    for (let i = 0; i < 20; i++) {
+      const evt = stepRacerPhysics({
+        racer,
+        input: { throttle: 1, brake: 0, steer: 1, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+        track,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+      if (evt.wallHit) sawWallHit = true;
+      expect(Math.abs(racer.d)).toBeLessThanOrEqual(barrierLimit + 1e-6);
+    }
+    expect(sawWallHit).toBe(true);
+
+    const a = makeTestRacer({ id: 'a', s: 50, d: barrierLimit - 0.1, stats: { speed: 6, accel: 5, handling: 5, power: 4, boost: 6 } });
+    const b = makeTestRacer({ id: 'b', s: 50, d: barrierLimit - 1.1, abilityId: 'juggernaut_ram', stats: { speed: 6, accel: 5, handling: 5, power: 8, boost: 6 } });
+    applyBumpImpulses([a, b], track);
+    expect(Math.abs(a.d)).toBeLessThanOrEqual(barrierLimit + 1e-6);
+  });
+
+  it('climbs sloped glider ramps continuously, launches airborne with glider wings, and lands cleanly', () => {
+    const track = new TrackGeometryModel(TRACKS.lembah_prisma);
+    const settings = createDefaultSettings();
+    settings.steerAssist = false;
+    const trackLen = track.mainSpline.totalLength;
+    const firstRamp = TRACKS.lembah_prisma.ramps[0];
+    const entryS = firstRamp.fraction * trackLen - RAMP_LENGTH * 0.5 - 4;
+    const racer = makeTestRacer({
+      s: entryS,
+      d: firstRamp.lateralFraction * 9.5,
+      speed: 52,
+      vy: 2.5,
+      height: 0.2,
+    });
+
+    let maxClimbPitch = 0;
+    let launched = false;
+    let maxHeight = 0;
+    let maxGliderBlend = 0;
+    let landed = false;
+
+    for (let i = 0; i < 160; i++) {
+      const evt = stepRacerPhysics({
+        racer,
+        input: { throttle: 1, brake: 0, steer: 0, driftHeld: false, driftJustPressed: false, useItemJustPressed: false },
+        track,
+        settings,
+        mutator: DIMENSIONS.base.mutator,
+        beatPhase: 0,
+        raceTimeSec: i * FIXED_DT,
+        rubberBandBonus: 0,
+        hazards: [],
+        fragmenPickups: [],
+        itemBoxes: [],
+        totalLaps: 3,
+        dt: FIXED_DT,
+      });
+      maxClimbPitch = Math.max(maxClimbPitch, racer.rampPitch ?? 0);
+      maxHeight = Math.max(maxHeight, racer.height);
+      maxGliderBlend = Math.max(maxGliderBlend, racer.gliderBlend);
+      if (evt.rampLaunched) launched = true;
+      if (evt.landedFromJump) landed = true;
+    }
+
+    expect(maxClimbPitch).toBeGreaterThan(0.15);
+    expect(launched).toBe(true);
+    expect(maxHeight).toBeGreaterThan(5.0);
+    expect(maxGliderBlend).toBeGreaterThan(0.5);
+    expect(landed).toBe(true);
   });
 });
