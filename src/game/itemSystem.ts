@@ -247,7 +247,7 @@ export function useHeldItem(
           bestTarget.calloutKey = 'shield_block';
           bestTarget.calloutTimer = 1.6;
         } else {
-          racer.s = track.getSpline(racer.activeFork).wrapS(bestTarget.s - 2.5);
+          racer.s = bestTarget.s < 3.0 ? Math.max(0.5, bestTarget.s - 1.5) : bestTarget.s - 2.5;
           racer.d = bestTarget.d;
           racer.boostTimer = Math.max(racer.boostTimer, 1.3);
           racer.boostStrength = Math.max(racer.boostStrength, 0.28);
@@ -390,11 +390,19 @@ export function useHeldItem(
   }
 }
 
+export interface ProjectileHitEvent {
+  attackerId: string;
+  victimId: string;
+  kind: ActiveProjectile['kind'];
+  outcome: 'blocked' | 'stunned';
+}
+
 export function stepProjectiles(
   projectiles: ActiveProjectile[],
   racers: RacerState[],
   track: TrackGeometryModel,
   dt: number,
+  onHit?: (hit: ProjectileHitEvent) => void,
 ): boolean {
   let reflectedAny = false;
   const trackLen = track.mainSpline.totalLength;
@@ -476,7 +484,13 @@ export function stepProjectiles(
           reflectedAny = true;
           continue;
         }
-        applyStunToRacer(r, p.isGiant ? 1.65 : 1.25);
+        const outcome = applyStunToRacer(r, p.isGiant ? 1.65 : 1.25);
+        onHit?.({
+          attackerId: p.ownerId,
+          victimId: r.id,
+          kind: p.kind,
+          outcome,
+        });
         projectiles.splice(i, 1);
         break;
       }
