@@ -7,7 +7,14 @@ describe('TrackGeometryModel & ClosedSpline', () => {
     for (const trackDef of Object.values(TRACKS)) {
       const model = new TrackGeometryModel(trackDef);
       const len = model.mainSpline.totalLength;
-      expect(len).toBeGreaterThan(900);
+      expect(len).toBeGreaterThanOrEqual(5000);
+      expect(len).toBeLessThanOrEqual(6800);
+
+      const maxCurv = Math.max(...model.mainSpline.samples.map((x) => Math.abs(x.curvature)));
+      expect(maxCurv).toBeLessThan(0.055);
+
+      const r0Sample = model.sampleFrame(trackDef.ramps[0].fraction * len, 'main');
+      expect(Math.abs(r0Sample.curvature)).toBeLessThan(0.002);
 
       const start = model.sampleFrame(0, 'main');
       const end = model.sampleFrame(len - 0.001, 'main');
