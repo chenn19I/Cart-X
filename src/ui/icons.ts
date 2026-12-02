@@ -365,88 +365,108 @@ export function renderStatRadarSvg(
 }
 
 export function renderItemIcon(itemId: ItemId, color: string, size = 34): string {
+  const gid = `it-${itemId}-${size}`;
   let body = '';
   switch (itemId) {
     case 'pelacak':
       body = `
-        <circle cx="16" cy="16" r="10" fill="none" stroke="${color}" stroke-width="2.4" />
-        <polygon points="16,4 22,18 16,15 10,18" fill="${color}" />
-        <line x1="16" y1="2" x2="16" y2="8" stroke="#ffffff" stroke-width="2" />
-        <line x1="16" y1="24" x2="16" y2="30" stroke="#ffffff" stroke-width="2" />
+        <circle cx="16" cy="16" r="11" fill="rgba(2,3,32,0.45)" stroke="url(#${gid}-g)" stroke-width="2.5" />
+        <polygon points="16,4 23,19 16,15.5 9,19" fill="url(#${gid}-g)" stroke="#020320" stroke-width="1.3" stroke-linejoin="round" />
+        <polygon points="16,6 19,14.5 16,13.5 13,14.5" fill="#ffffff" opacity="0.6" />
+        <line x1="16" y1="1.5" x2="16" y2="7" stroke="#ffffff" stroke-width="2" />
+        <line x1="16" y1="25" x2="16" y2="30.5" stroke="#ffffff" stroke-width="2" />
       `;
       break;
     case 'peluru_pantul':
       body = `
-        <polygon points="16,4 26,12 22,26 10,26 6,12" fill="${color}" />
-        <polygon points="16,9 21,14 19,21 13,21 11,14" fill="#ffffff" opacity="0.78" />
+        <polygon points="16,3 27,12 23,27 9,27 5,12" fill="url(#${gid}-g)" stroke="#020320" stroke-width="1.6" stroke-linejoin="round" />
+        <polygon points="16,7 22,13 19.5,22 12.5,22 10,13" fill="#ffffff" opacity="0.72" />
+        <ellipse cx="14" cy="10" rx="3.2" ry="1.6" fill="#ffffff" opacity="0.85" />
       `;
       break;
     case 'ranjau':
       body = `
-        <polygon points="16,4 28,26 4,26" fill="none" stroke="${color}" stroke-width="2.6" />
-        <polygon points="16,10 23,24 9,24" fill="${color}" />
+        <polygon points="16,3.5 29,26.5 3,26.5" fill="rgba(2,3,32,0.55)" stroke="url(#${gid}-g)" stroke-width="2.6" stroke-linejoin="round" />
+        <polygon points="16,9 23.5,23.5 8.5,23.5" fill="url(#${gid}-g)" />
+        <circle cx="16" cy="19" r="2.6" fill="#fff7b2" />
       `;
       break;
     case 'perisai':
       body = `
-        <polygon points="16,3 27,8 25,21 16,29 7,21 5,8" fill="none" stroke="${color}" stroke-width="2.5" />
-        <polygon points="16,7 23,11 21,20 16,25 11,20 9,11" fill="${color}" opacity="0.88" />
+        <polygon points="16,2.5 28,8 25.5,22 16,29.5 6.5,22 4,8" fill="rgba(2,3,32,0.45)" stroke="url(#${gid}-g)" stroke-width="2.4" stroke-linejoin="round" />
+        <polygon points="16,6.5 23.5,11 21.5,20 16,25.5 10.5,20 8.5,11" fill="url(#${gid}-g)" opacity="0.92" />
+        <polygon points="16,6.5 23.5,11 16,15.5 8.5,11" fill="#ffffff" opacity="0.45" />
       `;
       break;
     case 'sprint':
       body = `
-        <polygon points="4,8 15,16 4,24 8,24 19,16 8,8" fill="${color}" />
-        <polygon points="14,8 25,16 14,24 18,24 29,16 18,8" fill="#fdd600" />
+        <polygon points="3,7 16,16 3,25 8.5,25 21,16 8.5,7" fill="url(#${gid}-g)" stroke="#020320" stroke-width="1.4" stroke-linejoin="round" />
+        <polygon points="13.5,7 26.5,16 13.5,25 18.5,25 30,16 18.5,7" fill="#fdd600" stroke="#020320" stroke-width="1.4" stroke-linejoin="round" />
+        <polygon points="15,9.5 24,16 15,22.5 18,16" fill="#ffffff" opacity="0.65" />
       `;
       break;
     case 'gelombang_kejut':
       body = `
-        <circle cx="16" cy="16" r="12" fill="none" stroke="${color}" stroke-width="2.2" stroke-dasharray="4 3" />
-        <circle cx="16" cy="16" r="7.5" fill="none" stroke="${color}" stroke-width="2.4" />
-        <polygon points="16,11 21,16 16,21 11,16" fill="#fdd600" />
+        <circle cx="16" cy="16" r="12.5" fill="none" stroke="url(#${gid}-g)" stroke-width="2.4" stroke-dasharray="4.5 3" />
+        <circle cx="16" cy="16" r="8" fill="rgba(2,3,32,0.5)" stroke="${color}" stroke-width="2.4" />
+        <polygon points="16,9.5 22.5,16 16,22.5 9.5,16" fill="#fdd600" stroke="#020320" stroke-width="1.2" />
+        <circle cx="16" cy="16" r="2.2" fill="#ffffff" />
       `;
       break;
     case 'kait_tarik':
       body = `
-        <polygon points="27,5 19,20 16,15 11,12" fill="${color}" />
-        <line x1="5" y1="27" x2="18" y2="14" stroke="#fdd600" stroke-width="2.6" />
+        <line x1="4.5" y1="27.5" x2="18.5" y2="13.5" stroke="#fdd600" stroke-width="3.2" stroke-linecap="round" />
+        <polygon points="28.5,3.5 20.5,21.5 16,16 10.5,11.5" fill="url(#${gid}-g)" stroke="#020320" stroke-width="1.5" stroke-linejoin="round" />
+        <polygon points="26.5,5.5 20.5,16.5 16,12" fill="#ffffff" opacity="0.65" />
       `;
       break;
     case 'jangkar_gravitasi':
       body = `
-        <ellipse cx="16" cy="19" rx="12" ry="5" fill="none" stroke="${color}" stroke-width="2.4" />
-        <polygon points="16,3 21,13 16,20 11,13" fill="#ffffff" />
+        <ellipse cx="16" cy="20.5" rx="12.5" ry="5.5" fill="rgba(2,3,32,0.45)" stroke="url(#${gid}-g)" stroke-width="2.6" />
+        <polygon points="16,2.5 22,14 16,21.5 10,14" fill="#ffffff" stroke="#020320" stroke-width="1.4" stroke-linejoin="round" />
+        <polygon points="16,5 19.5,13 16,17.5" fill="${color}" opacity="0.85" />
       `;
       break;
     case 'cermin_prisma':
       body = `
-        <polygon points="16,3 27,16 16,29 5,16" fill="none" stroke="${color}" stroke-width="2.4" />
-        <polygon points="16,7 23,16 16,25 9,16" fill="#ffffff" opacity="0.86" />
-        <line x1="9" y1="9" x2="23" y2="23" stroke="${color}" stroke-width="2" />
+        <polygon points="16,2.5 28,16 16,29.5 4,16" fill="rgba(2,3,32,0.45)" stroke="url(#${gid}-g)" stroke-width="2.4" stroke-linejoin="round" />
+        <polygon points="16,6.5 23.5,16 16,25.5 8.5,16" fill="url(#${gid}-g)" opacity="0.92" />
+        <polygon points="16,6.5 23.5,16 16,16 8.5,16" fill="#ffffff" opacity="0.6" />
+        <line x1="9.5" y1="9.5" x2="22.5" y2="22.5" stroke="#ffffff" stroke-width="1.8" />
       `;
       break;
     case 'magnet_fragmen':
       body = `
-        <path d="M8 6v10a8 8 0 0 0 16 0V6" fill="none" stroke="${color}" stroke-width="4.2" stroke-linecap="square" />
-        <rect x="5" y="4" width="6" height="4" fill="#fdd600" />
-        <rect x="21" y="4" width="6" height="4" fill="#fdd600" />
+        <path d="M8 6.5v10a8 8 0 0 0 16 0V6.5" fill="none" stroke="#020320" stroke-width="6.2" stroke-linecap="square" />
+        <path d="M8 6.5v10a8 8 0 0 0 16 0V6.5" fill="none" stroke="url(#${gid}-g)" stroke-width="4.2" stroke-linecap="square" />
+        <rect x="4.5" y="3.5" width="7" height="4.5" rx="1" fill="#fdd600" stroke="#020320" stroke-width="1.1" />
+        <rect x="20.5" y="3.5" width="7" height="4.5" rx="1" fill="#fdd600" stroke="#020320" stroke-width="1.1" />
       `;
       break;
     case 'kabut_spektrum':
       body = `
-        <polygon points="7,12 16,6 25,12 22,22 10,22" fill="${color}" opacity="0.65" />
-        <line x1="5" y1="15" x2="27" y2="15" stroke="#ffffff" stroke-width="2.2" />
-        <line x1="8" y1="21" x2="24" y2="21" stroke="${color}" stroke-width="2.4" />
+        <polygon points="7,12 16,5 25,12 22.5,22 9.5,22" fill="url(#${gid}-g)" opacity="0.82" stroke="#020320" stroke-width="1.3" />
+        <line x1="4.5" y1="15" x2="27.5" y2="15" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" />
+        <line x1="7.5" y1="21.5" x2="24.5" y2="21.5" stroke="${color}" stroke-width="2.6" stroke-linecap="round" />
       `;
       break;
     case 'petir_dimensi':
       body = `
-        <polygon points="18,2 8,17 15,17 12,30 24,13 17,13" fill="${color}" />
-        <polygon points="17,6 11,15 15,15 14,23 20,14 17,14" fill="#fdd600" />
+        <polygon points="18.5,1.5 7,17 15,17 11.5,30.5 25,13 17,13" fill="url(#${gid}-g)" stroke="#020320" stroke-width="1.5" stroke-linejoin="round" />
+        <polygon points="17.5,5.5 11,15 15.5,15 13.8,24 21,14 17,14" fill="#fff49a" />
       `;
       break;
   }
-  return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">${body}</svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true">
+    <defs>
+      <linearGradient id="${gid}-g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+        <stop offset="38%" stop-color="${color}" />
+        <stop offset="100%" stop-color="${color}" />
+      </linearGradient>
+    </defs>
+    ${body}
+  </svg>`;
 }
 
 export function renderLensIcon(lensId: LensId, color: string, size = 16): string {
