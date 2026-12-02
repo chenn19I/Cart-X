@@ -127,6 +127,8 @@ export type AiDifficulty = 'santai' | 'normal' | 'cepat' | 'master';
 
 export type Language = 'id' | 'en';
 
+export type CommentatorProvider = 'browser' | 'gemini' | 'elevenlabs';
+
 export type TunnelMotif = 'cracks' | 'crystals' | 'spores' | 'stars' | 'waves' | 'grid';
 
 export interface Vec3 {
@@ -286,6 +288,13 @@ export interface AccessibilitySettings {
   steerAssist: boolean;
   musicVolume: number; // 0 .. 1
   sfxVolume: number; // 0 .. 1
+  commentatorEnabled: boolean;
+  commentatorProvider: CommentatorProvider;
+  commentatorVolume: number; // 0 .. 1
+  commentatorVoice: string;
+  geminiApiKey: string;
+  elevenLabsApiKey: string;
+  elevenLabsVoiceId: string;
 }
 
 export interface PlayerProgress {
@@ -315,6 +324,7 @@ export interface RacerInput {
   driftHeld: boolean;
   driftJustPressed: boolean;
   useItemJustPressed: boolean;
+  overdriveJustPressed?: boolean;
   voteChoice?: PlayableDimensionId | null;
   voteCycleJustPressed?: boolean;
 }
@@ -369,6 +379,10 @@ export interface RacerState {
   isAirborne: boolean;
   airTrickUsed: boolean;
   airTrickTimer: number;
+  airTrickCount?: number;
+  airTrickCooldown?: number;
+  overdriveCharge?: number; // 0..100
+  overdriveTimer?: number;
   slipstreamCharge: number;
   fragmen: number;
   scoreFragmen: number;
