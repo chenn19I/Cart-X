@@ -3,6 +3,7 @@ import type { PlayableDimensionId, RacerInput } from './types';
 export interface GamepadSnapshot extends RacerInput {
   connected: boolean;
   pauseJustPressed: boolean;
+  overdriveJustPressed: boolean;
 }
 
 const DEADZONE = 0.14;
@@ -40,6 +41,7 @@ export function readGamepadInput(
     driftHeld: false,
     driftJustPressed: false,
     useItemJustPressed: false,
+    overdriveJustPressed: false,
     voteChoice: null,
     voteCycleJustPressed: false,
     pauseJustPressed: false,
@@ -80,9 +82,10 @@ export function readGamepadInput(
   const throttle = Math.max(btnVal(7), btnDown(0) ? 1 : 0);
   const brake = Math.max(btnVal(6), btnDown(1) ? 1 : 0);
 
-  const driftHeld = btnDown(5) || btnDown(4) || btnDown(2);
-  const driftJustPressed = justPressed(5) || justPressed(4) || justPressed(2);
+  const driftHeld = btnDown(5) || btnDown(2);
+  const driftJustPressed = justPressed(5) || justPressed(2);
   const useItemJustPressed = justPressed(3);
+  const overdriveJustPressed = justPressed(4) || justPressed(10);
   const voteCycleJustPressed =
     votingCandidates.length > 0 && (justPressed(12) || justPressed(8));
   const pauseJustPressed = justPressed(9);
@@ -99,6 +102,7 @@ export function readGamepadInput(
     driftHeld,
     driftJustPressed,
     useItemJustPressed,
+    overdriveJustPressed,
     voteChoice: null,
     voteCycleJustPressed,
     pauseJustPressed,
